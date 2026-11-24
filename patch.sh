@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+APK="${APK_PATH:-base.apk}"
+WORK_DIR="apk_work"
+OUT_APK="unsigned_snapdragon.apk"
+NEW_NAME="سناب دراغون"
+
+test -f "$APK" || { echo "Missing APK: $APK"; exit 1; }
+rm -rf "$WORK_DIR"
+apktool d "$APK" -o "$WORK_DIR" -f --no-src
+
+python3 - "$WORK_DIR" "$NEW_NAME" <<'PY'
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+label = sys.argv[2]
+for p in root.glob("res/**/strings.xml"):
+    s = p.read_text(encoding="utf-8")
+    for key in ("app_name", "appName", "application_name", "launcher_name", "app_label"):
+        s = re.sub(r'(<string name="' + re.escape(key) + r'"[^>]*>)[^<]*(</string>)',
+                   lambda m: m.group(1) + label + m.group(2), s)
+    p.write_text(s, encoding="utf-8")
+manifest = root / "AndroidManifest.xml"
+s = manifest.read_text(encoding="utf-8")
+s = re.sub(r'(android:label=")(?!@string/)[^"]*(")',
+           lambda m: m.group(1) + label + m.group(2), s)
+manifest.write_text(s, encoding="utf-8")
+PY
+
+apktool b "$WORK_DIR" -o "$OUT_APK" --use-aapt2
+echo "Built $OUT_APK"
