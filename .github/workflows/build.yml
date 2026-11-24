@@ -61,10 +61,10 @@ jobs:
         run: bash sign.sh unsigned_snapdragon.apk
 
       - name: Attach APK to GitHub Release
-        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+        if: github.event_name == 'release' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release_tag }}
+          RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release_tag || 'v1.0' }}
         run: gh release upload "$RELEASE_TAG" snapdragon_signed.apk --clobber
 
       - name: Upload APK artifact
