@@ -51,22 +51,18 @@ async function start(request: Request, env: Env): Promise<Response> {
   }
   let emailValue: unknown;
   let bootstrapSecret: unknown;
-  if (request.method === "GET") {
-    emailValue = new URL(request.url).searchParams.get("email");
-  } else {
-    const lengthHeader = request.headers.get("Content-Length");
-    if (lengthHeader && (!/^\d+$/.test(lengthHeader) || Number(lengthHeader) > 4096)) {
-      return json({ error: "invalid_request" }, 400);
-    }
-    try {
-      const raw = await request.text();
-      if (raw.length > 4096) return json({ error: "invalid_request" }, 400);
-      const form = new URLSearchParams(raw);
-      emailValue = form.get("email");
-      bootstrapSecret = form.get("bootstrap_secret");
-    } catch {
-      return json({ error: "invalid_request" }, 400);
-    }
+  const lengthHeader = request.headers.get("Content-Length");
+  if (lengthHeader && (!/^\d+$/.test(lengthHeader) || Number(lengthHeader) > 4096)) {
+    return json({ error: "invalid_request" }, 400);
+  }
+  try {
+    const raw = await request.text();
+    if (raw.length > 4096) return json({ error: "invalid_request" }, 400);
+    const form = new URLSearchParams(raw);
+    emailValue = form.get("email");
+    bootstrapSecret = form.get("bootstrap_secret");
+  } catch {
+    return json({ error: "invalid_request" }, 400);
   }
   if (typeof emailValue !== "string") return json({ error: "invalid_request" }, 400);
   const email = emailValue.trim().toLowerCase();
@@ -81,9 +77,7 @@ async function start(request: Request, env: Env): Promise<Response> {
         typeof bootstrapSecret !== "string" ||
         bootstrapSecret.length !== env.BOOTSTRAP_SECRET.length ||
         !constantTimeEqual(bootstrapSecret, env.BOOTSTRAP_SECRET)) {
-      return request.method === "GET"
-        ? redirect((env.DASHBOARD_ORIGIN || new URL(request.url).origin) + "/?google=setup_required")
-        : json({ error: "bootstrap_not_authorized" }, 403);
+      return json({ error: "bootstrap_not_authorized" }, 403);
     }
   }
 
@@ -269,7 +263,7 @@ export async function handleGoogleAdminAuth(
       setup_required: (count?.count ?? 0) === 0
     });
   }
-  if (pathname === "/api/admin/google/start" && (request.method === "POST" || request.method === "GET")) {
+  if (pathname === "/api/admin/google/start" && request.method === "POST") {
     return start(request, env);
   }
   if (pathname === "/api/admin/google/callback" && request.method === "GET") {
