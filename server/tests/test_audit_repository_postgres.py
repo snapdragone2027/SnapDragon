@@ -74,6 +74,13 @@ def test_audit_events_reject_update_and_delete(migrated_database):
             )
 
 
+def test_audit_events_reject_truncate(migrated_database):
+    with psycopg.connect(migrated_database) as connection:
+        with pytest.raises(RaiseException, match="append-only"):
+            connection.execute("TRUNCATE TABLE admin_audit_events")
+        connection.rollback()
+
+
 def test_audit_repository_rejects_invalid_metadata():
     class NoDatabase:
         def execute(self, *args, **kwargs):
