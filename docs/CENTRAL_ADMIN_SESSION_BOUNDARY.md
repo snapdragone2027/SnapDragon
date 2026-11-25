@@ -34,6 +34,8 @@ The Cloudflare platform CI workflow runs TypeScript type checking and D1 schema/
 
 The intended user experience is one administrator entry point, not independent logins on every page. The security authority for that entry point must be the FastAPI administrator identity because it already enforces password, TOTP, and registered-device proof. The Cloudflare email/password-only bootstrap login is not an equivalent assurance level and must not be treated as a federated administrator identity for the FastAPI service.
 
+The current Worker `/api/admin/login` implementation also issues its 12-hour session after email/password verification only; it does not perform TOTP or registered-device proof. Therefore the Worker session is currently suitable only for the limited same-origin control-plane gate described above. It must not be used to authorize FastAPI administration or other high-impact operations. Before calling the Worker portal the single secure administrator login, replace or extend this login flow so the existing FastAPI MFA/device challenge is completed before the Worker session is issued.
+
 The safe rollout sequence is:
 
 1. Keep the current Worker same-origin page gate and its fail-closed behavior.
