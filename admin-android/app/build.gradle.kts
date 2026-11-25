@@ -9,6 +9,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
+        val configuredApiBaseUrl = providers.gradleProperty("SNAPDRAGON_API_BASE_URL").orElse("").get()
+        require(!configuredApiBaseUrl.contains("\n") && !configuredApiBaseUrl.contains("\r")) {
+            "SNAPDRAGON_API_BASE_URL must be a single-line HTTPS origin"
+        }
+        buildConfigField("String", "API_BASE_URL", "\"$configuredApiBaseUrl\"")
         applicationId = "com.snapdragon.admin"
         minSdk = 26
         targetSdk = 35
@@ -39,6 +44,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
