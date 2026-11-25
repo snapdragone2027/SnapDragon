@@ -4,7 +4,7 @@ This runbook prepares a controlled deployment. It does **not** claim that the AP
 
 ## Current deployment boundary
 
-- Build context: repository root; Dockerfile: `server/Dockerfile`.
+- Build context: `server/`; Dockerfile: `server/Dockerfile`. The Dockerfile COPY paths are relative to `server/`.
 - Container command: `uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-proxy-headers`.
 - Liveness: `GET /health`. This is not a database/Redis readiness check.
 - The API is a separate trust boundary from the Cloudflare Worker. Do not treat the Worker cookie as an API credential.
@@ -45,7 +45,7 @@ Run it twice and store each output directly in its matching secret field. Never 
 
 ## Build and health verification
 
-1. Build from repository root using `server/Dockerfile`.
+1. Build with `server/` as the Docker build context and `server/Dockerfile` as the Dockerfile path. Do not use the repository root as the context.
 2. Confirm the container starts with the required environment variables and a non-root user.
 3. Verify `GET /health` returns `{"status":"ok","service":"snapdragon-api"}`.
 4. Verify production docs are disabled (`/docs`, `/redoc`, and `/openapi.json` must not expose API documentation).
