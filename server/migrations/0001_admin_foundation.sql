@@ -81,7 +81,7 @@ CREATE TABLE admin_challenges (
     admin_user_id UUID NOT NULL REFERENCES admin_users(id) ON DELETE CASCADE,
     device_id UUID REFERENCES admin_devices(id) ON DELETE CASCADE,
     nonce_hash BYTEA NOT NULL UNIQUE,
-    purpose TEXT NOT NULL CHECK (purpose IN ('login', 'refresh', 'sensitive_action')),
+    purpose TEXT NOT NULL CHECK (purpose IN ('login', 'refresh', 'sensitive_action', 'initial_enrollment')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     expires_at TIMESTAMPTZ NOT NULL,
     consumed_at TIMESTAMPTZ,
