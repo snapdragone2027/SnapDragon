@@ -34,18 +34,33 @@ jobs:
           python - <<'PY'
           import pathlib
           import sqlite3
-          sql = pathlib.Path("migrations/0001_platform_foundation.sql").read_text()
+          migration_dir = pathlib.Path("migrations")
+          migrations = sorted(migration_dir.glob("*.sql"))
+          if not migrations:
+              raise SystemExit("No migration files found")
           db = sqlite3.connect(":memory:")
-          db.executescript(sql)
+          for migration in migrations:
+              db.executescript(migration.read_text())
           names = {row[0] for row in db.execute(
               "SELECT name FROM sqlite_master WHERE type IN ('table', 'trigger')"
           )}
           required = {
               "platform_admins", "platform_sessions", "platform_audit_events",
-              "platform_services", "platform_deployments",
+              "platform_services", "platform_deployments", "platform_login_throttles",
               "platform_audit_no_update", "platform_audit_no_delete"
           }
           missing = required - names
           if missing:
               raise SystemExit(f"Missing schema objects: {sorted(missing)}")
+          db.execute("INSERT INTO platform_audit_events (event_id, action, resource_type, outcome) VALUES ('evt-test', 'test', 'schema', 'success')")
+          for statement in (
+              "UPDATE platform_audit_events SET action='tampered' WHERE event_id='evt-test'",
+              "DELETE FROM platform_audit_events WHERE event_id='evt-test'"
+          ):
+              try:
+                  db.execute(statement)
+                  raise SystemExit("Audit immutability trigger did not reject a mutation")
+              except sqlite3.IntegrityError:
+                  pass
+          print(f"Validated {len(migrations)} migrations and immutable audit triggers")
           PY
