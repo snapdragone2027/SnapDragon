@@ -2,13 +2,19 @@
 
 import os
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from uuid import uuid4
 
 import psycopg
 import pytest
 from psycopg.errors import UniqueViolation
 
-from app.security.admin_repository import create_admin_user, get_admin_by_email
+from app.security.admin_repository import (
+    consume_totp_step,
+    create_admin_user,
+    get_admin_by_email,
+)
 from app.security.passwords import hash_password
 
 
@@ -69,3 +75,103 @@ def test_admin_repository_rejects_non_argon2id_hash():
 
     with pytest.raises(ValueError, match="Argon2id"):
         _validate_password_hash("plaintext-is-never-accepted")
+
+
+
+def _create_totp_enabled_admin(database_url):
+    email = f"totp-{uuid4()}@example.com"
+    encoded = hash_password("correct horse battery staple 2026")
+    with psycopg.connect(database_url) as connection:
+        admin = create_admin_user(
+            connection,
+            email=email,
+            password_hash=encoded,
+        )
+        connection.execute(
+            "UPDATE admin_users SET status = 'active' WHERE id = %s",
+            (admin.id,),
+        )
+        connection.execute(
+            """
+            INSERT INTO admin_mfa
+                (admin_user_id, totp_secret_ciphertext, totp_enabled_at)
+            VALUES (%s, %s, now())
+            """,
+            (admin.id, b"test-only-encrypted-secret-placeholder"),
+        )
+    return admin.id
+
+
+def test_totp_step_can_only_be_consumed_once_and_must_increase(migrated_database):
+    admin_id = _create_totp_enabled_admin(migrated_database)
+
+    with psycopg.connect(migrated_database) as connection:
+        assert consume_totp_step(
+            connection, admin_user_id=admin_id, matched_step=100
+        ) is True
+        connection.commit()
+
+        assert consume_totp_step(
+            connection, admin_user_id=admin_id, matched_step=100
+        ) is False
+        assert consume_totp_step(
+            connection, admin_user_id=admin_id, matched_step=99
+        ) is False
+        assert consume_totp_step(
+            connection, admin_user_id=admin_id, matched_step=101
+        ) is True
+        connection.commit()
+
+
+def test_totp_step_rejects_missing_or_disabled_mfa(migrated_database):
+    admin_id = _create_totp_enabled_admin(migrated_database)
+    missing_id = uuid4()
+
+    with psycopg.connect(migrated_database) as connection:
+        assert consume_totp_step(
+            connection, admin_user_id=missing_id, matched_step=200
+        ) is False
+        connection.execute(
+            """
+            UPDATE admin_mfa
+            SET totp_enabled_at = NULL, totp_secret_ciphertext = NULL
+            WHERE admin_user_id = %s
+            """,
+            (admin_id,),
+        )
+        assert consume_totp_step(
+            connection, admin_user_id=admin_id, matched_step=200
+        ) is False
+        connection.commit()
+
+
+def test_concurrent_totp_replay_is_accepted_exactly_once(migrated_database):
+    admin_id = _create_totp_enabled_admin(migrated_database)
+    barrier = Barrier(2)
+
+    def attempt():
+        with psycopg.connect(migrated_database) as connection:
+            barrier.wait(timeout=10)
+            accepted = consume_totp_step(
+                connection, admin_user_id=admin_id, matched_step=300
+            )
+            connection.commit()
+            return accepted
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(lambda _: attempt(), range(2)))
+
+    assert sorted(results) == [False, True]
+
+
+def test_totp_step_rejects_invalid_values(migrated_database):
+    admin_id = uuid4()
+    with psycopg.connect(migrated_database) as connection:
+        with pytest.raises(TypeError, match="integer"):
+            consume_totp_step(
+                connection, admin_user_id=admin_id, matched_step=True
+            )
+        with pytest.raises(ValueError, match="non-negative"):
+            consume_totp_step(
+                connection, admin_user_id=admin_id, matched_step=-1
+            )
