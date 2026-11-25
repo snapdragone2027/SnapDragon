@@ -77,7 +77,9 @@ jobs:
       - name: Publish Admin APK release
         uses: softprops/action-gh-release@v2
         with:
-          name: SnapDragon Admin ${{ github.ref_name }}
+          name: SnapDragon Admin ${{ github.ref_type == 'tag' && github.ref_name || format('admin-v{0}', github.run_number) }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('admin-v{0}', github.run_number) }}
+          target_commitish: admin/integrated-app-mainline
           generate_release_notes: true
           files: |
             admin-android/app/build/outputs/apk/release/app-release.apk
