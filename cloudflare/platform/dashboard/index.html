@@ -13,29 +13,25 @@
     <p>منصة الإدارة المستقلة — النسخة التأسيسية</p>
     <section class="panel" aria-live="polite">
       <div>حالة خدمة المنصة: <span id="status">جارٍ الفحص…</span></div>
-      <p id="details" class="muted">أنشئ حساب الأدمن الأول مرة واحدة، ثم استخدم تسجيل الدخول.</p>
-      <section id="setup-panel">
-        <h2>إنشاء حساب الأدمن الأول</h2>
-        <form id="setup-form">
-          <label for="setup-email">البريد الإلكتروني</label>
-          <input id="setup-email" type="email" autocomplete="email" required maxlength="254">
+      <p id="details" class="muted">تسجيل دخول آمن باستخدام Google.</p>
+      <section id="setup-panel" hidden>
+        <h2>تفعيل حساب الأدمن الأول عبر Google</h2>
+        <p class="muted">اكتب بريد Gmail المصرّح به وسر التأسيس، ثم اختر حساب Google. لن تُنشأ كلمة مرور للمنصة.</p>
+        <form id="setup-form" method="post" action="/api/admin/google/start">
+          <label for="setup-email">بريد Gmail للأدمن</label>
+          <input id="setup-email" name="email" type="email" autocomplete="email" required maxlength="254">
           <label for="bootstrap-secret">سر التأسيس BOOTSTRAP_SECRET</label>
-          <input id="bootstrap-secret" type="password" autocomplete="off" required minlength="32" maxlength="256">
-          <label for="setup-password">كلمة مرور الأدمن (12 حرفًا على الأقل)</label>
-          <input id="setup-password" type="password" autocomplete="new-password" required minlength="12" maxlength="256">
-          <label for="setup-password-confirm">تأكيد كلمة المرور</label>
-          <input id="setup-password-confirm" type="password" autocomplete="new-password" required minlength="12" maxlength="256">
-          <button type="submit">إنشاء حساب الأدمن</button>
+          <input id="bootstrap-secret" name="bootstrap_secret" type="password" autocomplete="off" required minlength="32" maxlength="256">
+          <button type="submit">المتابعة باستخدام Google</button>
         </form>
       </section>
-      <section id="login-panel">
-        <h2>تسجيل الدخول</h2>
-        <form id="login-form">
-          <label for="email">البريد الإلكتروني</label>
+      <section id="login-panel" hidden>
+        <h2>تسجيل دخول الأدمن</h2>
+        <p class="muted">سجّل الدخول بحساب Google المصرّح به.</p>
+        <form id="login-form" method="get" action="/api/admin/google/start">
+          <label for="email">بريد Gmail للأدمن</label>
           <input id="email" name="email" type="email" autocomplete="username" required maxlength="254">
-          <label for="password">كلمة المرور</label>
-          <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256">
-          <button type="submit">تسجيل الدخول</button>
+          <button type="submit">تسجيل الدخول باستخدام Google</button>
         </form>
       </section>
       <section id="session-panel" hidden>
