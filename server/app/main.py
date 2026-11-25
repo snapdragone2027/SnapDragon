@@ -4,6 +4,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.config import Settings
 from app.admin_routes import router as admin_router
+from app.admin_auth_routes import router as admin_auth_router
 
 settings = Settings.from_env()
 
@@ -54,3 +55,4 @@ async def health() -> dict[str, str]:
 
 
 app.include_router(admin_router)
+app.include_router(admin_auth_router)
