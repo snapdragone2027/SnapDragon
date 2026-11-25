@@ -56,9 +56,20 @@ class AdminEnrollmentApi(
     suspend fun complete(pending: PendingEnrollment, totpCode: String): Boolean =
         withContext(Dispatchers.IO) {
             require(totpCode.matches(Regex("^[0-9]{6}$"))) { "أدخل رمز المصادقة المكوّن من 6 أرقام." }
+            // The user may take time to configure an authenticator. Obtain a fresh
+            // short-lived challenge immediately before signing so the proof does not
+            // expire while the provisioning secret is being entered.
+            val challenge = post(
+                "/admin/enrollment/challenge",
+                JSONObject()
+                    .put("admin_user_id", pending.adminUserId)
+                    .put("device_id", pending.deviceId),
+            )
+            val challengeId = challenge.getString("challenge_id")
+            val challengeNonce = challenge.getString("challenge_nonce")
             val signature = DeviceKeyManager.signChallenge(
-                pending.challengeId,
-                decodeBase64Url(pending.challengeNonce),
+                challengeId,
+                decodeBase64Url(challengeNonce),
                 "initial_enrollment",
             )
             val response = post(
@@ -66,8 +77,8 @@ class AdminEnrollmentApi(
                 JSONObject()
                     .put("admin_user_id", pending.adminUserId)
                     .put("device_id", pending.deviceId)
-                    .put("challenge_id", pending.challengeId)
-                    .put("challenge_nonce", pending.challengeNonce)
+                    .put("challenge_id", challengeId)
+                    .put("challenge_nonce", challengeNonce)
                     .put("device_signature", signature)
                     .put("totp_code", totpCode),
             )
