@@ -10,7 +10,7 @@ import binascii
 from enum import StrEnum
 from uuid import UUID
 
-from cryptography.exceptions import InvalidSignature
+from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 
@@ -32,7 +32,7 @@ def build_device_proof_message(
         raise TypeError("challenge_id must be a UUID")
     if not isinstance(nonce, bytes) or len(nonce) != 32:
         raise ValueError("nonce must be exactly 32 random bytes")
-    if purpose not in _PURPOSES:
+    if not isinstance(purpose, str) or purpose not in _PURPOSES:
         raise ValueError("unsupported challenge purpose")
     return _DOMAIN + challenge_id.bytes + bytes([len(purpose)]) + purpose.encode("ascii") + nonce
 
@@ -69,7 +69,7 @@ def verify_device_proof(
         else:
             return False
         return True
-    except (InvalidSignature, ValueError, TypeError, binascii.Error):
+    except (InvalidSignature, UnsupportedAlgorithm, ValueError, TypeError, binascii.Error):
         return False
 
 
