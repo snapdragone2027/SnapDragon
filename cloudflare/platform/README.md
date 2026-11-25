@@ -8,7 +8,7 @@ This directory contains a separate Cloudflare Workers + Static Assets starter fo
 - The D1 schema in `migrations/` belongs only to this control plane; it is not shared with the app database.
 - No production secrets, database credentials, or user data are committed.
 - `GET /health` checks the Worker; `GET /health/database` checks the configured D1 binding.
-- Implemented admin endpoints: `POST /api/admin/bootstrap-invite` (requires the private `BOOTSTRAP_SECRET` and only works before the first admin exists), `POST /api/admin/enroll` (single-use 30-minute invitation), `POST /api/admin/login`, `GET /api/admin/me`, and `POST /api/admin/logout`.
+- Implemented admin endpoints: `POST /api/admin/bootstrap-invite` (requires the private `BOOTSTRAP_SECRET` and only works before the first admin exists), `POST /api/admin/enroll` (single-use 30-minute invitation), `POST /api/admin/login`, `GET /api/admin/me`, `POST /api/admin/logout`, and authenticated `GET/POST /api/admin/services` for the control-plane service registry.
 - Login uses PBKDF2-SHA256 password verification, an opaque HttpOnly/Secure/SameSite session cookie, hashed session tokens, and per-email/IP throttling. Login/logout enforce the configured dashboard Origin.
 - Audit events are append-only at the database layer.
 - **Not yet implemented:** MFA challenge verification, service/deployment management, and app/backend integration. The bootstrap secret must be configured privately before first-admin enrollment; never place it in GitHub source or the browser dashboard. No admin account exists until the invitation flow is deliberately run. Do not expose this as a production admin panel.
