@@ -20,12 +20,12 @@ def _login_dependencies(monkeypatch, *, password_ok=True, totp_step=12345, proof
 
     monkeypatch.setattr(admin_login, "build_rate_limit_key", lambda *a, **k: "snapdragon:ratelimit:test:key")
     monkeypatch.setattr(admin_login, "consume_rate_limit", lambda *a, **k: (True, 1, 900))
-    monkeypatch.setattr(admin_login, "get_admin_by_email", lambda *a, **k: admin)
+    monkeypatch.setattr(admin_login, "get_admin_by_email", MagicMock(return_value=admin))
     monkeypatch.setattr(admin_login, "verify_password", lambda *a, **k: password_ok)
     monkeypatch.setattr(admin_login, "decrypt_totp_secret", lambda **k: "BASE32SECRET")
     monkeypatch.setattr(admin_login, "verify_totp_code", lambda *a, **k: totp_step)
-    monkeypatch.setattr(admin_login, "verify_and_consume_device_challenge", lambda *a, **k: proof_ok)
-    monkeypatch.setattr(admin_login, "consume_totp_step", lambda *a, **k: consume_ok)
+    monkeypatch.setattr(admin_login, "verify_and_consume_device_challenge", MagicMock(return_value=proof_ok))
+    monkeypatch.setattr(admin_login, "consume_totp_step", MagicMock(return_value=consume_ok))
     audit = MagicMock()
     monkeypatch.setattr(admin_login, "record_admin_audit_event", audit)
     return admin, connection, audit
