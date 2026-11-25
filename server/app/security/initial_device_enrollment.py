@@ -45,6 +45,11 @@ def register_initial_admin_device(
     if not 32 <= len(encoded_key) <= 512:
         raise ValueError("public key has an invalid encoded length")
 
+    # Serialize first-device attempts for this admin to prevent concurrent duplicates.
+    connection.execute(
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+        (str(admin_user_id),),
+    )
     device_id = uuid4()
     row = connection.execute(
         """
