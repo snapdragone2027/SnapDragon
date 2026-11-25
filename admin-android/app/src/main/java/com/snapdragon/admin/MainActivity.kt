@@ -99,7 +99,6 @@ class MainActivity : ComponentActivity() {
 private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var setupCode by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -111,7 +110,7 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
         ) {
             Text("SnapDragon Admin", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text(
-                "حساب إدارة واحد يفتح لوحة المنصة وخدماتها",
+                "سجّل الدخول إلى لوحة إدارة SnapDragon",
                 modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
                 style = MaterialTheme.typography.titleMedium,
             )
@@ -144,40 +143,11 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
                 enabled = !busy && email.contains("@") && password.isNotEmpty(),
             ) { if (busy) CircularProgressIndicator() else Text("تسجيل الدخول") }
 
-            Text(
-                "إنشاء حساب الأدمن الأول (يُستخدم مرة واحدة فقط)",
-                modifier = Modifier.padding(top = 28.dp),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            OutlinedTextField(
-                value = setupCode, onValueChange = { setupCode = it.trim() },
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                label = { Text("رمز التأسيس لمرة واحدة") }, singleLine = true, enabled = !busy,
-            )
-            Button(
-                onClick = {
-                    busy = true
-                    message = null
-                    scope.launch {
-                        try {
-                            onAuthenticated(AdminAuthApi().bootstrap(email, password, setupCode))
-                            password = ""
-                            setupCode = ""
-                        } catch (error: Exception) {
-                            message = error.message ?: "تعذر إنشاء حساب الأدمن الأول."
-                        } finally { busy = false }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                enabled = !busy && email.contains("@") && password.length >= 12 && setupCode.length >= 32,
-            ) { if (busy) CircularProgressIndicator() else Text("إنشاء حساب الأدمن") }
-
             message?.let {
                 Text(it, modifier = Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.error)
             }
             Text(
-                "عنوان المنصة متصل تلقائيًا. لا تحتاج إلى إدخال IP أو إعداد سيرفر يدويًا.",
+                "إنشاء حساب الأدمن الأول اكتمل. استخدم البريد وكلمة المرور المسجلين للدخول.",
                 modifier = Modifier.padding(top = 22.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.secondary,
