@@ -55,13 +55,27 @@ function callbackUri(request: Request, env: Env): string {
 }
 
 async function start(request: Request, env: Env): Promise<Response> {
-  if (!sameOrigin(request, env)) return json({ error: "origin_not_allowed" }, 403);
+  if (request.method === "POST" && !sameOrigin(request, env)) {
+    return json({ error: "origin_not_allowed" }, 403);
+  }
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.ADMIN_ALLOWED_EMAIL) {
     return json({ error: "google_sign_in_not_configured" }, 503);
   }
-  const body = await readBody(request);
-  if (!body || typeof body.email !== "string") return json({ error: "invalid_request" }, 400);
-  const email = body.email.trim().toLowerCase();
+  let emailValue: unknown;
+  let bootstrapSecret: unknown;
+  if (request.method === "GET") {
+    emailValue = new URL(request.url).searchParams.get("email");
+  } else {
+    try {
+      const form = await request.formData();
+      emailValue = form.get("email");
+      bootstrapSecret = form.get("bootstrap_secret");
+    } catch {
+      return json({ error: "invalid_request" }, 400);
+    }
+  }
+  if (typeof emailValue !== "string") return json({ error: "invalid_request" }, 400);
+  const email = emailValue.trim().toLowerCase();
   if (email !== env.ADMIN_ALLOWED_EMAIL.trim().toLowerCase()) {
     return json({ error: "admin_email_not_allowed" }, 403);
   }
@@ -69,10 +83,13 @@ async function start(request: Request, env: Env): Promise<Response> {
   const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM platform_admins")
     .first<{ count: number }>();
   if ((count?.count ?? 0) === 0) {
-    if (!env.BOOTSTRAP_SECRET || typeof body.bootstrap_secret !== "string" ||
-        body.bootstrap_secret.length !== env.BOOTSTRAP_SECRET.length ||
-        !constantTimeEqual(body.bootstrap_secret, env.BOOTSTRAP_SECRET)) {
-      return json({ error: "bootstrap_not_authorized" }, 403);
+    if (request.method !== "POST" || !env.BOOTSTRAP_SECRET ||
+        typeof bootstrapSecret !== "string" ||
+        bootstrapSecret.length !== env.BOOTSTRAP_SECRET.length ||
+        !constantTimeEqual(bootstrapSecret, env.BOOTSTRAP_SECRET)) {
+      return request.method === "GET"
+        ? redirect((env.DASHBOARD_ORIGIN || new URL(request.url).origin) + "/?google=setup_required")
+        : json({ error: "bootstrap_not_authorized" }, 403);
     }
   }
 
@@ -249,7 +266,7 @@ async function callback(request: Request, env: Env): Promise<Response> {
 export async function handleGoogleAdminAuth(
   request: Request, env: Env, pathname: string
 ): Promise<Response | null> {
-  if (pathname === "/api/admin/google/start" && request.method === "POST") {
+  if (pathname === "/api/admin/google/start" && (request.method === "POST" || request.method === "GET")) {
     return start(request, env);
   }
   if (pathname === "/api/admin/google/callback" && request.method === "GET") {
