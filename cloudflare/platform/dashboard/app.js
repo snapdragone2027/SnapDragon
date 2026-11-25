@@ -16,6 +16,12 @@ function showSession(admin) {
   loadServices();
   auditCursor = null;
   loadAudit(false);
+
+  // After the one central login succeeds, return to the protected page requested.
+  const requested = new URLSearchParams(window.location.search).get("returnTo");
+  if (requested && requested.startsWith("/") && !requested.startsWith("//") && !requested.includes("\\\\")) {
+    window.location.replace(requested);
+  }
 }
 
 function showLogin() {
