@@ -46,6 +46,7 @@ def test_registers_only_supported_public_key_for_pending_admin(key, algorithm):
     assert "u.status = 'pending'" in sql
     assert "NOT EXISTS" in sql
     assert params[1] == "Primary phone"
+    assert params[2] == _public_pem(key).strip()
     assert params[3] == algorithm
     assert params[4] == admin_id
 
