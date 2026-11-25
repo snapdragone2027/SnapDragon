@@ -3,6 +3,7 @@ const messageNode = document.getElementById("message");
 const loginPanel = document.getElementById("login-panel");
 const sessionPanel = document.getElementById("session-panel");
 const adminEmail = document.getElementById("admin-email");
+let auditCursor = null;
 
 function showMessage(message) {
   messageNode.textContent = message;
@@ -13,6 +14,8 @@ function showSession(admin) {
   sessionPanel.hidden = false;
   adminEmail.textContent = admin.email;
   loadServices();
+  auditCursor = null;
+  loadAudit(false);
 }
 
 function showLogin() {
@@ -20,6 +23,49 @@ function showLogin() {
   sessionPanel.hidden = true;
 }
 
+
+async function loadAudit(append = false) {
+  const list = document.getElementById("audit-list");
+  const more = document.getElementById("audit-more");
+  if (!append) list.replaceChildren();
+  more.disabled = true;
+  try {
+    const query = new URLSearchParams({ limit: "25" });
+    if (append && auditCursor) {
+      query.set("before_time", auditCursor.before_time);
+      query.set("before_id", auditCursor.before_id);
+    }
+    const response = await fetch("/api/admin/audit?" + query.toString(), {
+      credentials: "same-origin"
+    });
+    if (!response.ok) throw new Error("audit_load_failed");
+    const data = await response.json();
+    for (const event of data.events ?? []) {
+      const item = document.createElement("li");
+      const action = document.createElement("strong");
+      action.textContent = event.action;
+      const details = document.createElement("span");
+      details.textContent = " — " + event.resource_type + " — " + event.outcome +
+        " — " + event.occurred_at;
+      item.append(action, details);
+      list.append(item);
+    }
+    if (!list.childElementCount) {
+      const item = document.createElement("li");
+      item.textContent = "لا توجد نشاطات مسجلة بعد.";
+      list.append(item);
+    }
+    auditCursor = data.next_cursor ?? null;
+    more.hidden = !auditCursor;
+  } catch {
+    showMessage("تعذر تحميل سجل النشاطات.");
+    more.hidden = true;
+  } finally {
+    more.disabled = false;
+  }
+}
+
+document.getElementById("audit-more").addEventListener("click", () => loadAudit(true));
 
 async function loadServices() {
   const list = document.getElementById("service-list");
