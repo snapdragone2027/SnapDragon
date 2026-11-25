@@ -1,5 +1,10 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from app.config import Settings
+
+settings = Settings.from_env()
 
 app = FastAPI(
     title="SnapDragon API",
@@ -8,20 +13,40 @@ app = FastAPI(
         "Independent SnapDragon API scaffold. Administrative routes are intentionally "
         "not exposed until authentication and authorization are implemented."
     ),
+    docs_url=None if settings.environment == "production" else "/docs",
+    redoc_url=None if settings.environment == "production" else "/redoc",
+    openapi_url=None if settings.environment == "production" else "/openapi.json",
 )
 
-# No wildcard CORS policy: browser origins must be explicitly configured
-# when an actual web admin client is introduced.
+# Host allow-list is mandatory in production. Never trust arbitrary Host headers.
+if settings.trusted_hosts:
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.trusted_hosts))
+
+# Browser origins are explicit and empty by default. Native clients do not need CORS.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[],
+    allow_origins=list(settings.cors_origins),
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
 
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+    if request.url.scheme == "https":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
+
+
 @app.get("/health", tags=["operations"])
 async def health() -> dict[str, str]:
-    """Liveness check; it does not imply database or dependency readiness."""
+    """Liveness only; does not disclose configuration or imply dependency readiness."""
     return {"status": "ok", "service": "snapdragon-api"}
