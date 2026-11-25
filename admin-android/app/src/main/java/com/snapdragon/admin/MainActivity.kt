@@ -26,8 +26,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import com.snapdragon.admin.network.AdminAuthApi
 import com.snapdragon.admin.security.DeviceKeyManager
+import com.snapdragon.admin.security.RefreshTokenStore
 import java.util.UUID
 import kotlinx.coroutines.launch
 
@@ -66,6 +68,7 @@ private fun AdminLoginScreen(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -131,6 +134,7 @@ private fun AdminLoginScreen(
                                 totpCode = totpCode,
                                 deviceId = deviceId,
                             )
+                            RefreshTokenStore(context).save(credentials.refreshToken)
                             onAuthenticated(credentials)
                             password = ""
                             totpCode = ""
