@@ -23,7 +23,6 @@ jobs:
     permissions:
       actions: read
       contents: read
-      security-events: write
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -36,3 +35,13 @@ jobs:
           queries: security-extended
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@v3
+        with:
+          output: ${{ runner.temp }}/codeql-results
+          upload: never
+      - name: Retain CodeQL SARIF report privately
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-codeql-sarif
+          path: ${{ runner.temp }}/codeql-results
+          if-no-files-found: error
+          retention-days: 7
