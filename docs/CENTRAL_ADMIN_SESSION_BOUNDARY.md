@@ -29,3 +29,18 @@ Before enabling that bridge, the actual backend deployment/origin and ingress co
 ## Verification status
 
 The Cloudflare platform CI workflow runs TypeScript type checking and D1 schema/immutable-audit checks. A passing run verifies those checks only; it is not a live Cloudflare deployment or end-to-end authentication test. Production activation still requires deployment review and runtime tests for unauthenticated redirect, authenticated access, logout/revocation, API denial, and backend-origin bypass prevention.
+
+## Single-login rollout decision
+
+The intended user experience is one administrator entry point, not independent logins on every page. The security authority for that entry point must be the FastAPI administrator identity because it already enforces password, TOTP, and registered-device proof. The Cloudflare email/password-only bootstrap login is not an equivalent assurance level and must not be treated as a federated administrator identity for the FastAPI service.
+
+The safe rollout sequence is:
+
+1. Keep the current Worker same-origin page gate and its fail-closed behavior.
+2. Deploy the FastAPI service behind a verified private/trusted ingress, with production trusted-host, database, Redis, rate-limit, MFA-encryption, backup, and monitoring configuration.
+3. Add a browser-facing authentication handoff that completes the existing FastAPI challenge, password, TOTP, and registered-device proof. The handoff must not expose refresh tokens or private signing material to page JavaScript.
+4. After successful factor verification, establish a Worker session through a server-to-server, signed, short-lived assertion. Bind the assertion to issuer, audience, admin subject, session, expiry, unique ID, and narrow scopes; enforce replay protection and revocation checks at the backend.
+5. Route protected pages and API requests through the trusted entry point. Ensure the backend origin cannot be reached around that entry point, and ensure logout/revocation invalidates the federated session promptly.
+6. Run browser and API end-to-end tests for successful login, missing/invalid MFA, unknown device, expired session, logout, revoked session, direct-origin bypass, cross-origin requests, and replayed assertions.
+
+Until these prerequisites are implemented and tested, the product must describe the current state as a same-origin Worker page gate plus a separate FastAPI authentication system—not as completed single sign-on. No credentials, tokens, MFA codes, or private keys should be shared between origins through browser storage or query strings.
