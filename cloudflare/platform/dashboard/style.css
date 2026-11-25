@@ -12,3 +12,7 @@ button { margin-top: 16px; padding: 11px 18px; border: 0; border-radius: 9px; ba
 button.secondary { background: #3b4658; }
 [hidden] { display: none !important; }
 #message { min-height: 24px; }
+
+select { box-sizing: border-box; width: 100%; padding: 12px; border-radius: 9px; border: 1px solid #42506a; background: #10141d; color: #fff; }
+#service-list { padding-inline-start: 22px; }
+#service-list li { margin: 8px 0; overflow-wrap: anywhere; }
