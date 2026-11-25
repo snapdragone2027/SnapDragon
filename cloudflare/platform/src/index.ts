@@ -1,5 +1,6 @@
 export interface Env {
   ASSETS: Fetcher;
+  DB: D1Database;
   DASHBOARD_ORIGIN?: string;
 }
 
@@ -47,6 +48,15 @@ export default {
         origin,
         allowedOrigin
       );
+    }
+
+    if (url.pathname === "/health/database" && request.method === "GET") {
+      try {
+        await env.DB.prepare("SELECT 1 AS ready").first();
+        return withHeaders(Response.json({ status: "ok", database: "ready" }), origin, allowedOrigin);
+      } catch {
+        return withHeaders(Response.json({ status: "unavailable" }, { status: 503 }), origin, allowedOrigin);
+      }
     }
 
     if (url.pathname.startsWith("/api/")) {
