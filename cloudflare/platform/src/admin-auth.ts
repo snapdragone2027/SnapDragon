@@ -140,6 +140,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     const body = await readJsonObject(request);
     if (!body || typeof body.email !== "string") return json({ error: "invalid_request" }, 400);
     const email = body.email.trim().toLowerCase();
+    const password = body.password;
     if (email.length < 3 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return json({ error: "invalid_request" }, 400);
     }
@@ -165,7 +166,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     }
     const email = body.email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
-        body.password.length < 12 || body.password.length > 256) {
+        password.length < 12 || password.length > 256) {
       return json({ error: "invalid_request" }, 400);
     }
     const existing = await bootstrapStage("check_existing_admin", () =>
@@ -174,7 +175,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     );
     if ((existing?.count ?? 0) !== 0) return json({ error: "bootstrap_already_used" }, 409);
     const adminId = await bootstrapStage("generate_admin_id", async () => crypto.randomUUID());
-    const passwordHash = await bootstrapStage("hash_password", () => hashPassword(body.password));
+    const passwordHash = await bootstrapStage("hash_password", () => hashPassword(password));
     const token = await bootstrapStage("generate_session_token", async () => createOpaqueToken());
     const tokenHash = await bootstrapStage("hash_session_token", () => sha256Hex(token));
     const sessionId = await bootstrapStage("generate_session_id", async () => crypto.randomUUID());
