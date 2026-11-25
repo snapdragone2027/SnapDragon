@@ -19,6 +19,7 @@ def test_admin_migrations_and_append_only_audit():
         "0001_admin_foundation.sql",
         "0002_totp_enrollment_staging.sql",
         "0003_admin_access_tokens.sql",
+        "0004_admin_enrollment_invitations.sql",
     ]
 
     # CI uses a fresh disposable PostgreSQL database for this ordered chain.
@@ -35,6 +36,7 @@ def test_admin_migrations_and_append_only_audit():
             "admin_challenges",
             "admin_audit_events",
             "admin_access_tokens",
+            "admin_enrollment_invitations",
         }
         actual_tables = {
             row[0]
