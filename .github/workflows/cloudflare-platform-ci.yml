@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 jobs:
-  typecheck:
+  typecheck-and-schema:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -29,3 +29,23 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund
       - run: npm run typecheck
+      - name: Validate D1 migration SQL
+        run: |
+          python - <<'PY'
+          import pathlib
+          import sqlite3
+          sql = pathlib.Path("migrations/0001_platform_foundation.sql").read_text()
+          db = sqlite3.connect(":memory:")
+          db.executescript(sql)
+          names = {row[0] for row in db.execute(
+              "SELECT name FROM sqlite_master WHERE type IN ('table', 'trigger')"
+          )}
+          required = {
+              "platform_admins", "platform_sessions", "platform_audit_events",
+              "platform_services", "platform_deployments",
+              "platform_audit_no_update", "platform_audit_no_delete"
+          }
+          missing = required - names
+          if missing:
+              raise SystemExit(f"Missing schema objects: {sorted(missing)}")
+          PY
