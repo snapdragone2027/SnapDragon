@@ -67,3 +67,39 @@ def get_admin_by_email(connection: Connection, *, email: str) -> AdminUser | Non
         (normalized_email,),
     ).fetchone()
     return AdminUser(*row) if row is not None else None
+
+
+
+def consume_totp_step(
+    connection: Connection,
+    *,
+    admin_user_id: UUID,
+    matched_step: int,
+) -> bool:
+    """Atomically accept a TOTP time-step at most once.
+
+    The caller owns the transaction and must commit the successful update.
+    A missing/disabled MFA row, an already-used step, or an older step is
+    rejected. The conditional UPDATE serializes concurrent attempts in
+    PostgreSQL, so only one transaction can consume a given step.
+    """
+    if not isinstance(admin_user_id, UUID):
+        raise TypeError("admin_user_id must be a UUID")
+    if isinstance(matched_step, bool) or not isinstance(matched_step, int):
+        raise TypeError("matched_step must be an integer")
+    if matched_step < 0:
+        raise ValueError("matched_step must be non-negative")
+
+    row = connection.execute(
+        """
+        UPDATE admin_mfa
+        SET last_accepted_totp_step = %s
+        WHERE admin_user_id = %s
+          AND totp_enabled_at IS NOT NULL
+          AND (last_accepted_totp_step IS NULL
+               OR last_accepted_totp_step < %s)
+        RETURNING admin_user_id
+        """,
+        (matched_step, admin_user_id, matched_step),
+    ).fetchone()
+    return row is not None
