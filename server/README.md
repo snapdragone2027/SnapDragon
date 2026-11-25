@@ -6,7 +6,8 @@ This is the new, independent SnapDragon API service. It does not connect to lega
 - FastAPI application scaffold.
 - Liveness endpoint: `GET /health`.
 - Automated tests and GitHub Actions CI.
-- No production database, administrator login, MFA, notification delivery, or client integration is implemented yet. Those features must not be treated as available until implemented and tested.
+- Administrator security foundations include Argon2id password hashing, TOTP enrollment primitives, trusted-device proof challenges, refresh-session rotation/revocation, append-only audit storage, and short-lived opaque access-token storage with live parent-session/device checks.
+- Access-token issuance and verification are repository primitives only. There is not yet an administrator login/API route, complete authorization middleware, production database, MFA delivery, notification delivery, or client integration. Do not treat those features as available until implemented and tested.
 
 ## Run locally
 ```bash
@@ -19,4 +20,4 @@ uvicorn app.main:app --reload
 OpenAPI docs are available at `/docs` while the service is running.
 
 ## Production requirements before deployment
-Use a managed PostgreSQL database, HTTPS ingress, secret manager/environment injection, backups, monitoring, and a reviewed authentication implementation. Never put credentials in source control or in either APK. Do not expose this scaffold publicly as a production admin API.
+Apply migrations in order to a managed PostgreSQL database, use HTTPS ingress and secret-manager/environment injection, and configure backups and monitoring. Authentication routes must be integrated with strict authorization checks, operational rate limits, and reviewed transaction boundaries before deployment. Never put credentials in source control or in either APK. Do not expose this scaffold publicly as a production admin API.
