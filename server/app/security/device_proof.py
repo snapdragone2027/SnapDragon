@@ -20,7 +20,7 @@ class DeviceKeyAlgorithm(StrEnum):
     P256 = "P-256"
 
 
-_PURPOSES = frozenset({"login", "refresh", "sensitive_action"})
+_PURPOSES = frozenset({"login", "refresh", "sensitive_action", "initial_enrollment"})
 _DOMAIN = b"SnapDragon-Admin-Device-Proof-v1\x00"
 
 
