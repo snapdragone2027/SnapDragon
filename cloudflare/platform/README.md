@@ -42,3 +42,19 @@ Deploy only after reviewing the account's current plan and limits, replacing the
 ## Free-tier caveat
 
 Cloudflare's free plan has usage limits and is not an uptime guarantee. This project does not promise zero downtime or unlimited usage.
+
+## Google administrator sign-in (in progress)
+
+The isolated `auth/google-sign-in` branch adds a Google OpenID Connect flow for the single configured administrator. It uses authorization-code flow with PKCE, one-time state and nonce values, validates Google's JWT signature and identity claims, and creates the platform's normal 12-hour HttpOnly session. It does not ask the administrator to create a SnapDragon password. A random unusable marker is written only because the original schema currently requires a non-null `password_hash` column; it is not a user password or a password hash.
+
+Before enabling this branch, configure these Worker runtime values privately:
+
+- `GOOGLE_CLIENT_ID` — OAuth 2.0 Web application client ID.
+- `GOOGLE_CLIENT_SECRET` — OAuth client secret (Cloudflare secret; never commit it).
+- `ADMIN_ALLOWED_EMAIL` — the one exact Google account allowed to administer this platform.
+- `GOOGLE_REDIRECT_URI` — `https://snapdragon-cloud-platform-2026.bbtt77290.workers.dev/api/admin/google/callback`.
+- Keep the existing `DASHBOARD_ORIGIN` and `BOOTSTRAP_SECRET` values.
+
+In Google Cloud Console, create an OAuth 2.0 Client ID of type **Web application**, add the exact redirect URI above to **Authorized redirect URIs**, and configure the OAuth consent screen for the intended test user/account. Do not share the client secret in chat or commit it to GitHub. Google may require the account to be added as a test user while the consent screen remains in testing.
+
+The migration `0004_google_admin_oauth.sql` adds the Google subject identifier and short-lived OAuth state table. Apply it only to the separate SnapDragon Cloud control-plane D1 database. Do not merge this branch into production until the Worker typecheck/build, migration, callback URL, Google token verification, and successful sign-in/logout have all been tested. Existing password endpoints have intentionally not yet been removed while the Google flow is being validated.
