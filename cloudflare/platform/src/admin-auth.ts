@@ -141,7 +141,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     if (!body || typeof body.email !== "string" || typeof body.invite_token !== "string" ||
         typeof body.password !== "string") return json({ error: "invalid_request" }, 400);
     const email = body.email.trim().toLowerCase();
-    if (email.length < 3 || email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
+    if (email.length < 3 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
         body.invite_token.length < 40 || body.invite_token.length > 64 ||
         !/^[A-Za-z0-9_-]+$/.test(body.invite_token) ||
         body.password.length < 12 || body.password.length > 256) {
