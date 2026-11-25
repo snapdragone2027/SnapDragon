@@ -42,7 +42,7 @@ def test_registers_only_supported_public_key_for_pending_admin(key, algorithm):
         public_key_pem=_public_pem(key),
     )
     assert result == connection.row[0]
-    sql, params = connection.calls[0]
+    sql, params = connection.calls[1]
     assert "u.status = 'pending'" in sql
     assert "NOT EXISTS" in sql
     assert params[1] == "Primary phone"
