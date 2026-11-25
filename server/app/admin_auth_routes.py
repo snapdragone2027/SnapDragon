@@ -128,7 +128,7 @@ def _challenge_response(challenge) -> dict[str, object]:
 def _credentials_response(credentials) -> dict[str, object]:
     return {
         "access_token": credentials.access_token,
-        "token_type": "Bearer",
+        "token_type": "Bearer",  # nosec B105 - protocol scheme label, not a secret
         "access_expires_at": credentials.access_expires_at.isoformat(),
         "refresh_token": credentials.refresh_token,
         "refresh_expires_at": credentials.refresh_expires_at.isoformat(),
