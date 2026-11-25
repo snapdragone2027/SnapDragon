@@ -5,6 +5,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from psycopg import Connection
+from psycopg.types.json import Jsonb
 
 _OUTCOMES = frozenset({"success", "denied", "failure"})
 
@@ -56,7 +57,7 @@ def record_admin_audit_event(
         """,
         (
             event_id, actor_admin_user_id, action.strip(), resource_type.strip(),
-            resource_id, outcome, request_id, source_ip, details,
+            resource_id, outcome, request_id, source_ip, Jsonb(details),
         ),
     )
     return event_id
