@@ -90,22 +90,24 @@ export default {
     const authResponse = await handleAdminAuth(request, env, url.pathname);
     if (authResponse) return withHeaders(authResponse, origin, allowedOrigin);
 
-    // The root page is the single login portal. Every other HTML page on this
-    // origin requires the same HttpOnly admin session cookie.
-    const acceptsHtml = request.method === "GET" &&
-      (request.headers.get("Accept") ?? "").includes("text/html");
+    if (url.pathname.startsWith("/api/")) {
+      return withHeaders(Response.json({ error: "not_found" }, { status: 404 }), origin, allowedOrigin);
+    }
+
+    const assetResponse = await env.ASSETS.fetch(request);
+    const isHtmlDocument = request.method === "GET" &&
+      (assetResponse.headers.get("Content-Type") ?? "").toLowerCase().includes("text/html");
     const isLoginPortal = url.pathname === "/" || url.pathname === "/index.html" || url.pathname === "/login";
-    if (acceptsHtml && !isLoginPortal && !(await hasAdminSession(request, env))) {
+
+    // Decide from the actual asset response, not the caller-controlled Accept
+    // header. Otherwise a direct request using Accept: */* could bypass the gate.
+    if (isHtmlDocument && !isLoginPortal && !(await hasAdminSession(request, env))) {
       const returnTo = url.pathname + url.search;
       const loginUrl = new URL("/", url.origin);
       loginUrl.searchParams.set("returnTo", returnTo);
       return withHeaders(Response.redirect(loginUrl.toString(), 302), origin, allowedOrigin);
     }
 
-    if (url.pathname.startsWith("/api/")) {
-      return withHeaders(Response.json({ error: "not_found" }, { status: 404 }), origin, allowedOrigin);
-    }
-
-    return withHeaders(await env.ASSETS.fetch(request), origin, allowedOrigin);
+    return withHeaders(assetResponse, origin, allowedOrigin);
   }
 } satisfies ExportedHandler<Env>;
