@@ -19,9 +19,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - name: Checkout
+      - name: Checkout Admin application source
         uses: actions/checkout@v4
         with:
+          ref: admin/integrated-app-mainline
           persist-credentials: false
 
       - name: Validate signing secrets
