@@ -47,7 +47,7 @@ class AdminAuditApi(
             "Invalid API address"
         }
 
-        val url = URL("$origin/admin/audit?limit=$limit&offset=$offset")
+        val url = URL("$origin/api/admin/audit?limit=$limit&offset=$offset")
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 10_000
@@ -70,7 +70,7 @@ class AdminAuditApi(
                 val item = rows.getJSONObject(index)
                 AuditEvent(
                     eventId = item.getString("event_id"),
-                    actorAdminUserId = item.optString("actor_admin_user_id").takeUnless { it == "null" || it.isBlank() },
+                    actorAdminUserId = item.optString("actor_admin_id").takeUnless { it == "null" || it.isBlank() },
                     action = item.getString("action"),
                     resourceType = item.getString("resource_type"),
                     resourceId = item.optString("resource_id").takeUnless { it == "null" || it.isBlank() },
