@@ -12,7 +12,7 @@ function json(body: unknown, status = 200, headers?: HeadersInit): Response {
 
 async function parseLoginBody(request: Request): Promise<{ email: string; password: string } | null> {
   const lengthHeader = request.headers.get("Content-Length");
-  if (lengthHeader && (!/^\\d+$/.test(lengthHeader) || Number(lengthHeader) > MAX_BODY_BYTES)) return null;
+  if (lengthHeader && (!/^\d+$/.test(lengthHeader) || Number(lengthHeader) > MAX_BODY_BYTES)) return null;
   if (!request.body) return null;
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
