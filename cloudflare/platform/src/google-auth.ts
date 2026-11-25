@@ -197,34 +197,49 @@ async function callback(request: Request, env: Env): Promise<Response> {
   if (!googleSub) return redirect((env.DASHBOARD_ORIGIN || url.origin) + "/?google=verification_failed");
 
   let admin = await env.DB.prepare(
-    "SELECT admin_id, email, google_sub FROM platform_admins WHERE email = ?1 AND status = 'active'"
-  ).bind(pending.email).first<{ admin_id: string; email: string; google_sub: string | null }>();
+    "SELECT admin_id, email, google_sub FROM platform_admins WHERE google_sub = ?1 AND status = 'active'"
+  ).bind(googleSub).first<{ admin_id: string; email: string; google_sub: string | null }>();
 
   if (!admin) {
-    const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM platform_admins")
-      .first<{ count: number }>();
-    if ((count?.count ?? 0) !== 0) {
-      return redirect((env.DASHBOARD_ORIGIN || url.origin) + "/?google=admin_not_found");
+    const emailAdmin = await env.DB.prepare(
+      "SELECT admin_id, email, google_sub FROM platform_admins WHERE email = ?1 AND status = 'active'"
+    ).bind(pending.email).first<{ admin_id: string; email: string; google_sub: string | null }>();
+    if (emailAdmin?.google_sub && emailAdmin.google_sub !== googleSub) {
+      return redirect((env.DASHBOARD_ORIGIN || url.origin) + "/?google=account_mismatch");
     }
-    const adminId = crypto.randomUUID();
-    const unusablePasswordMarker = "google-oauth-only:" + createOpaqueToken();
-    try {
-      await env.DB.prepare(
-        "INSERT INTO platform_admins (admin_id, email, password_hash, google_sub, status) VALUES (?1, ?2, ?3, ?4, 'active')"
-      ).bind(adminId, pending.email, unusablePasswordMarker, googleSub).run();
-    } catch {
+    if (emailAdmin && !emailAdmin.google_sub) {
+      const linked = await env.DB.prepare(
+        "UPDATE platform_admins SET google_sub = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE admin_id = ?2 AND google_sub IS NULL"
+      ).bind(googleSub, emailAdmin.admin_id).run();
+      if ((linked.meta.changes ?? 0) !== 1) {
+        return redirect((env.DASHBOARD_ORIGIN || url.origin) + "/?google=account_conflict");
+      }
+      admin = { ...emailAdmin, google_sub: googleSub };
+    } else if (!emailAdmin) {
+      const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM platform_admins")
+        .first<{ count: number }>();
+      if ((count?.count ?? 0) !== 0) {
+        return redirect((env.DASHBOARD_ORIGIN || url.origin) + "/?google=admin_not_found");
+      }
+      const adminId = crypto.randomUUID();
+      const unusablePasswordMarker = "google-oauth-only:" + createOpaqueToken();
+      try {
+        await env.DB.prepare(
+          "INSERT INTO platform_admins (admin_id, email, password_hash, google_sub, status) VALUES (?1, ?2, ?3, ?4, 'active')"
+        ).bind(adminId, pending.email, unusablePasswordMarker, googleSub).run();
+      } catch {
+        return redirect((env.DASHBOARD_ORIGIN || url.origin) + "/?google=account_conflict");
+      }
+      admin = { admin_id: adminId, email: pending.email, google_sub: googleSub };
+    }
+  } else if (admin.email.toLowerCase() !== pending.email) {
+    const updated = await env.DB.prepare(
+      "UPDATE platform_admins SET email = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE admin_id = ?2 AND google_sub = ?3"
+    ).bind(pending.email, admin.admin_id, googleSub).run();
+    if ((updated.meta.changes ?? 0) !== 1) {
       return redirect((env.DASHBOARD_ORIGIN || url.origin) + "/?google=account_conflict");
     }
-    admin = { admin_id: adminId, email: pending.email, google_sub: googleSub };
-  } else if (admin.google_sub && admin.google_sub !== googleSub) {
-    return redirect((env.DASHBOARD_ORIGIN || url.origin) + "/?google=account_mismatch");
-  } else if (!admin.google_sub) {
-    const linked = await env.DB.prepare(
-      "UPDATE platform_admins SET google_sub = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE admin_id = ?2 AND google_sub IS NULL"
-    ).bind(googleSub, admin.admin_id).run();
-    if ((linked.meta.changes ?? 0) !== 1) {
-      return redirect((env.DASHBOARD_ORIGIN || url.origin) + "/?google=account_conflict");
-    }
+    admin = { ...admin, email: pending.email };
   }
 
   const token = createOpaqueToken();
