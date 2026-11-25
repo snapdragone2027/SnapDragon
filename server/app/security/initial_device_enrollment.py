@@ -38,10 +38,8 @@ def register_initial_admin_device(
     else:
         raise ValueError("only Ed25519 and P-256 public keys are supported")
 
-    encoded_key = key.public_bytes(
-        encoding=serialization.Encoding.DER,
-        format=serialization.PublicFormat.SubjectPublicKeyInfo,
-    )
+    # Device proof verification loads PEM, so persist the validated PEM form.
+    encoded_key = public_key_pem.strip()
     if not 32 <= len(encoded_key) <= 512:
         raise ValueError("public key has an invalid encoded length")
 
