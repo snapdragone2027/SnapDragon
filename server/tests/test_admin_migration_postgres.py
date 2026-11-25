@@ -1,4 +1,4 @@
-"""Integration checks for the initial PostgreSQL schema migration."""
+"""Integration checks for the ordered PostgreSQL administrator migrations."""
 
 import os
 from pathlib import Path
@@ -12,13 +12,19 @@ DATABASE_URL = os.getenv("SNAPDRAGON_TEST_DATABASE_URL")
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="PostgreSQL test database is not configured")
-def test_admin_foundation_migration_and_append_only_audit():
-    migration = Path(__file__).parents[1] / "migrations" / "0001_admin_foundation.sql"
-    sql = migration.read_text(encoding="utf-8")
+def test_admin_migrations_and_append_only_audit():
+    migrations_dir = Path(__file__).parents[1] / "migrations"
+    migrations = sorted(migrations_dir.glob("[0-9][0-9][0-9][0-9]_*.sql"))
+    assert [path.name for path in migrations] == [
+        "0001_admin_foundation.sql",
+        "0002_totp_enrollment_staging.sql",
+        "0003_admin_access_tokens.sql",
+    ]
 
-    # The CI database is disposable. The migration owns its BEGIN/COMMIT boundary.
+    # CI uses a fresh disposable PostgreSQL database for this ordered chain.
     with psycopg.connect(DATABASE_URL, autocommit=True) as connection:
-        connection.execute(sql, prepare=False)
+        for migration in migrations:
+            connection.execute(migration.read_text(encoding="utf-8"), prepare=False)
 
         expected_tables = {
             "admin_users",
@@ -28,6 +34,7 @@ def test_admin_foundation_migration_and_append_only_audit():
             "admin_sessions",
             "admin_challenges",
             "admin_audit_events",
+            "admin_access_tokens",
         }
         actual_tables = {
             row[0]
@@ -40,6 +47,21 @@ def test_admin_foundation_migration_and_append_only_audit():
             )
         }
         assert expected_tables <= actual_tables
+
+        pending_columns = {
+            row[0]
+            for row in connection.execute(
+                """
+                SELECT column_name
+                FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'admin_mfa'
+                """
+            )
+        }
+        assert {
+            "pending_totp_secret_ciphertext",
+            "pending_totp_expires_at",
+        } <= pending_columns
 
         trigger_exists = connection.execute(
             """
