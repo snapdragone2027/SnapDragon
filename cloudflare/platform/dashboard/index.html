@@ -25,6 +25,25 @@
       </section>
       <section id="session-panel" hidden>
         <p>تم تسجيل الدخول باسم <strong id="admin-email"></strong></p>
+        <h2>خدمات المنصة</h2>
+        <form id="service-form">
+          <label for="service-name">اسم الخدمة</label>
+          <input id="service-name" required maxlength="64">
+          <label for="service-kind">نوع الخدمة</label>
+          <select id="service-kind">
+            <option value="worker">Worker / API</option>
+            <option value="static_site">موقع ثابت</option>
+            <option value="external">خدمة خارجية</option>
+          </select>
+          <label for="service-repository">مستودع GitHub (اختياري: owner/repo)</label>
+          <input id="service-repository" maxlength="201">
+          <label for="service-branch">الفرع (اختياري)</label>
+          <input id="service-branch" maxlength="120">
+          <label for="service-url">رابط HTTPS (اختياري)</label>
+          <input id="service-url" type="url" maxlength="2048">
+          <button type="submit">إضافة الخدمة</button>
+        </form>
+        <ul id="service-list"></ul>
         <button id="logout" class="secondary" type="button">تسجيل الخروج</button>
       </section>
       <p id="message" class="muted" role="status" aria-live="polite"></p>
