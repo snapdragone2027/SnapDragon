@@ -1,10 +1,38 @@
 """Environment-backed runtime configuration; no secrets are shipped in the APK or source."""
 from dataclasses import dataclass
 import os
+from urllib.parse import urlsplit
 
 
 def _csv(name: str) -> tuple[str, ...]:
     return tuple(value.strip() for value in os.getenv(name, "").split(",") if value.strip())
+
+
+def _valid_trusted_host(host: str) -> bool:
+    if any(char.isspace() for char in host) or "://" in host:
+        return False
+    if host == "*" or "*" in host[1:]:
+        return False
+    parsed = urlsplit("//" + host)
+    return bool(parsed.hostname) and parsed.path == "" and parsed.query == "" and parsed.fragment == ""
+
+
+def _valid_cors_origin(origin: str) -> bool:
+    try:
+        parsed = urlsplit(origin)
+        # An Origin is a scheme + authority only: no credentials, path, query, or fragment.
+        return (
+            parsed.scheme == "https"
+            and bool(parsed.hostname)
+            and parsed.username is None
+            and parsed.password is None
+            and parsed.path == ""
+            and parsed.query == ""
+            and parsed.fragment == ""
+            and parsed.port != 0
+        )
+    except ValueError:
+        return False
 
 
 @dataclass(frozen=True)
@@ -24,10 +52,12 @@ class Settings:
 
         if environment == "production" and not trusted_hosts:
             raise RuntimeError("SNAPDRAGON_TRUSTED_HOSTS is required in production")
+        if any(not _valid_trusted_host(host) for host in trusted_hosts):
+            raise RuntimeError("SNAPDRAGON_TRUSTED_HOSTS contains an invalid or wildcard host")
         if any(origin == "*" for origin in cors_origins):
             raise RuntimeError("Wildcard CORS origins are forbidden")
-        if any(not origin.startswith("https://") for origin in cors_origins):
-            raise RuntimeError("CORS origins must use HTTPS")
+        if any(not _valid_cors_origin(origin) for origin in cors_origins):
+            raise RuntimeError("CORS origins must be valid HTTPS origins without paths or credentials")
 
         return cls(
             environment=environment,
