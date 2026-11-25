@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 
 from psycopg import Connection
 
-_PURPOSES = frozenset({"login", "refresh", "sensitive_action"})
+_PURPOSES = frozenset({"login", "refresh", "sensitive_action", "initial_enrollment"})
 
 
 @dataclass(frozen=True)
@@ -54,7 +54,7 @@ def issue_challenge(
         FROM admin_users AS a
         JOIN admin_devices AS d ON d.admin_user_id = a.id
         WHERE a.id = %s
-          AND a.status = 'active'
+          AND a.status = CASE WHEN %s = 'initial_enrollment' THEN 'pending' ELSE 'active' END
           AND d.id = %s
           AND d.revoked_at IS NULL
         RETURNING id, expires_at
@@ -64,6 +64,7 @@ def issue_challenge(
             nonce_hash,
             purpose,
             ttl_seconds,
+            purpose,
             admin_user_id,
             device_id,
         ),
