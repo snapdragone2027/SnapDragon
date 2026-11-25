@@ -4,6 +4,7 @@ export interface Env {
   ASSETS: Fetcher;
   DB: D1Database;
   DASHBOARD_ORIGIN?: string;
+  BOOTSTRAP_SECRET?: string;
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
