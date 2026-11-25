@@ -84,9 +84,9 @@ def rotate_refresh_session(
     row = connection.execute(
         """
         SELECT s.id, s.admin_user_id, s.device_id, s.family_id,
-               s.revoked_at, s.expires_at,
+               s.revoked_at, (s.expires_at > now()) AS not_expired,
                u.status,
-               (d.id IS NULL OR d.revoked_at IS NOT NULL) AS device_revoked
+               (s.device_id IS NOT NULL AND (d.id IS NULL OR d.revoked_at IS NOT NULL)) AS device_revoked
         FROM admin_sessions AS s
         JOIN admin_users AS u ON u.id = s.admin_user_id
         LEFT JOIN admin_devices AS d ON d.id = s.device_id
@@ -98,7 +98,7 @@ def rotate_refresh_session(
     if row is None:
         return None
 
-    old_id, admin_id, device_id, family_id, revoked_at, expires_at, status, device_revoked = row
+    old_id, admin_id, device_id, family_id, revoked_at, not_expired, status, device_revoked = row
     if revoked_at is not None:
         # A previously consumed token is being replayed: revoke every session
         # in its family, including a concurrently-created replacement.
@@ -111,7 +111,7 @@ def rotate_refresh_session(
             (family_id,),
         )
         return None
-    if expires_at <= datetime.now(expires_at.tzinfo) or status != "active" or device_revoked:
+    if not not_expired or status != "active" or device_revoked:
         connection.execute(
             "UPDATE admin_sessions SET revoked_at = now() WHERE id = %s",
             (old_id,),
