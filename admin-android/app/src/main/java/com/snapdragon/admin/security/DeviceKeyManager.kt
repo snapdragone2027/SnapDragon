@@ -3,8 +3,6 @@ package com.snapdragon.admin.security
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import java.nio.ByteBuffer
-import java.nio.charset.StandardCharsets
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.Signature
@@ -22,7 +20,6 @@ object DeviceKeyManager {
     private const val KEY_ALIAS = "com.snapdragon.admin.device-proof.v1"
     private const val PEM_BEGIN = "-----BEGIN PUBLIC KEY-----"
     private const val PEM_END = "-----END PUBLIC KEY-----"
-    private const val DOMAIN = "SnapDragon-Admin-Device-Proof-v1\u0000"
     private val allowedPurposes = setOf("login", "refresh", "sensitive_action", "initial_enrollment")
 
     @Synchronized
@@ -30,14 +27,8 @@ object DeviceKeyManager {
         val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
         if (keyStore.containsAlias(KEY_ALIAS)) return
 
-        val generator = KeyPairGenerator.getInstance(
-            KeyProperties.KEY_ALGORITHM_EC,
-            KEYSTORE
-        )
-        val spec = KeyGenParameterSpec.Builder(
-            KEY_ALIAS,
-            KeyProperties.PURPOSE_SIGN
-        )
+        val generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, KEYSTORE)
+        val spec = KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_SIGN)
             .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
             .setDigests(KeyProperties.DIGEST_SHA256)
             .setUserAuthenticationRequired(false)
@@ -65,23 +56,9 @@ object DeviceKeyManager {
      */
     @Synchronized
     fun signChallenge(challengeId: String, nonce: ByteArray, purpose: String): String {
-        require(nonce.size == 32) { "Challenge nonce must be exactly 32 bytes" }
         require(purpose in allowedPurposes) { "Unsupported challenge purpose" }
         val uuid = UUID.fromString(challengeId)
-        val purposeBytes = purpose.toByteArray(StandardCharsets.US_ASCII)
-        require(purposeBytes.size <= 255)
-
-        val message = ByteBuffer.allocate(
-            DOMAIN.toByteArray(StandardCharsets.US_ASCII).size + 16 + 1 +
-                purposeBytes.size + nonce.size
-        ).apply {
-            put(DOMAIN.toByteArray(StandardCharsets.US_ASCII))
-            putLong(uuid.mostSignificantBits)
-            putLong(uuid.leastSignificantBits)
-            put(purposeBytes.size.toByte())
-            put(purposeBytes)
-            put(nonce)
-        }.array()
+        val message = DeviceProofMessage.encode(uuid, nonce, purpose)
 
         createKeyIfAbsent()
         val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
