@@ -12,8 +12,8 @@ app = FastAPI(
     title="SnapDragon API",
     version="0.1.0",
     description=(
-        "Independent SnapDragon API scaffold. Administrative routes are intentionally "
-        "not exposed until authentication and authorization are implemented."
+        "Independent SnapDragon API. Administrator authentication is protected by "
+        "short-lived device-bound credentials, MFA, and database-backed sessions."
     ),
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
