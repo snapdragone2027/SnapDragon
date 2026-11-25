@@ -119,7 +119,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     const body = await readJsonObject(request);
     if (!body || typeof body.email !== "string") return json({ error: "invalid_request" }, 400);
     const email = body.email.trim().toLowerCase();
-    if (email.length < 3 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/g.test(email)) {
+    if (email.length < 3 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return json({ error: "invalid_request" }, 400);
     }
     const existing = await env.DB.prepare("SELECT COUNT(*) AS count FROM platform_admins")
