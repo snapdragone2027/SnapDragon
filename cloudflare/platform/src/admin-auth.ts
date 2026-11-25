@@ -83,6 +83,21 @@ async function readJsonObject(request: Request): Promise<Record<string, unknown>
   }
 }
 
+async function bootstrapStage<T>(stage: string, operation: () => Promise<T>): Promise<T> {
+  try {
+    return await operation();
+  } catch (error) {
+    const errorName = error instanceof Error ? error.name : "UnknownError";
+    const errorMessage = error instanceof Error ? error.message : "non_error_throwable";
+    console.error("admin_bootstrap_stage_failed", {
+      stage,
+      error_name: errorName,
+      error_message: errorMessage.slice(0, 200)
+    });
+    throw error;
+  }
+}
+
 function safeEqual(left: string, right: string): boolean {
   let difference = left.length ^ right.length;
   const length = Math.max(left.length, right.length);
@@ -153,14 +168,16 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
         body.password.length < 12 || body.password.length > 256) {
       return json({ error: "invalid_request" }, 400);
     }
-    const existing = await env.DB.prepare("SELECT COUNT(*) AS count FROM platform_admins")
-      .first<{ count: number }>();
+    const existing = await bootstrapStage("check_existing_admin", () =>
+      env.DB.prepare("SELECT COUNT(*) AS count FROM platform_admins")
+        .first<{ count: number }>()
+    );
     if ((existing?.count ?? 0) !== 0) return json({ error: "bootstrap_already_used" }, 409);
-    const adminId = crypto.randomUUID();
-    const passwordHash = await hashPassword(body.password);
-    const token = createOpaqueToken();
-    const tokenHash = await sha256Hex(token);
-    const sessionId = crypto.randomUUID();
+    const adminId = await bootstrapStage("generate_admin_id", async () => crypto.randomUUID());
+    const passwordHash = await bootstrapStage("hash_password", () => hashPassword(body.password));
+    const token = await bootstrapStage("generate_session_token", async () => createOpaqueToken());
+    const tokenHash = await bootstrapStage("hash_session_token", () => sha256Hex(token));
+    const sessionId = await bootstrapStage("generate_session_id", async () => crypto.randomUUID());
     try {
       const results = await env.DB.batch([
         env.DB.prepare("INSERT INTO platform_admins (admin_id, email, password_hash, status, last_login_at) VALUES (?1, ?2, ?3, 'active', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))")
@@ -171,7 +188,14 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
           .bind(crypto.randomUUID(), adminId)
       ]);
       if ((results[0]?.meta?.changes ?? 0) !== 1) return json({ error: "bootstrap_already_used" }, 409);
-    } catch {
+    } catch (error) {
+      const errorName = error instanceof Error ? error.name : "UnknownError";
+      const errorMessage = error instanceof Error ? error.message : "non_error_throwable";
+      console.error("admin_bootstrap_stage_failed", {
+        stage: "persist_admin_session_audit",
+        error_name: errorName,
+        error_message: errorMessage.slice(0, 200)
+      });
       return json({ error: "bootstrap_conflict" }, 409);
     }
     return json({ status: "ok", admin: { id: adminId, email }, access_token: token,
