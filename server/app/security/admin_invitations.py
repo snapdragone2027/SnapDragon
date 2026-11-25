@@ -121,3 +121,62 @@ def consume_enrollment_invitation(
     if row is None:
         return None
     return EnrollmentInvitation(*row)
+
+
+def redeem_enrollment_invitation(
+    connection: Connection,
+    *,
+    email: str,
+    token: str,
+    password_hash: str,
+):
+    """Atomically consume an email-bound invitation and create a pending admin.
+
+    The caller owns the transaction and must roll it back if any subsequent
+    device/MFA enrollment step fails. Invalid, expired, consumed, or
+    email-mismatched invitations return None without creating an account.
+    The supplied password must already be an Argon2id hash.
+    """
+    from app.security.admin_repository import create_admin_user
+    from app.security.audit_repository import record_admin_audit_event
+
+    normalized_email = _normalize_email(email)
+    try:
+        digest = _token_digest(token)
+    except (TypeError, ValueError):
+        return None
+
+    # Claim the invitation only when both the secret and normalized email match.
+    # The UPDATE lock serializes concurrent redemption attempts.
+    row = connection.execute(
+        """
+        UPDATE admin_enrollment_invitations
+        SET consumed_at = now()
+        WHERE token_hash = %s
+          AND email_normalized = %s
+          AND consumed_at IS NULL
+          AND expires_at > now()
+        RETURNING id
+        """,
+        (digest, normalized_email),
+    ).fetchone()
+    if row is None:
+        return None
+
+    # This insert is in the same caller-owned transaction. If it fails (for
+    # example, duplicate email), the caller must roll back the token claim too.
+    admin = create_admin_user(
+        connection,
+        email=normalized_email,
+        password_hash=password_hash,
+    )
+    record_admin_audit_event(
+        connection,
+        actor_admin_user_id=None,
+        action="admin.invitation.redeemed",
+        resource_type="admin_user",
+        resource_id=str(admin.id),
+        outcome="success",
+        details={"enrollment": "invitation", "status": "pending"},
+    )
+    return admin
