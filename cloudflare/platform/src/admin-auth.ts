@@ -238,7 +238,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     if (limit < 1 || limit > 50) return json({ error: "invalid_pagination" }, 400);
     const offsetText = url.searchParams.get("offset");
     if (offsetText !== null) {
-      if (!/^\\d{1,5}$/.test(offsetText) || Number(offsetText) > 10000) {
+      if (!/^\d{1,5}$/.test(offsetText) || Number(offsetText) > 10000) {
         return json({ error: "invalid_pagination" }, 400);
       }
       const offset = Number(offsetText);
