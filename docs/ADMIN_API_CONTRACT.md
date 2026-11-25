@@ -80,6 +80,13 @@ Requires `Authorization: Bearer <access_token>`.
 
 Success: HTTP 200 with `admin_user_id`, `session_id`, `device_id`, and `role`. It exposes no credentials or personal profile fields.
 
+
+## Administrator audit history
+
+### `GET /admin/audit`
+
+Requires `Authorization: Bearer <access_token>`. Returns a bounded page of audit metadata ordered newest first. Optional query parameters: `limit` (1–100, default 50) and `offset` (0–10000, default 0). The response deliberately omits source IP addresses and free-form event details. This is read-only and does not mutate the append-only audit log.
+
 ## Common failure behavior
 
 - `400`: invalid, expired, or already-used invitation.
