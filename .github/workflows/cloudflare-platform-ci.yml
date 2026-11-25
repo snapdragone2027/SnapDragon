@@ -29,6 +29,15 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund
       - run: npm run typecheck
+      - name: Bundle deployable Worker module
+        run: npx --yes esbuild@0.24.2 src/index.ts --bundle --format=esm --target=es2022 --outfile=dist/index.js
+      - name: Upload deployable Worker bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-platform-worker-bundle
+          path: cloudflare/platform/dist/index.js
+          if-no-files-found: error
+          retention-days: 3
       - name: Validate D1 migration SQL
         run: |
           python - <<'PY'
