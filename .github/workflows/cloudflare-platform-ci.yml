@@ -46,7 +46,7 @@ jobs:
           )}
           required = {
               "platform_admins", "platform_sessions", "platform_audit_events",
-              "platform_services", "platform_deployments", "platform_login_throttles",
+              "platform_services", "platform_deployments", "platform_login_throttles", "platform_admin_invites",
               "platform_audit_no_update", "platform_audit_no_delete"
           }
           missing = required - names
@@ -62,5 +62,17 @@ jobs:
                   raise SystemExit("Audit immutability trigger did not reject a mutation")
               except sqlite3.IntegrityError:
                   pass
-          print(f"Validated {len(migrations)} migrations and immutable audit triggers")
+          db.execute("INSERT INTO platform_login_throttles (throttle_key, failure_count, window_started_at) VALUES ('digest-test', 1, '2026-11-25T00:00:00Z')")
+          try:
+              db.execute("INSERT INTO platform_login_throttles (throttle_key, failure_count, window_started_at) VALUES ('bad-count', -1, '2026-11-25T00:00:00Z')")
+              raise SystemExit("Negative login failure count unexpectedly accepted")
+          except sqlite3.IntegrityError:
+              pass
+          db.execute("INSERT INTO platform_admin_invites (invite_id, token_hash, email, expires_at) VALUES ('invite-test', 'hash-test', 'admin@example.invalid', '2026-11-26T00:00:00Z')")
+          try:
+              db.execute("INSERT INTO platform_admin_invites (invite_id, token_hash, email, expires_at) VALUES ('invite-test-2', 'hash-test', 'other@example.invalid', '2026-11-26T00:00:00Z')")
+              raise SystemExit("Duplicate invitation token hash unexpectedly accepted")
+          except sqlite3.IntegrityError:
+              pass
+          print(f"Validated {len(migrations)} migrations, auth constraints, and immutable audit triggers")
           PY
