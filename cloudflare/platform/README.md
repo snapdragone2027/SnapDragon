@@ -5,10 +5,12 @@ This directory contains a separate Cloudflare Workers + Static Assets starter fo
 ## Safety boundary
 
 - This is a new branch and a separate deployment target. It does not change `main`, the existing Android app, or the existing FastAPI backend.
+- The D1 schema in `migrations/0001_platform_foundation.sql` is for this control plane only. It is not connected to or shared with the existing app database.
 - No production secrets, database credentials, or user data are included.
 - The only API implemented in this foundation is `GET /health`.
 - All other `/api/*` routes intentionally return 404. Admin authentication, user management, database access, and app integration are not implemented here yet.
-- Do not connect real users or issue administrator invitations until authentication, persistence, authorization, and security tests are implemented and reviewed.
+- No administrator is seeded. Do not create real admin accounts or connect real users until authentication, session handling, authorization, and security tests are implemented and reviewed.
+- Audit events are append-only at the database layer.
 
 ## Local development
 
@@ -19,6 +21,16 @@ cd cloudflare/platform
 npm install
 npm run dev
 ```
+
+## Database migration
+
+After creating a separate D1 database in a verified free account, configure its database ID in Wrangler and apply:
+
+```sh
+npx wrangler d1 migrations apply <database-name> --remote
+```
+
+Do not use the production app's database. Do not create or enable paid resources.
 
 ## Deployment
 
