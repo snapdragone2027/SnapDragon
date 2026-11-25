@@ -183,6 +183,40 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     return json({ status: "ok", services: result.results ?? [] });
   }
 
+  if (pathname === "/api/admin/audit" && request.method === "GET") {
+    const admin = await currentAdmin(request, env);
+    if (!admin) return json({ error: "unauthorized" }, 401);
+    const url = new URL(request.url);
+    const rawLimit = url.searchParams.get("limit") ?? "25";
+    if (!/^\\d{1,2}$/.test(rawLimit)) return json({ error: "invalid_pagination" }, 400);
+    const limit = Number(rawLimit);
+    if (limit < 1 || limit > 50) return json({ error: "invalid_pagination" }, 400);
+    const cursorTime = url.searchParams.get("before_time");
+    const cursorId = url.searchParams.get("before_id");
+    if ((cursorTime && (!/^\\d{4}-\\d{2}-\\d{2}T/.test(cursorTime) || cursorTime.length > 40)) ||
+        (cursorId && (cursorId.length > 64 || !/^[A-Za-z0-9-]+$/.test(cursorId))) ||
+        Boolean(cursorTime) !== Boolean(cursorId)) {
+      return json({ error: "invalid_pagination" }, 400);
+    }
+    const result = cursorTime && cursorId
+      ? await env.DB.prepare(
+          "SELECT event_id, actor_admin_id, action, resource_type, resource_id, outcome, occurred_at FROM platform_audit_events WHERE occurred_at < ?1 OR (occurred_at = ?1 AND event_id < ?2) ORDER BY occurred_at DESC, event_id DESC LIMIT ?3"
+        ).bind(cursorTime, cursorId, limit + 1).all()
+      : await env.DB.prepare(
+          "SELECT event_id, actor_admin_id, action, resource_type, resource_id, outcome, occurred_at FROM platform_audit_events ORDER BY occurred_at DESC, event_id DESC LIMIT ?1"
+        ).bind(limit + 1).all();
+    const events = result.results ?? [];
+    const hasMore = events.length > limit;
+    if (hasMore) events.pop();
+    const last = events.at(-1) as { occurred_at?: string; event_id?: string } | undefined;
+    return json({
+      status: "ok",
+      events,
+      next_cursor: hasMore && last?.occurred_at && last?.event_id
+        ? { before_time: last.occurred_at, before_id: last.event_id } : null
+    });
+  }
+
   if (pathname === "/api/admin/services" && request.method === "POST") {
     const admin = await currentAdmin(request, env);
     if (!admin) return json({ error: "unauthorized" }, 401);
