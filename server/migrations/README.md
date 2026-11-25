@@ -1,6 +1,6 @@
 # Database migrations
 
-Migrations are ordered SQL files and are applied once, in ascending filename order, by a controlled deployment identity. The first migration is `0001_admin_foundation.sql`.
+Migrations are ordered SQL files and are applied once, in ascending filename order, by a controlled deployment identity. The ordered chain is `0001_admin_foundation.sql`, `0002_totp_enrollment_staging.sql`, then `0003_admin_access_tokens.sql`. Each migration has a unique sequence number; do not apply a migration out of order.
 
 ## Initial schema
 
@@ -20,7 +20,9 @@ Important invariants:
 Review the SQL, take a verified backup, then apply it using a dedicated migration identity with schema ownership:
 
 ```sh
-psql "$SNAPDRAGON_MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0001_admin_foundation.sql
+for migration in migrations/[0-9][0-9][0-9][0-9]_*.sql; do
+  psql "$SNAPDRAGON_MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+done
 ```
 
 The runtime API identity must not own the schema or migration objects. Grant only the minimum required table and sequence privileges after the application query layer is implemented and reviewed.
