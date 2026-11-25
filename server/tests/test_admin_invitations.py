@@ -95,3 +95,92 @@ def test_invalid_or_replayed_invitation_returns_none_without_mutation():
     connection.row = None
     assert consume_enrollment_invitation(connection, token=valid_token) is None
     assert len(connection.calls) == 1
+
+
+def test_redeem_invitation_binds_email_and_creates_pending_admin_atomically(monkeypatch):
+    from app.security.admin_invitations import redeem_enrollment_invitation
+    from app.security.admin_repository import AdminUser
+
+    token = create_enrollment_invitation(
+        FakeConnection(), email="admin@example.com"
+    )[1]
+    invitation_id = uuid4()
+    connection = FakeConnection((invitation_id,))
+    expected = AdminUser(
+        uuid4(),
+        "admin@example.com",
+        "$argon2id$" + "x" * 30,
+        "platform_admin",
+        "pending",
+    )
+    created = []
+    audited = []
+
+    def fake_create_admin(conn, *, email, password_hash):
+        created.append((conn, email, password_hash))
+        return expected
+
+    def fake_audit(conn, **kwargs):
+        audited.append((conn, kwargs))
+
+    monkeypatch.setattr(
+        "app.security.admin_repository.create_admin_user", fake_create_admin
+    )
+    monkeypatch.setattr(
+        "app.security.audit_repository.record_admin_audit_event", fake_audit
+    )
+
+    result = redeem_enrollment_invitation(
+        connection,
+        email=" Admin@Example.com ",
+        token=token,
+        password_hash=expected.password_hash,
+    )
+
+    assert result == expected
+    assert created == [(connection, "admin@example.com", expected.password_hash)]
+    assert len(audited) == 1
+    assert audited[0][1]["action"] == "admin.invitation.redeemed"
+    assert token not in repr(connection.calls)
+    query, params = connection.calls[0]
+    assert "email_normalized = %s" in query
+    assert "consumed_at IS NULL" in query
+    assert "expires_at > now()" in query
+    assert params[0] != token
+    assert params[1] == "admin@example.com"
+
+
+def test_redeem_invitation_rejects_email_mismatch_or_invalid_token(monkeypatch):
+    from app.security.admin_invitations import redeem_enrollment_invitation
+
+    called = []
+    monkeypatch.setattr(
+        "app.security.admin_repository.create_admin_user",
+        lambda *args, **kwargs: called.append(True),
+    )
+    monkeypatch.setattr(
+        "app.security.audit_repository.record_admin_audit_event",
+        lambda *args, **kwargs: None,
+    )
+
+    connection = FakeConnection()
+    assert redeem_enrollment_invitation(
+        connection,
+        email="admin@example.com",
+        token="not-a-valid-invitation",
+        password_hash="$argon2id$" + "x" * 30,
+    ) is None
+    assert connection.calls == []
+    assert called == []
+
+    token = create_enrollment_invitation(
+        FakeConnection(), email="admin@example.com"
+    )[1]
+    assert redeem_enrollment_invitation(
+        connection,
+        email="different@example.com",
+        token=token,
+        password_hash="$argon2id$" + "x" * 30,
+    ) is None
+    assert len(connection.calls) == 1
+    assert called == []
