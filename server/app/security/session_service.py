@@ -13,10 +13,9 @@ from uuid import UUID
 
 from psycopg import Connection
 
-from app.security.access_tokens import IssuedAccessToken, issue_access_token
+from app.security.access_tokens import issue_access_token
 from app.security.admin_login import authenticate_admin_device
 from app.security.audit_repository import record_admin_audit_event
-from app.security.challenge_repository import consume_challenge
 from app.security.device_challenge_service import verify_and_consume_device_challenge
 from app.security.rate_limits import RedisEvalClient
 from app.security.session_repository import (
