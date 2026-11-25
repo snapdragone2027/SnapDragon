@@ -1,3 +1,5 @@
+import { handleAdminAuth } from "./admin-auth";
+
 export interface Env {
   ASSETS: Fetcher;
   DB: D1Database;
@@ -19,7 +21,7 @@ function withHeaders(response: Response, origin?: string, allowedOrigin?: string
   if (origin && allowedOrigin && origin === allowedOrigin) {
     headers.set("Access-Control-Allow-Origin", allowedOrigin);
     headers.set("Vary", "Origin");
-    headers.set("Access-Control-Allow-Methods", "GET, OPTIONS");
+    headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
     headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
   }
   return new Response(response.body, {
@@ -58,6 +60,9 @@ export default {
         return withHeaders(Response.json({ status: "unavailable" }, { status: 503 }), origin, allowedOrigin);
       }
     }
+
+    const authResponse = await handleAdminAuth(request, env, url.pathname);
+    if (authResponse) return withHeaders(authResponse, origin, allowedOrigin);
 
     if (url.pathname.startsWith("/api/")) {
       return withHeaders(Response.json({ error: "not_found" }, { status: 404 }), origin, allowedOrigin);
