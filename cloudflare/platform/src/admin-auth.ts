@@ -141,6 +141,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     if (!body || typeof body.email !== "string") return json({ error: "invalid_request" }, 400);
     const email = body.email.trim().toLowerCase();
     const password = body.password;
+    const password = body.password;
     if (email.length < 3 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return json({ error: "invalid_request" }, 400);
     }
