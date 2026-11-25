@@ -26,6 +26,12 @@ To make the Worker the browser-facing entry point for backend administration, th
 
 Before enabling that bridge, the actual backend deployment/origin and ingress controls must be identified and verified. This repository contains a FastAPI Dockerfile and application code but no checked-in production deployment manifest or verified public backend origin. Therefore this PR intentionally does not invent an origin, create a public proxy, disable the existing MFA/device-bound authentication, or claim cross-origin SSO is active.
 
+## Client capability dependency
+
+The repository snapshot used for this rollout contains the Cloudflare dashboard and FastAPI service, but no Android application source or browser-side registered-device signing implementation. The FastAPI login contract requires a device UUID, a server-issued challenge, the challenge nonce, and a signature from the registered private key. A web form that collects only email/password (or even email/password/TOTP) cannot satisfy that proof.
+
+Do not emulate device proof in JavaScript, generate a replacement key in an untrusted browser, or treat a TOTP-only login as equivalent to the registered-device contract. The actual trusted admin client must perform the challenge-signing operation with its protected device key. Only after that proof and MFA succeed should a one-time, server-to-server handoff establish the Worker HttpOnly session. The handoff code must be single-use, short-lived, audience-bound, and redeemed server-side; long-lived access/refresh tokens and private keys must never be placed in URLs or browser storage.
+
 ## Verification status
 
 The Cloudflare platform CI workflow runs TypeScript type checking and D1 schema/immutable-audit checks. A passing run verifies those checks only; it is not a live Cloudflare deployment or end-to-end authentication test. Production activation still requires deployment review and runtime tests for unauthenticated redirect, authenticated access, logout/revocation, API denial, and backend-origin bypass prevention.
