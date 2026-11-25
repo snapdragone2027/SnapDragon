@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SnapDragon Cloud</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #10141d; color: #f3f5f8; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; }
+    main { width: min(680px, calc(100% - 40px)); }
+    h1 { margin-bottom: 8px; }
+    p { color: #aab4c4; line-height: 1.7; }
+    .panel { background: #1a2230; border: 1px solid #303b4d; border-radius: 16px; padding: 20px; margin-top: 20px; }
+    #status { font-weight: 700; }
+    .muted { font-size: 13px; color: #9aa7b8; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>SnapDragon Cloud</h1>
+    <p>منصة الإدارة المستقلة — النسخة التأسيسية</p>
+    <section class="panel" aria-live="polite">
+      <div>حالة خدمة المنصة: <span id="status">جارٍ الفحص…</span></div>
+      <p id="details" class="muted">هذه شاشة تأسيسية؛ لم يتم ربط بيانات التطبيق أو تفعيل إدارة المستخدمين بعد.</p>
+    </section>
+  </main>
+  <script>
+    fetch("/health", { headers: { "Accept": "application/json" } })
+      .then(response => {
+        if (!response.ok) throw new Error("health_check_failed");
+        return response.json();
+      })
+      .then(data => {
+        document.getElementById("status").textContent = data.status === "ok" ? "متاحة" : "غير متاحة";
+      })
+      .catch(() => {
+        document.getElementById("status").textContent = "تعذر الاتصال";
+      });
+  </script>
+</body>
+</html>
