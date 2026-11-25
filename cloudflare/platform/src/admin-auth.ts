@@ -92,8 +92,14 @@ function safeEqual(left: string, right: string): boolean {
   return difference === 0;
 }
 
+function readBearerToken(request: Request): string | null {
+  const header = request.headers.get("Authorization") ?? "";
+  const match = /^Bearer ([A-Za-z0-9_-]{40,64})$/.exec(header);
+  return match?.[1] ?? null;
+}
+
 async function currentAdmin(request: Request, env: Env): Promise<{ admin_id: string; email: string } | null> {
-  const token = readSessionCookie(request);
+  const token = readBearerToken(request) ?? readSessionCookie(request);
   if (!token) return null;
   const tokenHash = await sha256Hex(token);
   const row = await env.DB.prepare(
@@ -131,6 +137,45 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
       "INSERT INTO platform_admin_invites (invite_id, token_hash, email, expires_at) VALUES (?1, ?2, ?3, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+30 minutes'))"
     ).bind(inviteId, await sha256Hex(inviteToken), email).run();
     return json({ status: "ok", invite_token: inviteToken, expires_in_seconds: 1800 });
+  }
+
+  if (pathname === "/api/admin/bootstrap" && request.method === "POST") {
+    if (!env.BOOTSTRAP_SECRET || env.BOOTSTRAP_SECRET.length < 32 ||
+        !safeEqual(request.headers.get("X-SnapDragon-Bootstrap") ?? "", env.BOOTSTRAP_SECRET)) {
+      return json({ error: "bootstrap_not_authorized" }, 403);
+    }
+    const body = await readJsonObject(request);
+    if (!body || typeof body.email !== "string" || typeof body.password !== "string") {
+      return json({ error: "invalid_request" }, 400);
+    }
+    const email = body.email.trim().toLowerCase();
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254 ||
+        body.password.length < 12 || body.password.length > 256) {
+      return json({ error: "invalid_request" }, 400);
+    }
+    const existing = await env.DB.prepare("SELECT COUNT(*) AS count FROM platform_admins")
+      .first<{ count: number }>();
+    if ((existing?.count ?? 0) !== 0) return json({ error: "bootstrap_already_used" }, 409);
+    const adminId = crypto.randomUUID();
+    const passwordHash = await hashPassword(body.password);
+    const token = createOpaqueToken();
+    const tokenHash = await sha256Hex(token);
+    const sessionId = crypto.randomUUID();
+    try {
+      const results = await env.DB.batch([
+        env.DB.prepare("INSERT INTO platform_admins (admin_id, email, password_hash, status, last_login_at) VALUES (?1, ?2, ?3, 'active', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))")
+          .bind(adminId, email, passwordHash),
+        env.DB.prepare("INSERT INTO platform_sessions (session_id, admin_id, token_hash, expires_at, ip_fingerprint, user_agent_fingerprint) VALUES (?1, ?2, ?3, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+12 hours'), ?4, ?5)")
+          .bind(sessionId, adminId, tokenHash, await sha256Hex(request.headers.get("CF-Connecting-IP") ?? "unknown"), await sha256Hex(request.headers.get("User-Agent") ?? "")),
+        env.DB.prepare("INSERT INTO platform_audit_events (event_id, actor_admin_id, action, resource_type, resource_id, outcome) VALUES (?1, ?2, 'admin.bootstrap', 'admin', ?2, 'success')")
+          .bind(crypto.randomUUID(), adminId)
+      ]);
+      if ((results[0]?.meta?.changes ?? 0) !== 1) return json({ error: "bootstrap_already_used" }, 409);
+    } catch {
+      return json({ error: "bootstrap_conflict" }, 409);
+    }
+    return json({ status: "ok", admin: { id: adminId, email }, access_token: token,
+      session_id: sessionId, expires_in_seconds: SESSION_SECONDS }, 201);
   }
 
   if (pathname === "/api/admin/enroll" && request.method === "POST") {
@@ -258,9 +303,6 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
   }
 
   if (pathname === "/api/admin/login" && request.method === "POST") {
-    if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
-      return json({ error: "origin_not_allowed" }, 403);
-    }
     const credentials = await parseLoginBody(request);
     if (!credentials) return json({ error: "invalid_request" }, 400);
 
@@ -319,7 +361,8 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
       env.DB.prepare("DELETE FROM platform_login_throttles WHERE throttle_key = ?1").bind(throttleKey)
     ]);
     return json(
-      { status: "ok", admin: { id: admin.admin_id, email: admin.email } },
+      { status: "ok", admin: { id: admin.admin_id, email: admin.email },
+        access_token: token, session_id: sessionId, expires_in_seconds: SESSION_SECONDS },
       200,
       { "Set-Cookie": sessionCookie(token, SESSION_SECONDS) }
     );
@@ -332,10 +375,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
   }
 
   if (pathname === "/api/admin/logout" && request.method === "POST") {
-    if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
-      return json({ error: "origin_not_allowed" }, 403);
-    }
-    const token = readSessionCookie(request);
+    const token = readBearerToken(request) ?? readSessionCookie(request);
     if (token) {
       const tokenHash = await sha256Hex(token);
       const session = await env.DB.prepare(
