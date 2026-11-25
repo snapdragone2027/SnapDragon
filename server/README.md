@@ -7,7 +7,7 @@ This is the new, independent SnapDragon API service. It does not connect to lega
 - Liveness endpoint: `GET /health`.
 - Automated tests and GitHub Actions CI.
 - Administrator security foundations include Argon2id password hashing, TOTP enrollment primitives, trusted-device proof challenges, refresh-session rotation/revocation, append-only audit storage, and short-lived opaque access-token storage with live parent-session/device checks.
-- Access-token issuance and verification are repository primitives only. There is not yet an administrator login/API route, complete authorization middleware, production database, MFA delivery, notification delivery, or client integration. Do not treat those features as available until implemented and tested.
+- Access-token issuance and verification plus strict HTTP Bearer parsing are implemented as security primitives. They are not yet wired into FastAPI routes. There is not yet an administrator login/API route, complete route-level authorization middleware, production database, MFA delivery, notification delivery, or client integration. Do not treat those features as available until implemented and tested.
 
 ## Run locally
 ```bash
