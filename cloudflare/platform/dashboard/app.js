@@ -226,6 +226,7 @@ if (setupForm && setupPanel) {
     }
 
     button.disabled = true;
+    let enrolled = false;
     showMessage("جارٍ إنشاء حساب الأدمن الأول…");
     try {
       const inviteResponse = await fetch("/api/admin/bootstrap-invite", {
@@ -243,9 +244,9 @@ if (setupForm && setupPanel) {
           showMessage("تم إنشاء حساب أدمن بالفعل. استخدم تسجيل الدخول.");
           setupPanel.hidden = true;
         } else if (inviteResponse.status === 403) {
-          showMessage("سر التأسيس غير صحيح أو إعدادات النطاق غير مكتملة.");
+          showMessage("فشل التحقق من سر التأسيس أو عنوان المنصة (403). تأكد من إدخال نفس السر المحفوظ في Cloudflare.");
         } else {
-          showMessage("تعذر بدء إنشاء الحساب. تحقق من البيانات وحاول مرة أخرى.");
+          showMessage("فشل طلب إنشاء الدعوة (" + inviteResponse.status + "): " + (inviteData.error || "خطأ غير معروف") + ". بياناتك بقيت في الخانات؛ لا تعِد المحاولة قبل مراجعة الرسالة.");
         }
         return;
       }
@@ -262,12 +263,11 @@ if (setupForm && setupPanel) {
       });
       const enrollData = await enrollResponse.json().catch(() => ({}));
       if (!enrollResponse.ok) {
-        showMessage(enrollResponse.status === 409
-          ? "تعذر إكمال التسجيل لأن دعوة التأسيس استُخدمت أو انتهت. ابدأ المحاولة من جديد."
-          : "تعذر إكمال إنشاء الحساب. حاول مرة أخرى.");
+        showMessage("فشل إنشاء الحساب (" + enrollResponse.status + "): " + (enrollData.error || "خطأ غير معروف") + ". بيانات البريد وكلمة المرور بقيت محفوظة في الخانات.");
         return;
       }
 
+      enrolled = true;
       setupPanel.hidden = true;
       loginPanel.hidden = false;
       document.getElementById("email").value = email;
@@ -276,8 +276,10 @@ if (setupForm && setupPanel) {
       showMessage("تعذر الاتصال بالمنصة. حاول مرة أخرى.");
     } finally {
       secretInput.value = "";
-      passwordInput.value = "";
-      confirmInput.value = "";
+      if (enrolled) {
+        passwordInput.value = "";
+        confirmInput.value = "";
+      }
       button.disabled = false;
     }
   });
