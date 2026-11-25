@@ -1,4 +1,4 @@
-const PBKDF2_ITERATIONS = 310_000;
+const PBKDF2_ITERATIONS = 100_000;
 const SALT_BYTES = 16;
 const HASH_BYTES = 32;
 
@@ -39,7 +39,7 @@ export async function verifyPassword(password: string, encoded: string): Promise
   const [algorithm, iterationsText, saltText, expectedText, extra] = encoded.split("$");
   const iterations = Number(iterationsText);
   if (algorithm !== "pbkdf2-sha256" || extra !== undefined ||
-      !Number.isInteger(iterations) || iterations < 310_000 || iterations > 1_000_000 ||
+      !Number.isInteger(iterations) || iterations !== PBKDF2_ITERATIONS ||
       !saltText || !expectedText) return false;
   try {
     const salt = fromBase64Url(saltText);
