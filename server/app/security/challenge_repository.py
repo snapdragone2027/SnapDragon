@@ -64,8 +64,8 @@ def issue_challenge(
             nonce_hash,
             purpose,
             ttl_seconds,
-            purpose,
             admin_user_id,
+            purpose,
             device_id,
         ),
     ).fetchone()
