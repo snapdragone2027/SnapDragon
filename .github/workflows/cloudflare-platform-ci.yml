@@ -6,10 +6,12 @@ on:
       - cloudflare/snapdragon-platform-foundation
     paths:
       - "cloudflare/platform/**"
+      - "server/**"
       - ".github/workflows/cloudflare-platform-ci.yml"
   pull_request:
     paths:
       - "cloudflare/platform/**"
+      - "server/**"
       - ".github/workflows/cloudflare-platform-ci.yml"
   workflow_dispatch:
 
@@ -29,6 +31,7 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund
       - run: npm run typecheck
+      - run: npm test
       - name: Validate D1 migration SQL
         run: |
           python - <<'PY'
@@ -76,3 +79,20 @@ jobs:
               pass
           print(f"Validated {len(migrations)} migrations, auth constraints, and immutable audit triggers")
           PY
+
+  backend-auth-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: server/pyproject.toml
+      - name: Install backend and test dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Run backend authentication and security tests
+        run: python -m pytest -q

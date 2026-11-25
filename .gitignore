@@ -1,0 +1,31 @@
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+GitHub-Secrets.txt
+*secrets*.txt
+*.secret
+
+# Private signing material
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+release.jks
+snapdragon_release.jks
+
+# Local APK rebuild outputs
+apk_work/
+unsigned_snapdragon.apk
+aligned_snapdragon.apk
+snapdragon_signed.apk
+base.apk
+
+# Python and tooling
+.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+node_modules/

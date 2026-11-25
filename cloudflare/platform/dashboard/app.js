@@ -16,6 +16,24 @@ function showSession(admin) {
   loadServices();
   auditCursor = null;
   loadAudit(false);
+
+  // After the one central login succeeds, return to the protected page requested.
+  const requested = new URLSearchParams(window.location.search).get("returnTo");
+  if (requested) {
+    try {
+      // Resolve and validate against this origin; string-prefix checks alone
+      // can miss browser URL normalization of backslashes and encoded paths.
+      const destination = new URL(requested, window.location.origin);
+      const isPortal = destination.pathname === "/" ||
+        destination.pathname === "/index.html" || destination.pathname === "/login";
+      if (destination.origin === window.location.origin && !isPortal) {
+        window.location.replace(destination.pathname + destination.search + destination.hash);
+        return;
+      }
+    } catch {
+      // Ignore malformed return targets and stay on the login portal.
+    }
+  }
 }
 
 function showLogin() {

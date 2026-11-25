@@ -355,3 +355,9 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
 
   return null;
 }
+
+
+// Shared server-side session check for protected HTML pages on this origin.
+export async function hasAdminSession(request: Request, env: Env): Promise<boolean> {
+  return (await currentAdmin(request, env)) !== null;
+}

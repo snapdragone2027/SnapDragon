@@ -11,9 +11,11 @@ Assume the public API will be continuously probed from the internet. The goal is
 - The API, database, identity provider, signing keys, deployment account, and edge/WAF are separate trust boundaries.
 - A fully compromised application host can alter its own process and data. High-value signing keys and recovery credentials must therefore not live on that host.
 
-## Administrative access (future implementation gate)
+## Administrative access (implemented scaffold; production rollout gate)
 
-No administrative endpoints are enabled in this scaffold. Before adding them, implement and test all of the following:
+The repository now contains FastAPI administrator authentication routes in `server/app/admin_auth_routes.py`, backed by password verification, TOTP, registered-device challenge/signature proof, short-lived access credentials, rotating refresh credentials, and session revocation. These are implemented application components, not evidence that the API is deployed or safe to expose publicly. Keep production administrator access disabled until every deployment gate below is independently configured and verified. The Android APK is present only as split binary parts with an assembly/hash-check script; this repository snapshot does not include Android source code or a verified client implementation that signs server challenges using a protected Android Keystore key.
+
+Before production rollout, implement and verify all of the following:
 
 1. Exactly two individually identifiable administrator accounts, both with the same narrowly scoped role; no shared login.
 2. Password hashing with Argon2id using a maintained library and calibrated parameters. Never store or log plaintext passwords.
@@ -38,7 +40,8 @@ A copied or reverse-engineered APK must not be sufficient to impersonate an admi
 
 ## Runtime hardening in this scaffold
 
-- No admin routes or authentication bypasses are provided.
+- Admin authentication routes exist, but their presence does not make the backend production-deployed or production-approved.
+- No authentication bypass is provided; privileged API handlers must continue to enforce server-side identity, session, device, and authorization checks.
 - CORS is allow-list only; empty by default.
 - Production startup requires explicit trusted hostnames.
 - Security response headers are applied by the API. HSTS is emitted only on HTTPS requests; configure it at the edge too.

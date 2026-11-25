@@ -1,4 +1,4 @@
-import { handleAdminAuth } from "./admin-auth";
+import { handleAdminAuth, hasAdminSession } from "./admin-auth";
 
 export interface Env {
   ASSETS: Fetcher;
@@ -94,6 +94,20 @@ export default {
       return withHeaders(Response.json({ error: "not_found" }, { status: 404 }), origin, allowedOrigin);
     }
 
-    return withHeaders(await env.ASSETS.fetch(request), origin, allowedOrigin);
+    const assetResponse = await env.ASSETS.fetch(request);
+    const isHtmlDocument = request.method === "GET" &&
+      (assetResponse.headers.get("Content-Type") ?? "").toLowerCase().includes("text/html");
+    const isLoginPortal = url.pathname === "/" || url.pathname === "/index.html" || url.pathname === "/login";
+
+    // Decide from the actual asset response, not the caller-controlled Accept
+    // header. Otherwise a direct request using Accept: */* could bypass the gate.
+    if (isHtmlDocument && !isLoginPortal && !(await hasAdminSession(request, env))) {
+      const returnTo = url.pathname + url.search;
+      const loginUrl = new URL("/", url.origin);
+      loginUrl.searchParams.set("returnTo", returnTo);
+      return withHeaders(Response.redirect(loginUrl.toString(), 302), origin, allowedOrigin);
+    }
+
+    return withHeaders(assetResponse, origin, allowedOrigin);
   }
 } satisfies ExportedHandler<Env>;

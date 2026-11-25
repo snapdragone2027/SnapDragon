@@ -1,0 +1,35 @@
+# Secrets and local environment
+.env
+.env.*
+*.pem
+*.key
+*.jks
+*.keystore
+*.p12
+*.pfx
+*secret*
+*credential*
+
+# Python/tooling artifacts
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# VCS and editor files
+.git/
+.github/
+.vscode/
+.idea/
+
+# APKs and signing/build outputs
+*.apk
+*.aab
+apk_work/
+unsigned_snapdragon.apk
+aligned_snapdragon.apk
+snapdragon_signed.apk
