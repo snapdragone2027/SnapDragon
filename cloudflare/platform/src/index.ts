@@ -1,10 +1,15 @@
 import { handleAdminAuth } from "./admin-auth";
+import { handleGoogleAdminAuth } from "./google-auth";
 
 export interface Env {
   ASSETS: Fetcher;
   DB: D1Database;
   DASHBOARD_ORIGIN?: string;
   BOOTSTRAP_SECRET?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  GOOGLE_REDIRECT_URI?: string;
+  ADMIN_ALLOWED_EMAIL?: string;
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -62,7 +67,8 @@ export default {
           "platform_audit_events",
           "platform_services",
           "platform_login_throttles",
-          "platform_admin_invites"
+          "platform_admin_invites",
+          "platform_google_oauth_states"
         ];
         const checks = await Promise.all(requiredTables.map((table) =>
           env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?1")
@@ -86,6 +92,9 @@ export default {
         return withHeaders(Response.json({ status: "unavailable" }, { status: 503 }), origin, allowedOrigin);
       }
     }
+
+    const googleAuthResponse = await handleGoogleAdminAuth(request, env, url.pathname);
+    if (googleAuthResponse) return withHeaders(googleAuthResponse, origin, allowedOrigin);
 
     const authResponse = await handleAdminAuth(request, env, url.pathname);
     if (authResponse) return withHeaders(authResponse, origin, allowedOrigin);
