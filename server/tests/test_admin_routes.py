@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from app.admin_routes import router
 from app.database import get_database_connection
-from app.security import admin_routes
+import app.admin_routes as admin_routes
 from app.security.access_tokens import AccessPrincipal
 from app.security.authentication import AuthenticationError
 
