@@ -174,6 +174,55 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     }
     return json({ status: "ok", admin: { id: adminId, email } }, 201);
   }
+  if (pathname === "/api/admin/services" && request.method === "GET") {
+    const admin = await currentAdmin(request, env);
+    if (!admin) return json({ error: "unauthorized" }, 401);
+    const result = await env.DB.prepare(
+      "SELECT service_id, service_name, service_kind, repository, branch_name, public_url, status, created_at, updated_at FROM platform_services ORDER BY created_at DESC LIMIT 100"
+    ).all();
+    return json({ status: "ok", services: result.results ?? [] });
+  }
+
+  if (pathname === "/api/admin/services" && request.method === "POST") {
+    const admin = await currentAdmin(request, env);
+    if (!admin) return json({ error: "unauthorized" }, 401);
+    if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
+      return json({ error: "origin_not_allowed" }, 403);
+    }
+    const body = await readJsonObject(request);
+    if (!body || typeof body.service_name !== "string" ||
+        typeof body.service_kind !== "string") return json({ error: "invalid_request" }, 400);
+    const serviceName = body.service_name.trim();
+    const kind = body.service_kind;
+    if (serviceName.length < 2 || serviceName.length > 64 ||
+        !/^[A-Za-z0-9][A-Za-z0-9 _.-]*$/.test(serviceName) ||
+        !["worker", "static_site", "external"].includes(kind)) {
+      return json({ error: "invalid_request" }, 400);
+    }
+    const repository = typeof body.repository === "string" ? body.repository.trim() : null;
+    const branch = typeof body.branch_name === "string" ? body.branch_name.trim() : null;
+    const publicUrl = typeof body.public_url === "string" ? body.public_url.trim() : null;
+    if ((repository && !/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(repository)) ||
+        (branch && (branch.length > 120 || !/^[A-Za-z0-9_./-]+$/.test(branch))) ||
+        (publicUrl && (() => { try { const parsed = new URL(publicUrl); return parsed.protocol !== "https:"; } catch { return true; } })())) {
+      return json({ error: "invalid_service_configuration" }, 400);
+    }
+    const serviceId = crypto.randomUUID();
+    try {
+      await env.DB.batch([
+        env.DB.prepare(
+          "INSERT INTO platform_services (service_id, service_name, service_kind, repository, branch_name, public_url, status) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'configured')"
+        ).bind(serviceId, serviceName, kind, repository, branch, publicUrl),
+        env.DB.prepare(
+          "INSERT INTO platform_audit_events (event_id, actor_admin_id, action, resource_type, resource_id, outcome) VALUES (?1, ?2, 'service.create', 'service', ?3, 'success')"
+        ).bind(crypto.randomUUID(), admin.admin_id, serviceId)
+      ]);
+    } catch {
+      return json({ error: "service_conflict" }, 409);
+    }
+    return json({ status: "ok", service: { service_id: serviceId, service_name: serviceName, service_kind: kind, repository, branch_name: branch, public_url: publicUrl, status: "configured" } }, 201);
+  }
+
   if (pathname === "/api/admin/login" && request.method === "POST") {
     if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
       return json({ error: "origin_not_allowed" }, 403);
