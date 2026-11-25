@@ -16,28 +16,26 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
 import com.snapdragon.admin.network.AdminAuthApi
+import com.snapdragon.admin.network.AdminSessionApi
 import com.snapdragon.admin.security.DeviceKeyManager
 import com.snapdragon.admin.security.RefreshTokenStore
 import java.util.UUID
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-    // Access credentials stay in process memory only. A later step will add
-    // protected refresh-token storage and refresh/logout lifecycle handling.
-    private var activeCredentials: AdminAuthApi.Credentials? = null
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val preferences = getSharedPreferences("admin_device", MODE_PRIVATE)
@@ -48,10 +46,57 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme {
-                AdminLoginScreen(
-                    deviceId = deviceId,
-                    onAuthenticated = { credentials -> activeCredentials = credentials },
-                )
+                val context = LocalContext.current
+                val tokenStore = remember { RefreshTokenStore(context) }
+                var credentials by remember { mutableStateOf<AdminAuthApi.Credentials?>(null) }
+                var restoring by remember { mutableStateOf(true) }
+
+                LaunchedEffect(Unit) {
+                    val savedToken = tokenStore.read()
+                    if (savedToken != null) {
+                        try {
+                            DeviceKeyManager.createKeyIfAbsent()
+                            val refreshed = AdminSessionApi().refresh(savedToken)
+                            tokenStore.save(refreshed.refreshToken)
+                            credentials = AdminAuthApi.Credentials(
+                                refreshed.accessToken,
+                                refreshed.refreshToken,
+                                refreshed.sessionId,
+                                refreshed.accessExpiresAt,
+                                refreshed.refreshExpiresAt,
+                            )
+                        } catch (_: Exception) {
+                            // A rejected/expired refresh token must not be retried forever.
+                            tokenStore.clear()
+                        }
+                    }
+                    restoring = false
+                }
+
+                when {
+                    restoring -> Surface(Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+                            CircularProgressIndicator()
+                            Text("جارٍ استعادة الجلسة الآمنة")
+                        }
+                    }
+                    credentials != null -> AdminSessionScreen(
+                        sessionId = credentials!!.sessionId,
+                        onLogout = {
+                            val current = credentials ?: return@AdminSessionScreen
+                            try {
+                                AdminSessionApi().logout(current.accessToken)
+                            } finally {
+                                tokenStore.clear()
+                                credentials = null
+                            }
+                        },
+                    )
+                    else -> AdminLoginScreen(
+                        deviceId = deviceId,
+                        onAuthenticated = { credentials = it },
+                    )
+                }
             }
         }
     }
@@ -75,16 +120,10 @@ private fun AdminLoginScreen(
         color = MaterialTheme.colorScheme.background,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
+            modifier = Modifier.fillMaxSize().padding(24.dp),
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(
-                text = "SnapDragon Admin",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-            )
+            Text("SnapDragon Admin", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text(
                 modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
                 text = "تسجيل دخول الإدارة الآمن",
@@ -102,9 +141,7 @@ private fun AdminLoginScreen(
             OutlinedTextField(
                 value = password,
                 onValueChange = { password = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 label = { Text("كلمة المرور") },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
@@ -113,9 +150,7 @@ private fun AdminLoginScreen(
             OutlinedTextField(
                 value = totpCode,
                 onValueChange = { value -> totpCode = value.filter(Char::isDigit).take(6) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 label = { Text("رمز المصادقة (6 أرقام)") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -128,17 +163,11 @@ private fun AdminLoginScreen(
                     scope.launch {
                         try {
                             DeviceKeyManager.createKeyIfAbsent()
-                            val credentials = AdminAuthApi().login(
-                                email = email,
-                                password = password,
-                                totpCode = totpCode,
-                                deviceId = deviceId,
-                            )
-                            RefreshTokenStore(context).save(credentials.refreshToken)
-                            onAuthenticated(credentials)
+                            val result = AdminAuthApi().login(email, password, totpCode, deviceId)
+                            RefreshTokenStore(context).save(result.refreshToken)
+                            onAuthenticated(result)
                             password = ""
                             totpCode = ""
-                            message = "تم تسجيل الدخول بنجاح. الجلسة محفوظة في الذاكرة لهذه الجلسة فقط."
                         } catch (error: Exception) {
                             message = when (error) {
                                 is IllegalArgumentException -> error.message ?: "تحقق من بيانات الدخول وإعداد عنوان السيرفر."
@@ -149,16 +178,10 @@ private fun AdminLoginScreen(
                         }
                     }
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 20.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
                 enabled = !busy && email.isNotBlank() && password.isNotEmpty() && totpCode.length == 6,
             ) {
-                if (busy) {
-                    CircularProgressIndicator()
-                } else {
-                    Text("تسجيل الدخول")
-                }
+                if (busy) CircularProgressIndicator() else Text("تسجيل الدخول")
             }
             message?.let {
                 Text(
@@ -174,6 +197,43 @@ private fun AdminLoginScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.secondary,
             )
+        }
+    }
+}
+
+@Composable
+private fun AdminSessionScreen(sessionId: String, onLogout: suspend () -> Unit) {
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    Surface(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text("SnapDragon Admin", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text("تم استعادة الجلسة الآمنة", modifier = Modifier.padding(top = 12.dp))
+            Text("معرّف الجلسة: $sessionId", modifier = Modifier.padding(top = 8.dp))
+            Button(
+                modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+                enabled = !busy,
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            onLogout()
+                            message = "تم إنهاء الجلسة على السيرفر."
+                        } catch (_: Exception) {
+                            message = "تعذر تأكيد الإلغاء من السيرفر. أُزيل الرمز المحفوظ من هذا الجهاز."
+                        } finally {
+                            busy = false
+                        }
+                    }
+                },
+            ) {
+                if (busy) CircularProgressIndicator() else Text("تسجيل الخروج")
+            }
+            message?.let { Text(it, modifier = Modifier.padding(top = 16.dp)) }
         }
     }
 }
