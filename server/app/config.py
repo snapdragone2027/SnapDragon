@@ -11,10 +11,20 @@ def _csv(name: str) -> tuple[str, ...]:
 def _valid_trusted_host(host: str) -> bool:
     if any(char.isspace() for char in host) or "://" in host:
         return False
-    if host == "*" or "*" in host[1:]:
+    if "*" in host and not (host.startswith("*.") and host.count("*") == 1):
         return False
-    parsed = urlsplit("//" + host)
-    return bool(parsed.hostname) and parsed.path == "" and parsed.query == "" and parsed.fragment == ""
+    try:
+        parsed = urlsplit("//" + host)
+        # Accessing .port also rejects malformed and out-of-range ports.
+        _ = parsed.port
+        return (
+            bool(parsed.hostname)
+            and parsed.path == ""
+            and parsed.query == ""
+            and parsed.fragment == ""
+        )
+    except ValueError:
+        return False
 
 
 def _valid_cors_origin(origin: str) -> bool:
