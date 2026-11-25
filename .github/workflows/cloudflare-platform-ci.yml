@@ -29,6 +29,10 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund
       - run: npm run typecheck
+      - name: Smoke test deployed Cloudflare platform
+        run: |
+          curl --fail --silent --show-error https://snapdragon-cloud-platform-2026.bbtt77290.workers.dev/health
+          curl --fail --silent --show-error https://snapdragon-cloud-platform-2026.bbtt77290.workers.dev/health/database
       - name: Bundle deployable Worker module
         run: npx --yes esbuild@0.24.2 src/index.ts --bundle --format=esm --target=es2022 --outfile=dist/index.js
       - name: Publish compiled Worker bundle for deployment
