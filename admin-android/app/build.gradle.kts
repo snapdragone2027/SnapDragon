@@ -25,11 +25,22 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("adminRelease") {
+            val keystorePath = System.getenv("ADMIN_KEYSTORE_PATH")
+            storeFile = if (keystorePath.isNullOrBlank()) file("$buildDir/empty-admin-release.keystore") else file(keystorePath)
+            storePassword = System.getenv("ADMIN_KEYSTORE_PASSWORD") ?: ""
+            keyAlias = System.getenv("ADMIN_KEY_ALIAS") ?: ""
+            keyPassword = System.getenv("ADMIN_KEY_PASSWORD") ?: ""
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
         }
         release {
+            signingConfig = signingConfigs.getByName("adminRelease")
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -64,6 +75,6 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.2")
     androidTestImplementation("androidx.test:runner:1.6.2")
 }
