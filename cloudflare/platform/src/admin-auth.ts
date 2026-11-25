@@ -188,12 +188,12 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     if (!admin) return json({ error: "unauthorized" }, 401);
     const url = new URL(request.url);
     const rawLimit = url.searchParams.get("limit") ?? "25";
-    if (!/^\\d{1,2}$/.test(rawLimit)) return json({ error: "invalid_pagination" }, 400);
+    if (!/^\d{1,2}$/.test(rawLimit)) return json({ error: "invalid_pagination" }, 400);
     const limit = Number(rawLimit);
     if (limit < 1 || limit > 50) return json({ error: "invalid_pagination" }, 400);
     const cursorTime = url.searchParams.get("before_time");
     const cursorId = url.searchParams.get("before_id");
-    if ((cursorTime && (!/^\\d{4}-\\d{2}-\\d{2}T/.test(cursorTime) || cursorTime.length > 40)) ||
+    if ((cursorTime && (!/^\d{4}-\d{2}-\d{2}T/.test(cursorTime) || cursorTime.length > 40)) ||
         (cursorId && (cursorId.length > 64 || !/^[A-Za-z0-9-]+$/.test(cursorId))) ||
         Boolean(cursorTime) !== Boolean(cursorId)) {
       return json({ error: "invalid_pagination" }, 400);
