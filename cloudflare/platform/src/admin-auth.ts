@@ -1,9 +1,10 @@
-import { createOpaqueToken, hashPassword, readSessionCookie, sessionCookie, sha256Hex, clearSessionCookie, verifyPassword } from "./auth-crypto";
+import { createOpaqueToken, readSessionCookie, sessionCookie, sha256Hex, clearSessionCookie, verifyPassword } from "./auth-crypto";
 import type { Env } from "./index";
 
 const SESSION_SECONDS = 12 * 60 * 60;
 const THROTTLE_WINDOW_SECONDS = 15 * 60;
 const MAX_BODY_BYTES = 4096;
+const DUMMY_PASSWORD_HASH = "pbkdf2-sha256$310000$AAECAwQFBgcICQoLDA0ODw$ZoRkR_hHXxmOXYWDOc_fa1CQSZnkzB83wirNi09DGho";
 
 function json(body: unknown, status = 200, headers?: HeadersInit): Response {
   return Response.json(body, { status, headers });
@@ -64,7 +65,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
 
     const passwordOk = admin
       ? await verifyPassword(credentials.password, admin.password_hash)
-      : await verifyPassword(credentials.password, "invalid$0$invalid$invalid");
+      : await verifyPassword(credentials.password, DUMMY_PASSWORD_HASH);
     if (!admin || !passwordOk) {
       await env.DB.prepare(
         `INSERT INTO platform_login_throttles
