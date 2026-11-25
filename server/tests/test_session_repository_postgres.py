@@ -47,13 +47,28 @@ def _active_admin(connection):
     return admin.id
 
 
+def _trusted_device(connection, admin_id):
+    device_id = uuid4()
+    connection.execute(
+        """
+        INSERT INTO admin_devices
+            (id, admin_user_id, device_label, public_key, key_algorithm)
+        VALUES (%s, %s, 'CI test device', %s, 'Ed25519')
+        """,
+        (device_id, admin_id, b"p" * 32),
+    )
+    return device_id
+
+
 def test_session_creation_and_refresh_rotation(migrated_database):
     old_hash, new_hash = b"a" * 32, b"b" * 32
     with psycopg.connect(migrated_database) as connection:
         admin_id = _active_admin(connection)
+        device_id = _trusted_device(connection, admin_id)
         old_id = create_session(
             connection,
             admin_user_id=admin_id,
+            device_id=device_id,
             token_hash=old_hash,
             expires_at=datetime.now(timezone.utc) + timedelta(days=1),
         )
@@ -83,9 +98,11 @@ def test_refresh_token_replay_revokes_entire_session_family(migrated_database):
     old_hash, new_hash = b"c" * 32, b"d" * 32
     with psycopg.connect(migrated_database) as connection:
         admin_id = _active_admin(connection)
+        device_id = _trusted_device(connection, admin_id)
         create_session(
             connection,
             admin_user_id=admin_id,
+            device_id=device_id,
             token_hash=old_hash,
             expires_at=datetime.now(timezone.utc) + timedelta(days=1),
         )
@@ -116,15 +133,18 @@ def test_refresh_token_replay_revokes_entire_session_family(migrated_database):
 def test_session_revocation_is_idempotent_and_admin_wide(migrated_database):
     with psycopg.connect(migrated_database) as connection:
         admin_id = _active_admin(connection)
+        device_id = _trusted_device(connection, admin_id)
         first = create_session(
             connection,
             admin_user_id=admin_id,
+            device_id=device_id,
             token_hash=b"f" * 32,
             expires_at=datetime.now(timezone.utc) + timedelta(days=1),
         )
         create_session(
             connection,
             admin_user_id=admin_id,
+            device_id=device_id,
             token_hash=b"g" * 32,
             expires_at=datetime.now(timezone.utc) + timedelta(days=1),
         )
@@ -147,6 +167,7 @@ def test_sessions_cannot_be_created_for_pending_admin(migrated_database):
             create_session(
                 connection,
                 admin_user_id=admin.id,
+                device_id=uuid4(),
                 token_hash=b"h" * 32,
                 expires_at=datetime.now(timezone.utc) + timedelta(days=1),
             )
