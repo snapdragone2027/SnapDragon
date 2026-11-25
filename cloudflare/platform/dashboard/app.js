@@ -174,6 +174,7 @@ async function refreshGoogleSetup() {
     if (!response.ok) throw new Error("google_status_failed");
     const data = await response.json();
     if (!data.configured) {
+      setupPanel.dataset.required = "true";
       setupPanel.hidden = true;
       loginPanel.hidden = true;
       showMessage("تسجيل Google لم يُضبط بعد. يلزم إعداد بيانات OAuth في Cloudflare أولًا.");
@@ -183,6 +184,7 @@ async function refreshGoogleSetup() {
     setupPanel.hidden = !data.setup_required;
     loginPanel.hidden = data.setup_required;
   } catch {
+    setupPanel.dataset.required = "true";
     setupPanel.hidden = true;
     loginPanel.hidden = true;
     showMessage("تعذر التحقق من إعداد تسجيل Google.");
