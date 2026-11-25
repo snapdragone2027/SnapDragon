@@ -28,7 +28,7 @@
       <section id="login-panel" hidden>
         <h2>تسجيل دخول الأدمن</h2>
         <p class="muted">سجّل الدخول بحساب Google المصرّح به.</p>
-        <form id="login-form" method="get" action="/api/admin/google/start">
+        <form id="login-form" method="post" action="/api/admin/google/start">
           <label for="email">بريد Gmail للأدمن</label>
           <input id="email" name="email" type="email" autocomplete="username" required maxlength="254">
           <button type="submit">تسجيل الدخول باستخدام Google</button>
