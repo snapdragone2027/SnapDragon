@@ -83,12 +83,14 @@ class MainActivity : ComponentActivity() {
                     credentials != null -> AdminSessionScreen(
                         sessionId = credentials!!.sessionId,
                         onLogout = {
-                            val current = credentials ?: return@AdminSessionScreen
-                            try {
-                                AdminSessionApi().logout(current.accessToken)
-                            } finally {
-                                tokenStore.clear()
-                                credentials = null
+                            val current = credentials
+                            if (current != null) {
+                                try {
+                                    AdminSessionApi().logout(current.accessToken)
+                                } finally {
+                                    tokenStore.clear()
+                                    credentials = null
+                                }
                             }
                         },
                     )
