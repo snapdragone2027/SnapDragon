@@ -39,10 +39,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val preferences = getSharedPreferences("admin_device", MODE_PRIVATE)
-        val deviceId = preferences.getString("device_id", null)?.let(UUID::fromString)
-            ?: UUID.randomUUID().also {
-                preferences.edit().putString("device_id", it.toString()).apply()
-            }
+        // Only accept a device ID issued by the backend during enrollment.
+        // Never invent a local ID: the server will not recognize it as registered.
+        val deviceId = preferences.getString("device_id", null)?.let { stored ->
+            runCatching { UUID.fromString(stored) }.getOrNull()
+        }
 
         setContent {
             MaterialTheme {
@@ -94,12 +95,40 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                     )
+                    deviceId == null -> AdminEnrollmentRequiredScreen()
                     else -> AdminLoginScreen(
                         deviceId = deviceId,
                         onAuthenticated = { credentials = it },
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AdminEnrollmentRequiredScreen() {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                "SnapDragon Admin",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                modifier = Modifier.padding(top = 16.dp),
+                text = "هذا الجهاز غير مسجل لدى السيرفر بعد.",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                modifier = Modifier.padding(top = 8.dp),
+                text = "يلزم تفعيل دعوة الإدارة أولاً. لن يحاول التطبيق تسجيل الدخول بمعرّف جهاز محلي غير معتمد.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.secondary,
+            )
         }
     }
 }
