@@ -242,6 +242,10 @@ async function callback(request: Request, env: Env): Promise<Response> {
     admin = { ...admin, email: pending.email };
   }
 
+  if (!admin) {
+    return redirect((env.DASHBOARD_ORIGIN || url.origin) + "/?google=account_conflict");
+  }
+
   const token = createOpaqueToken();
   const tokenHash = await sha256Hex(token);
   const sessionId = crypto.randomUUID();
