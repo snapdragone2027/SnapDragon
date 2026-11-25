@@ -1,7 +1,8 @@
 """Atomic PostgreSQL refresh-session creation, rotation, and revocation.
 
 Raw refresh tokens are never accepted here: callers must supply a SHA-256
-digest of a cryptographically random token. Callers own transactions.
+digest of a cryptographically random token. Every administrator session is
+device-bound. Callers own transactions.
 """
 from datetime import datetime
 from uuid import UUID, uuid4
@@ -18,16 +19,16 @@ def create_session(
     connection: Connection,
     *,
     admin_user_id: UUID,
+    device_id: UUID,
     token_hash: bytes,
     expires_at: datetime,
-    device_id: UUID | None = None,
     family_id: UUID | None = None,
 ) -> UUID:
     """Create a session only for an active admin and non-revoked device."""
     if not isinstance(admin_user_id, UUID):
         raise TypeError("admin_user_id must be a UUID")
-    if device_id is not None and not isinstance(device_id, UUID):
-        raise TypeError("device_id must be a UUID or None")
+    if not isinstance(device_id, UUID):
+        raise TypeError("device_id must be a UUID")
     _validate_digest(token_hash)
     if not isinstance(expires_at, datetime) or expires_at.tzinfo is None:
         raise ValueError("expires_at must be a timezone-aware datetime")
@@ -36,16 +37,13 @@ def create_session(
         """
         SELECT u.id
         FROM admin_users AS u
+        JOIN admin_devices AS d
+          ON d.admin_user_id = u.id
+         AND d.id = %s
+         AND d.revoked_at IS NULL
         WHERE u.id = %s AND u.status = 'active'
-          AND (
-            %s::uuid IS NULL OR EXISTS (
-              SELECT 1 FROM admin_devices AS d
-              WHERE d.id = %s AND d.admin_user_id = u.id
-                AND d.revoked_at IS NULL
-            )
-          )
         """,
-        (admin_user_id, device_id, device_id),
+        (device_id, admin_user_id),
     ).fetchone()
     if row is None:
         raise ValueError("admin is not active or device is not trusted")
@@ -111,7 +109,7 @@ def rotate_refresh_session(
             (family_id,),
         )
         return None
-    if not not_expired or status != "active" or device_revoked:
+    if not not_expired or status != "active" or device_revoked or device_id is None:
         connection.execute(
             "UPDATE admin_sessions SET revoked_at = now() WHERE id = %s",
             (old_id,),
