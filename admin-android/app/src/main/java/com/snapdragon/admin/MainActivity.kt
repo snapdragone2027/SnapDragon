@@ -341,6 +341,7 @@ private fun AdminSessionScreen(
     var auditBusy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var auditEvents by remember { mutableStateOf<List<AdminAuditApi.AuditEvent>>(emptyList()) }
+    var auditHasMore by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Surface(Modifier.fillMaxSize()) {
         Column(
@@ -353,13 +354,19 @@ private fun AdminSessionScreen(
             Text("سجل العمليات الإدارية", modifier = Modifier.padding(top = 28.dp), style = MaterialTheme.typography.titleLarge)
             Button(
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                enabled = !auditBusy,
+                enabled = !auditBusy && (auditEvents.isEmpty() || auditHasMore),
                 onClick = {
                     auditBusy = true
                     message = null
                     scope.launch {
                         try {
-                            auditEvents = AdminAuditApi().listEvents(accessToken).events
+                            val page = AdminAuditApi().listEvents(
+                                accessToken = accessToken,
+                                limit = 50,
+                                offset = auditEvents.size,
+                            )
+                            auditEvents = auditEvents + page.events
+                            auditHasMore = page.events.size == page.limit
                         } catch (error: Exception) {
                             message = when (error) {
                                 is AdminApiException -> if (error.httpStatus == 401) {
@@ -375,7 +382,8 @@ private fun AdminSessionScreen(
                     }
                 },
             ) {
-                if (auditBusy) CircularProgressIndicator() else Text("تحميل سجل العمليات")
+                if (auditBusy) CircularProgressIndicator()
+                else Text(if (auditEvents.isEmpty()) "تحميل سجل العمليات" else "تحميل المزيد من العمليات")
             }
             if (auditEvents.isNotEmpty()) {
                 auditEvents.forEach { event ->
@@ -385,6 +393,9 @@ private fun AdminSessionScreen(
                         Text(event.occurredAt, style = MaterialTheme.typography.bodySmall)
                         Text("معرّف العملية: ${event.eventId}", style = MaterialTheme.typography.bodySmall)
                     }
+                }
+                if (!auditHasMore && !auditBusy) {
+                    Text("وصلت إلى نهاية سجل العمليات.", modifier = Modifier.padding(top = 12.dp))
                 }
             } else if (!auditBusy && message == null) {
                 Text("اضغط تحميل سجل العمليات لعرض أحدث الأحداث.", modifier = Modifier.padding(top = 8.dp))
