@@ -91,7 +91,7 @@ def save_pending_totp_enrollment(
         )
         SELECT id, %s, now() + interval '10 minutes'
         FROM admin_users
-        WHERE id = %s AND status = 'active'
+        WHERE id = %s AND status IN ('pending', 'active')
         ON CONFLICT (admin_user_id) DO UPDATE
         SET pending_totp_secret_ciphertext = EXCLUDED.pending_totp_secret_ciphertext,
             pending_totp_expires_at = EXCLUDED.pending_totp_expires_at
@@ -216,5 +216,37 @@ def consume_recovery_code(
         RETURNING id
         """,
         (admin_user_id, code_hash),
+    ).fetchone()
+    return row is not None
+
+
+
+def activate_pending_admin_account(
+    connection,
+    *,
+    admin_user_id: UUID,
+) -> bool:
+    """Activate only after TOTP is enabled and a non-revoked device exists."""
+    if not isinstance(admin_user_id, UUID):
+        raise TypeError("admin_user_id must be a UUID")
+    row = connection.execute(
+        """
+        UPDATE admin_users AS u
+        SET status = 'active', updated_at = now()
+        WHERE u.id = %s
+          AND u.status = 'pending'
+          AND EXISTS (
+              SELECT 1 FROM admin_mfa AS m
+              WHERE m.admin_user_id = u.id
+                AND m.totp_enabled_at IS NOT NULL
+                AND m.totp_secret_ciphertext IS NOT NULL
+          )
+          AND EXISTS (
+              SELECT 1 FROM admin_devices AS d
+              WHERE d.admin_user_id = u.id AND d.revoked_at IS NULL
+          )
+        RETURNING u.id
+        """,
+        (admin_user_id,),
     ).fetchone()
     return row is not None
