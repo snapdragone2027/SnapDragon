@@ -2,6 +2,7 @@ const statusNode = document.getElementById("status");
 const messageNode = document.getElementById("message");
 const loginPanel = document.getElementById("login-panel");
 const sessionPanel = document.getElementById("session-panel");
+const setupPanel = document.getElementById("setup-panel");
 const adminEmail = document.getElementById("admin-email");
 let auditCursor = null;
 
@@ -11,6 +12,7 @@ function showMessage(message) {
 
 function showSession(admin) {
   loginPanel.hidden = true;
+  setupPanel.hidden = true;
   sessionPanel.hidden = false;
   adminEmail.textContent = admin.email;
   loadServices();
@@ -19,7 +21,7 @@ function showSession(admin) {
 }
 
 function showLogin() {
-  loginPanel.hidden = false;
+  loginPanel.hidden = setupPanel.dataset.required === "true";
   sessionPanel.hidden = true;
 }
 
@@ -152,36 +154,6 @@ async function refreshSession() {
   }
 }
 
-document.getElementById("login-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const button = event.currentTarget.querySelector("button[type=submit]");
-  button.disabled = true;
-  showMessage("جارٍ التحقق من البيانات…");
-  try {
-    const response = await fetch("/api/admin/login", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        email: document.getElementById("email").value,
-        password: document.getElementById("password").value
-      })
-    });
-    const data = await response.json();
-    if (!response.ok) {
-      showMessage(response.status === 429 ? "محاولات كثيرة. انتظر قليلًا ثم حاول." : "بيانات الدخول غير صحيحة أو الحساب غير مفعّل.");
-      return;
-    }
-    document.getElementById("password").value = "";
-    showSession(data.admin);
-    showMessage("تم تسجيل الدخول بنجاح.");
-  } catch {
-    showMessage("تعذر الاتصال بالمنصة.");
-  } finally {
-    button.disabled = false;
-  }
-});
-
 document.getElementById("logout").addEventListener("click", async () => {
   try {
     const response = await fetch("/api/admin/logout", {
@@ -196,91 +168,45 @@ document.getElementById("logout").addEventListener("click", async () => {
   }
 });
 
-refreshHealth();
-refreshSession();
-
-
-const setupForm = document.getElementById("setup-form");
-const setupPanel = document.getElementById("setup-panel");
-
-if (setupForm && setupPanel) {
-  setupForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const button = setupForm.querySelector("button[type=submit]");
-    const email = document.getElementById("setup-email").value.trim().toLowerCase();
-    const secretInput = document.getElementById("bootstrap-secret");
-    const passwordInput = document.getElementById("setup-password");
-    const confirmInput = document.getElementById("setup-password-confirm");
-    const secret = secretInput.value;
-    const password = passwordInput.value;
-
-    if (password !== confirmInput.value) {
-      showMessage("كلمتا المرور غير متطابقتين.");
-      confirmInput.focus();
-      return;
-    }
-    if (password.length < 12) {
-      showMessage("كلمة المرور يجب أن تكون 12 حرفًا على الأقل.");
-      passwordInput.focus();
-      return;
-    }
-
-    button.disabled = true;
-    let enrolled = false;
-    showMessage("جارٍ إنشاء حساب الأدمن الأول…");
-    try {
-      const inviteResponse = await fetch("/api/admin/bootstrap-invite", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: {
-          "Content-Type": "application/json",
-          "X-SnapDragon-Bootstrap": secret
-        },
-        body: JSON.stringify({ email })
-      });
-      const inviteData = await inviteResponse.json().catch(() => ({}));
-      if (!inviteResponse.ok || typeof inviteData.invite_token !== "string") {
-        if (inviteResponse.status === 409) {
-          showMessage("تم إنشاء حساب أدمن بالفعل. استخدم تسجيل الدخول.");
-          setupPanel.hidden = true;
-        } else if (inviteResponse.status === 403) {
-          showMessage("فشل التحقق من سر التأسيس أو عنوان المنصة (403). تأكد من إدخال نفس السر المحفوظ في Cloudflare.");
-        } else {
-          showMessage("فشل طلب إنشاء الدعوة (" + inviteResponse.status + "): " + (inviteData.error || "خطأ غير معروف") + ". بياناتك بقيت في الخانات؛ لا تعِد المحاولة قبل مراجعة الرسالة.");
-        }
-        return;
-      }
-
-      const enrollResponse = await fetch("/api/admin/enroll", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email,
-          invite_token: inviteData.invite_token,
-          password
-        })
-      });
-      const enrollData = await enrollResponse.json().catch(() => ({}));
-      if (!enrollResponse.ok) {
-        showMessage("فشل إنشاء الحساب (" + enrollResponse.status + "): " + (enrollData.error || "خطأ غير معروف") + ". بيانات البريد وكلمة المرور بقيت محفوظة في الخانات.");
-        return;
-      }
-
-      enrolled = true;
+async function refreshGoogleSetup() {
+  try {
+    const response = await fetch("/api/admin/google/status", { cache: "no-store" });
+    if (!response.ok) throw new Error("google_status_failed");
+    const data = await response.json();
+    if (!data.configured) {
       setupPanel.hidden = true;
-      loginPanel.hidden = false;
-      document.getElementById("email").value = email;
-      showMessage("تم إنشاء حساب الأدمن بنجاح. سجّل الدخول بكلمة المرور التي أنشأتها.");
-    } catch {
-      showMessage("تعذر الاتصال بالمنصة. حاول مرة أخرى.");
-    } finally {
-      secretInput.value = "";
-      if (enrolled) {
-        passwordInput.value = "";
-        confirmInput.value = "";
-      }
-      button.disabled = false;
+      loginPanel.hidden = true;
+      showMessage("تسجيل Google لم يُضبط بعد. يلزم إعداد بيانات OAuth في Cloudflare أولًا.");
+      return;
     }
-  });
+    setupPanel.dataset.required = data.setup_required ? "true" : "false";
+    setupPanel.hidden = !data.setup_required;
+    loginPanel.hidden = data.setup_required;
+  } catch {
+    setupPanel.hidden = true;
+    loginPanel.hidden = true;
+    showMessage("تعذر التحقق من إعداد تسجيل Google.");
+  }
 }
+
+const googleResult = new URLSearchParams(location.search).get("google");
+if (googleResult) {
+  const messages = {
+    success: "تم تسجيل الدخول باستخدام Google بنجاح.",
+    failed: "تم إلغاء تسجيل الدخول أو فشل.",
+    not_configured: "إعداد Google غير مكتمل.",
+    setup_required: "أنشئ حساب الأدمن الأول باستخدام سر التأسيس.",
+    invalid_state: "انتهت صلاحية محاولة الدخول. حاول مرة أخرى.",
+    token_failed: "تعذر إكمال التحقق مع Google.",
+    token_missing: "لم يرجع Google رمز الهوية.",
+    verification_failed: "تعذر التحقق من هوية حساب Google.",
+    admin_not_found: "حساب Google غير مسجل كأدمن.",
+    account_conflict: "تعذر ربط حساب Google. راجع إعداد الأدمن.",
+    account_mismatch: "حساب Google لا يطابق الحساب المرتبط."
+  };
+  showMessage(messages[googleResult] || "تعذر تسجيل الدخول باستخدام Google.");
+  history.replaceState({}, "", location.pathname);
+}
+
+refreshHealth();
+refreshGoogleSetup().then(refreshSession);
