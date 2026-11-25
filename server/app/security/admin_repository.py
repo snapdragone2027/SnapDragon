@@ -69,6 +69,78 @@ def get_admin_by_email(connection: Connection, *, email: str) -> AdminUser | Non
     return AdminUser(*row) if row is not None else None
 
 
+def save_pending_totp_enrollment(
+    connection: Connection,
+    *,
+    admin_user_id: UUID,
+    encrypted_secret: bytes,
+) -> bool:
+    """Save only encrypted TOTP material for a 10-minute pending enrollment.
+
+    The caller must encrypt using a KMS-provided key and own the transaction.
+    Existing enabled MFA cannot be replaced through this enrollment operation.
+    """
+    if not isinstance(admin_user_id, UUID):
+        raise TypeError("admin_user_id must be a UUID")
+    if not isinstance(encrypted_secret, bytes) or len(encrypted_secret) < 29:
+        raise ValueError("encrypted_secret is malformed")
+    row = connection.execute(
+        """
+        INSERT INTO admin_mfa (
+            admin_user_id, pending_totp_secret_ciphertext, pending_totp_expires_at
+        )
+        SELECT id, %s, now() + interval '10 minutes'
+        FROM admin_users
+        WHERE id = %s AND status = 'active'
+        ON CONFLICT (admin_user_id) DO UPDATE
+        SET pending_totp_secret_ciphertext = EXCLUDED.pending_totp_secret_ciphertext,
+            pending_totp_expires_at = EXCLUDED.pending_totp_expires_at
+        WHERE admin_mfa.totp_enabled_at IS NULL
+        RETURNING admin_user_id
+        """,
+        (encrypted_secret, admin_user_id),
+    ).fetchone()
+    return row is not None
+
+
+def activate_pending_totp_enrollment(
+    connection: Connection,
+    *,
+    admin_user_id: UUID,
+    matched_step: int,
+) -> bool:
+    """Activate a pending enrollment after the caller verifies its TOTP code.
+
+    The pending ciphertext is promoted atomically and the proving time-step is
+    consumed in the same UPDATE. Expired enrollments and replayed steps fail.
+    Caller must commit before reporting enrollment success.
+    """
+    if not isinstance(admin_user_id, UUID):
+        raise TypeError("admin_user_id must be a UUID")
+    if isinstance(matched_step, bool) or not isinstance(matched_step, int):
+        raise TypeError("matched_step must be an integer")
+    if matched_step < 0:
+        raise ValueError("matched_step must be non-negative")
+    row = connection.execute(
+        """
+        UPDATE admin_mfa
+        SET totp_secret_ciphertext = pending_totp_secret_ciphertext,
+            totp_enabled_at = now(),
+            last_accepted_totp_step = %s,
+            pending_totp_secret_ciphertext = NULL,
+            pending_totp_expires_at = NULL
+        WHERE admin_user_id = %s
+          AND totp_enabled_at IS NULL
+          AND pending_totp_secret_ciphertext IS NOT NULL
+          AND pending_totp_expires_at > now()
+          AND (last_accepted_totp_step IS NULL
+               OR last_accepted_totp_step < %s)
+        RETURNING admin_user_id
+        """,
+        (matched_step, admin_user_id, matched_step),
+    ).fetchone()
+    return row is not None
+
 
 def consume_totp_step(
     connection: Connection,
@@ -79,9 +151,6 @@ def consume_totp_step(
     """Atomically accept a TOTP time-step at most once.
 
     The caller owns the transaction and must commit the successful update.
-    A missing/disabled MFA row, an already-used step, or an older step is
-    rejected. The conditional UPDATE serializes concurrent attempts in
-    PostgreSQL, so only one transaction can consume a given step.
     """
     if not isinstance(admin_user_id, UUID):
         raise TypeError("admin_user_id must be a UUID")
@@ -89,7 +158,6 @@ def consume_totp_step(
         raise TypeError("matched_step must be an integer")
     if matched_step < 0:
         raise ValueError("matched_step must be non-negative")
-
     row = connection.execute(
         """
         UPDATE admin_mfa
