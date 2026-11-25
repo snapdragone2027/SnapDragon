@@ -1,6 +1,7 @@
 """PostgreSQL integration tests for the administrator repository."""
 
 import os
+from pathlib import Path
 from uuid import uuid4
 
 import psycopg
@@ -14,12 +15,28 @@ from app.security.passwords import hash_password
 DATABASE_URL = os.getenv("SNAPDRAGON_TEST_DATABASE_URL")
 
 
-@pytest.mark.skipif(not DATABASE_URL, reason="PostgreSQL test database is not configured")
-def test_admin_repository_creates_pending_user_and_normalizes_email():
+@pytest.fixture
+def migrated_database():
+    """Ensure this test module works independently of pytest file ordering."""
+    if not DATABASE_URL:
+        pytest.skip("PostgreSQL test database is not configured")
+
+    migration = Path(__file__).parents[1] / "migrations" / "0001_admin_foundation.sql"
+    sql = migration.read_text(encoding="utf-8")
+    with psycopg.connect(DATABASE_URL, autocommit=True) as connection:
+        exists = connection.execute(
+            "SELECT to_regclass('public.admin_users') IS NOT NULL"
+        ).fetchone()[0]
+        if not exists:
+            connection.execute(sql, prepare=False)
+    return DATABASE_URL
+
+
+def test_admin_repository_creates_pending_user_and_normalizes_email(migrated_database):
     email = f"Admin-{uuid4()}@Example.com"
     encoded = hash_password("correct horse battery staple 2026")
 
-    with psycopg.connect(DATABASE_URL) as connection:
+    with psycopg.connect(migrated_database) as connection:
         created = create_admin_user(
             connection,
             email=f"  {email} ",
@@ -48,7 +65,7 @@ def test_admin_repository_creates_pending_user_and_normalizes_email():
 
 
 def test_admin_repository_rejects_non_argon2id_hash():
-    with pytest.raises(ValueError, match="Argon2id"):
-        from app.security.admin_repository import _validate_password_hash
+    from app.security.admin_repository import _validate_password_hash
 
+    with pytest.raises(ValueError, match="Argon2id"):
         _validate_password_hash("plaintext-is-never-accepted")
