@@ -1,8 +1,7 @@
 import { handleAdminAuth } from "./admin-auth";
 
 export interface Env {
-  ASSETS: Fetcher;
-  DB: D1Database;
+    DB: D1Database;
   DASHBOARD_ORIGIN?: string;
   BOOTSTRAP_SECRET?: string;
 }
@@ -94,6 +93,12 @@ export default {
       return withHeaders(Response.json({ error: "not_found" }, { status: 404 }), origin, allowedOrigin);
     }
 
-    return withHeaders(await env.ASSETS.fetch(request), origin, allowedOrigin);
+    const appOnlyPage = `<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>SnapDragon Cloud</title></head>
+<body style="font-family:system-ui,sans-serif;background:#101827;color:#f4f6fb;min-height:100vh;display:grid;place-items:center;margin:0">
+<main style="max-width:560px;padding:32px;text-align:center"><h1>SnapDragon Cloud</h1><p>إدارة المنصة متاحة من تطبيق SnapDragon Admin فقط.</p><p>افتح التطبيق لتسجيل الدخول وإدارة خدمات المنصة.</p></main></body></html>`;
+    return withHeaders(new Response(appOnlyPage, {
+      headers: { "Content-Type": "text/html; charset=utf-8" }
+    }), origin, allowedOrigin);
   }
 } satisfies ExportedHandler<Env>;
