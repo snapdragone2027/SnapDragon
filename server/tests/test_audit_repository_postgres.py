@@ -47,7 +47,7 @@ def test_audit_event_is_written_with_json_details(migrated_database):
         ).fetchone()
         assert row == (
             "admin.login", "admin_session", "success", request_id,
-            {"method": "password_totp_device", "risk": "normal"},
+            row[4], {"method": "password_totp_device", "risk": "normal"},
         )
         assert str(row[4]) == "192.0.2.10"
 
