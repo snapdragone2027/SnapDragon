@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -29,6 +31,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.snapdragon.admin.network.AdminAuthApi
+import com.snapdragon.admin.network.AdminAuditApi
+import com.snapdragon.admin.network.AdminApiException
 import com.snapdragon.admin.network.AdminEnrollmentApi
 import com.snapdragon.admin.network.AdminSessionApi
 import com.snapdragon.admin.security.DeviceKeyManager
@@ -86,6 +90,7 @@ class MainActivity : ComponentActivity() {
                     }
                     credentials != null -> AdminSessionScreen(
                         sessionId = credentials!!.sessionId,
+                        accessToken = credentials!!.accessToken,
                         onLogout = {
                             val current = credentials
                             if (current != null) {
@@ -327,18 +332,63 @@ private fun AdminLoginScreen(
 }
 
 @Composable
-private fun AdminSessionScreen(sessionId: String, onLogout: suspend () -> Unit) {
+private fun AdminSessionScreen(
+    sessionId: String,
+    accessToken: String,
+    onLogout: suspend () -> Unit,
+) {
     var busy by remember { mutableStateOf(false) }
+    var auditBusy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var auditEvents by remember { mutableStateOf<List<AdminAuditApi.AuditEvent>>(emptyList()) }
     val scope = rememberCoroutineScope()
     Surface(Modifier.fillMaxSize()) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(24.dp),
+            modifier = Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.Center,
         ) {
             Text("SnapDragon Admin", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text("تم استعادة الجلسة الآمنة", modifier = Modifier.padding(top = 12.dp))
             Text("معرّف الجلسة: $sessionId", modifier = Modifier.padding(top = 8.dp))
+            Text("سجل العمليات الإدارية", modifier = Modifier.padding(top = 28.dp), style = MaterialTheme.typography.titleLarge)
+            Button(
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                enabled = !auditBusy,
+                onClick = {
+                    auditBusy = true
+                    message = null
+                    scope.launch {
+                        try {
+                            auditEvents = AdminAuditApi().listEvents(accessToken).events
+                        } catch (error: Exception) {
+                            message = when (error) {
+                                is AdminApiException -> if (error.httpStatus == 401) {
+                                    "انتهت صلاحية الجلسة. سجّل الخروج ثم ادخل مرة أخرى."
+                                } else {
+                                    "تعذر تحميل سجل العمليات (HTTP ${error.httpStatus})."
+                                }
+                                else -> "تعذر تحميل سجل العمليات. تحقق من اتصال السيرفر."
+                            }
+                        } finally {
+                            auditBusy = false
+                        }
+                    }
+                },
+            ) {
+                if (auditBusy) CircularProgressIndicator() else Text("تحميل سجل العمليات")
+            }
+            if (auditEvents.isNotEmpty()) {
+                auditEvents.forEach { event ->
+                    Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                        Text(event.action, fontWeight = FontWeight.Bold)
+                        Text("${event.resourceType} • ${event.outcome}")
+                        Text(event.occurredAt, style = MaterialTheme.typography.bodySmall)
+                        Text("معرّف العملية: ${event.eventId}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            } else if (!auditBusy && message == null) {
+                Text("اضغط تحميل سجل العمليات لعرض أحدث الأحداث.", modifier = Modifier.padding(top = 8.dp))
+            }
             Button(
                 modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
                 enabled = !busy,
@@ -358,7 +408,7 @@ private fun AdminSessionScreen(sessionId: String, onLogout: suspend () -> Unit) 
             ) {
                 if (busy) CircularProgressIndicator() else Text("تسجيل الخروج")
             }
-            message?.let { Text(it, modifier = Modifier.padding(top = 16.dp)) }
+            message?.let { Text(it, modifier = Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.error) }
         }
     }
 }
