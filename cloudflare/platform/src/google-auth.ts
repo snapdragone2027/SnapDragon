@@ -266,6 +266,14 @@ async function callback(request: Request, env: Env): Promise<Response> {
 export async function handleGoogleAdminAuth(
   request: Request, env: Env, pathname: string
 ): Promise<Response | null> {
+  if (pathname === "/api/admin/google/status" && request.method === "GET") {
+    const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM platform_admins")
+      .first<{ count: number }>();
+    return json({
+      configured: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.ADMIN_ALLOWED_EMAIL),
+      setup_required: (count?.count ?? 0) === 0
+    });
+  }
   if (pathname === "/api/admin/google/start" && (request.method === "POST" || request.method === "GET")) {
     return start(request, env);
   }
