@@ -198,3 +198,87 @@ document.getElementById("logout").addEventListener("click", async () => {
 
 refreshHealth();
 refreshSession();
+
+
+const setupForm = document.getElementById("setup-form");
+const setupPanel = document.getElementById("setup-panel");
+
+if (setupForm && setupPanel) {
+  setupForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = setupForm.querySelector("button[type=submit]");
+    const email = document.getElementById("setup-email").value.trim().toLowerCase();
+    const secretInput = document.getElementById("bootstrap-secret");
+    const passwordInput = document.getElementById("setup-password");
+    const confirmInput = document.getElementById("setup-password-confirm");
+    const secret = secretInput.value;
+    const password = passwordInput.value;
+
+    if (password !== confirmInput.value) {
+      showMessage("كلمتا المرور غير متطابقتين.");
+      confirmInput.focus();
+      return;
+    }
+    if (password.length < 12) {
+      showMessage("كلمة المرور يجب أن تكون 12 حرفًا على الأقل.");
+      passwordInput.focus();
+      return;
+    }
+
+    button.disabled = true;
+    showMessage("جارٍ إنشاء حساب الأدمن الأول…");
+    try {
+      const inviteResponse = await fetch("/api/admin/bootstrap-invite", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "X-SnapDragon-Bootstrap": secret
+        },
+        body: JSON.stringify({ email })
+      });
+      const inviteData = await inviteResponse.json().catch(() => ({}));
+      if (!inviteResponse.ok || typeof inviteData.invite_token !== "string") {
+        if (inviteResponse.status === 409) {
+          showMessage("تم إنشاء حساب أدمن بالفعل. استخدم تسجيل الدخول.");
+          setupPanel.hidden = true;
+        } else if (inviteResponse.status === 403) {
+          showMessage("سر التأسيس غير صحيح أو إعدادات النطاق غير مكتملة.");
+        } else {
+          showMessage("تعذر بدء إنشاء الحساب. تحقق من البيانات وحاول مرة أخرى.");
+        }
+        return;
+      }
+
+      const enrollResponse = await fetch("/api/admin/enroll", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email,
+          invite_token: inviteData.invite_token,
+          password
+        })
+      });
+      const enrollData = await enrollResponse.json().catch(() => ({}));
+      if (!enrollResponse.ok) {
+        showMessage(enrollResponse.status === 409
+          ? "تعذر إكمال التسجيل لأن دعوة التأسيس استُخدمت أو انتهت. ابدأ المحاولة من جديد."
+          : "تعذر إكمال إنشاء الحساب. حاول مرة أخرى.");
+        return;
+      }
+
+      setupPanel.hidden = true;
+      loginPanel.hidden = false;
+      document.getElementById("email").value = email;
+      showMessage("تم إنشاء حساب الأدمن بنجاح. سجّل الدخول بكلمة المرور التي أنشأتها.");
+    } catch {
+      showMessage("تعذر الاتصال بالمنصة. حاول مرة أخرى.");
+    } finally {
+      secretInput.value = "";
+      passwordInput.value = "";
+      confirmInput.value = "";
+      button.disabled = false;
+    }
+  });
+}
