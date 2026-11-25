@@ -1,4 +1,4 @@
-import { createOpaqueToken, readSessionCookie, sessionCookie, sha256Hex, clearSessionCookie, verifyPassword } from "./auth-crypto";
+import { createOpaqueToken, readSessionCookie, sessionCookie, sha256Hex, clearSessionCookie, verifyPassword, hashPassword } from "./auth-crypto";
 import type { Env } from "./index";
 
 const SESSION_SECONDS = 12 * 60 * 60;
@@ -49,6 +49,49 @@ async function parseLoginBody(request: Request): Promise<{ email: string; passwo
   }
 }
 
+async function readJsonObject(request: Request): Promise<Record<string, unknown> | null> {
+  const lengthHeader = request.headers.get("Content-Length");
+  if (lengthHeader && (!/^\\d+$/.test(lengthHeader) || Number(lengthHeader) > MAX_BODY_BYTES)) return null;
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const body: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    return body && typeof body === "object" && !Array.isArray(body)
+      ? body as Record<string, unknown> : null;
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function safeEqual(left: string, right: string): boolean {
+  let difference = left.length ^ right.length;
+  const length = Math.max(left.length, right.length);
+  for (let i = 0; i < length; i++) {
+    difference |= (left.charCodeAt(i) || 0) ^ (right.charCodeAt(i) || 0);
+  }
+  return difference === 0;
+}
+
 async function currentAdmin(request: Request, env: Env): Promise<{ admin_id: string; email: string } | null> {
   const token = readSessionCookie(request);
   if (!token) return null;
@@ -65,6 +108,72 @@ async function currentAdmin(request: Request, env: Env): Promise<{ admin_id: str
 }
 
 export async function handleAdminAuth(request: Request, env: Env, pathname: string): Promise<Response | null> {
+  if (pathname === "/api/admin/bootstrap-invite" && request.method === "POST") {
+    if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
+      return json({ error: "origin_not_allowed" }, 403);
+    }
+    if (!env.BOOTSTRAP_SECRET || env.BOOTSTRAP_SECRET.length < 32 ||
+        !safeEqual(request.headers.get("X-SnapDragon-Bootstrap") ?? "", env.BOOTSTRAP_SECRET)) {
+      return json({ error: "bootstrap_not_authorized" }, 403);
+    }
+    const body = await readJsonObject(request);
+    if (!body || typeof body.email !== "string") return json({ error: "invalid_request" }, 400);
+    const email = body.email.trim().toLowerCase();
+    if (email.length < 3 || email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+      return json({ error: "invalid_request" }, 400);
+    }
+    const existing = await env.DB.prepare("SELECT COUNT(*) AS count FROM platform_admins")
+      .first<{ count: number }>();
+    if ((existing?.count ?? 0) > 0) return json({ error: "bootstrap_already_used" }, 409);
+    const inviteToken = createOpaqueToken();
+    const inviteId = crypto.randomUUID();
+    await env.DB.prepare(
+      "INSERT INTO platform_admin_invites (invite_id, token_hash, email, expires_at) VALUES (?1, ?2, ?3, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+30 minutes'))"
+    ).bind(inviteId, await sha256Hex(inviteToken), email).run();
+    return json({ status: "ok", invite_token: inviteToken, expires_in_seconds: 1800 });
+  }
+
+  if (pathname === "/api/admin/enroll" && request.method === "POST") {
+    if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
+      return json({ error: "origin_not_allowed" }, 403);
+    }
+    const body = await readJsonObject(request);
+    if (!body || typeof body.email !== "string" || typeof body.invite_token !== "string" ||
+        typeof body.password !== "string") return json({ error: "invalid_request" }, 400);
+    const email = body.email.trim().toLowerCase();
+    if (email.length < 3 || email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
+        body.invite_token.length < 40 || body.invite_token.length > 64 ||
+        !/^[A-Za-z0-9_-]+$/.test(body.invite_token) ||
+        body.password.length < 12 || body.password.length > 256) {
+      return json({ error: "invalid_request" }, 400);
+    }
+    const tokenHash = await sha256Hex(body.invite_token);
+    const invite = await env.DB.prepare(
+      "SELECT invite_id, email FROM platform_admin_invites WHERE token_hash = ?1 AND email = ?2 COLLATE NOCASE AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
+    ).bind(tokenHash, email).first<{ invite_id: string; email: string }>();
+    if (!invite) return json({ error: "invite_invalid_or_expired" }, 400);
+    const passwordHash = await hashPassword(body.password);
+    const adminId = crypto.randomUUID();
+    try {
+      const results = await env.DB.batch([
+        env.DB.prepare(
+          "UPDATE platform_admin_invites SET consumed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE invite_id = ?1 AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
+        ).bind(invite.invite_id),
+        env.DB.prepare(
+          "INSERT INTO platform_admins (admin_id, email, password_hash, status) SELECT ?1, ?2, ?3, 'active' WHERE EXISTS (SELECT 1 FROM platform_admin_invites WHERE invite_id = ?4 AND consumed_at IS NOT NULL)"
+        ).bind(adminId, email, passwordHash, invite.invite_id),
+        env.DB.prepare(
+          "INSERT INTO platform_audit_events (event_id, actor_admin_id, action, resource_type, resource_id, outcome) SELECT ?1, NULL, 'admin.bootstrap_enroll', 'admin', ?2, 'success' WHERE EXISTS (SELECT 1 FROM platform_admins WHERE admin_id = ?2)"
+        ).bind(crypto.randomUUID(), adminId)
+      ]);
+      if ((results[1]?.meta?.changes ?? 0) !== 1) {
+        return json({ error: "invite_already_consumed" }, 409);
+      }
+    } catch {
+      return json({ error: "enrollment_conflict" }, 409);
+    }
+    return json({ status: "ok", admin: { id: adminId, email } }, 201);
+  }
   if (pathname === "/api/admin/login" && request.method === "POST") {
     if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
       return json({ error: "origin_not_allowed" }, 403);
