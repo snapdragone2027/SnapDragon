@@ -13,6 +13,12 @@
     .panel { background: #1a2230; border: 1px solid #303b4d; border-radius: 16px; padding: 20px; margin-top: 20px; }
     #status { font-weight: 700; }
     .muted { font-size: 13px; color: #9aa7b8; }
+    label { display: block; margin: 14px 0 6px; }
+    input { box-sizing: border-box; width: 100%; padding: 12px; border-radius: 9px; border: 1px solid #42506a; background: #10141d; color: #fff; }
+    button { margin-top: 16px; padding: 11px 18px; border: 0; border-radius: 9px; background: #5478ed; color: white; font-weight: 700; cursor: pointer; }
+    button.secondary { background: #3b4658; }
+    [hidden] { display: none !important; }
+    #message { min-height: 24px; }
   </style>
   <script src="/app.js" defer></script>
 </head>
@@ -22,7 +28,21 @@
     <p>منصة الإدارة المستقلة — النسخة التأسيسية</p>
     <section class="panel" aria-live="polite">
       <div>حالة خدمة المنصة: <span id="status">جارٍ الفحص…</span></div>
-      <p id="details" class="muted">هذه شاشة تأسيسية؛ لم يتم ربط بيانات التطبيق أو تفعيل إدارة المستخدمين بعد.</p>
+      <p id="details" class="muted">لوحة SnapDragon Cloud المستقلة. تسجيل الدخول متاح بعد إعداد أول حساب أدمن.</p>
+      <section id="login-panel">
+        <form id="login-form">
+          <label for="email">البريد الإلكتروني</label>
+          <input id="email" name="email" type="email" autocomplete="username" required maxlength="254">
+          <label for="password">كلمة المرور</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256">
+          <button type="submit">تسجيل الدخول</button>
+        </form>
+      </section>
+      <section id="session-panel" hidden>
+        <p>تم تسجيل الدخول باسم <strong id="admin-email"></strong></p>
+        <button id="logout" class="secondary" type="button">تسجيل الخروج</button>
+      </section>
+      <p id="message" class="muted" role="status" aria-live="polite"></p>
     </section>
   </main>
 </body>
