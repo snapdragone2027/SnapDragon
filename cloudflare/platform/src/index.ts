@@ -86,7 +86,21 @@ export default {
       }
     }
 
-    const authResponse = await handleAdminAuth(request, env, url.pathname);
+    let authResponse: Response | null;
+    try {
+      authResponse = await handleAdminAuth(request, env, url.pathname);
+    } catch (error) {
+      // Log only route + exception metadata; never log request bodies, credentials, or headers.
+      const errorName = error instanceof Error ? error.name : "UnknownError";
+      const errorMessage = error instanceof Error ? error.message : "non_error_throwable";
+      console.error("admin_auth_unhandled_error", {
+        path: url.pathname,
+        method: request.method,
+        error_name: errorName,
+        error_message: errorMessage.slice(0, 240)
+      });
+      return withHeaders(Response.json({ error: "internal_error" }, { status: 500 }), origin, allowedOrigin);
+    }
     if (authResponse) return withHeaders(authResponse, origin, allowedOrigin);
 
     if (url.pathname.startsWith("/api/")) {
