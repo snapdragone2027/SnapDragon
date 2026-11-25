@@ -118,7 +118,7 @@ def test_challenge_expiry_and_revoked_device_are_rejected(migrated_database):
             purpose="login",
         )
         connection.execute(
-            "UPDATE admin_challenges SET expires_at = now() - interval '1 second' WHERE id = %s",
+            "UPDATE admin_challenges SET created_at = now() - interval '2 minutes', expires_at = now() - interval '1 second' WHERE id = %s",
             (expired.id,),
         )
         connection.execute(
@@ -217,7 +217,7 @@ def test_challenge_issue_rejects_invalid_parameters(migrated_database, kwargs, e
                 connection,
                 admin_user_id=admin_id,
                 device_id=device_id,
-                purpose="login",
+                purpose=kwargs.pop("purpose", "login"),
                 **kwargs,
             )
 
