@@ -72,7 +72,7 @@ def create_enrollment_invitation(
         raise TypeError("created_by_admin_user_id must be a UUID or None")
 
     invitation_id = uuid4()
-    token = _TOKEN_PREFIX + secrets.token_urlsafe(32)
+    token = _INVITATION_MARKER + secrets.token_urlsafe(32)
     expires_at = datetime.now(timezone.utc) + timedelta(seconds=ttl_seconds)
     connection.execute(
         """
