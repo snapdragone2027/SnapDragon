@@ -34,18 +34,6 @@ function decodeJwtPart(value: string): Record<string, unknown> | null {
   }
 }
 
-async function readBody(request: Request): Promise<Record<string, unknown> | null> {
-  try {
-    const raw = await request.text();
-    if (raw.length > 4096) return null;
-    const value: unknown = JSON.parse(raw);
-    return value && typeof value === "object" && !Array.isArray(value)
-      ? value as Record<string, unknown> : null;
-  } catch {
-    return null;
-  }
-}
-
 function sameOrigin(request: Request, env: Env): boolean {
   return Boolean(env.DASHBOARD_ORIGIN && request.headers.get("Origin") === env.DASHBOARD_ORIGIN);
 }
@@ -66,8 +54,14 @@ async function start(request: Request, env: Env): Promise<Response> {
   if (request.method === "GET") {
     emailValue = new URL(request.url).searchParams.get("email");
   } else {
+    const lengthHeader = request.headers.get("Content-Length");
+    if (lengthHeader && (!/^\d+$/.test(lengthHeader) || Number(lengthHeader) > 4096)) {
+      return json({ error: "invalid_request" }, 400);
+    }
     try {
-      const form = await request.formData();
+      const raw = await request.text();
+      if (raw.length > 4096) return json({ error: "invalid_request" }, 400);
+      const form = new URLSearchParams(raw);
       emailValue = form.get("email");
       bootstrapSecret = form.get("bootstrap_secret");
     } catch {
@@ -99,6 +93,7 @@ async function start(request: Request, env: Env): Promise<Response> {
   const challenge = base64Url(new Uint8Array(await crypto.subtle.digest(
     "SHA-256", new TextEncoder().encode(verifier)
   )));
+  await env.DB.prepare("DELETE FROM platform_google_oauth_states WHERE expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now') OR consumed_at IS NOT NULL").run();
   await env.DB.prepare(
     "INSERT INTO platform_google_oauth_states (state_hash, nonce_hash, pkce_verifier, email, expires_at) VALUES (?1, ?2, ?3, ?4, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+10 minutes'))"
   ).bind(await sha256Hex(state), await sha256Hex(nonce), verifier, email).run();
@@ -139,7 +134,7 @@ async function verifyGoogleIdToken(idToken: string, expectedNonceHash: string, e
   if (Array.isArray(claims.aud) && claims.azp !== env.GOOGLE_CLIENT_ID) return null;
   if (typeof claims.exp !== "number" || claims.exp <= now ||
       typeof claims.iat !== "number" || claims.iat > now + 60) return null;
-  if (claims.email !== email || claims.email_verified !== true ||
+  if (claims.email !== email || (claims.email_verified !== true && claims.email_verified !== "true") ||
       typeof claims.sub !== "string" || claims.sub.length < 5) return null;
   if (typeof claims.nonce !== "string" || !constantTimeEqual(await sha256Hex(claims.nonce), expectedNonceHash)) return null;
 
