@@ -6,69 +6,170 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.snapdragon.admin.network.AdminAuthApi
+import com.snapdragon.admin.security.DeviceKeyManager
+import java.util.UUID
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    // Access credentials stay in process memory only. A later step will add
+    // protected refresh-token storage and refresh/logout lifecycle handling.
+    private var activeCredentials: AdminAuthApi.Credentials? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val preferences = getSharedPreferences("admin_device", MODE_PRIVATE)
+        val deviceId = preferences.getString("device_id", null)?.let(UUID::fromString)
+            ?: UUID.randomUUID().also {
+                preferences.edit().putString("device_id", it.toString()).apply()
+            }
+
         setContent {
             MaterialTheme {
-                AdminHome()
+                AdminLoginScreen(
+                    deviceId = deviceId,
+                    onAuthenticated = { credentials -> activeCredentials = credentials },
+                )
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AdminHome() {
-    Scaffold(
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text("SnapDragon Admin", fontWeight = FontWeight.SemiBold) }
-            )
-        }
-    ) { padding ->
-        Surface(
+private fun AdminLoginScreen(
+    deviceId: UUID,
+    onAuthenticated: (AdminAuthApi.Credentials) -> Unit,
+) {
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var totpCode by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
-            color = MaterialTheme.colorScheme.background
+                .padding(24.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
-            Column(
+            Text(
+                text = "SnapDragon Admin",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
+                text = "تسجيل دخول الإدارة الآمن",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            OutlinedTextField(
+                value = email,
+                onValueChange = { email = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("البريد الإلكتروني") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                enabled = !busy,
+            )
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+                label = { Text("كلمة المرور") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                enabled = !busy,
+            )
+            OutlinedTextField(
+                value = totpCode,
+                onValueChange = { value -> totpCode = value.filter(Char::isDigit).take(6) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+                label = { Text("رمز المصادقة (6 أرقام)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                enabled = !busy,
+            )
+            Button(
+                onClick = {
+                    message = null
+                    busy = true
+                    scope.launch {
+                        try {
+                            DeviceKeyManager.createKeyIfAbsent()
+                            val credentials = AdminAuthApi().login(
+                                email = email,
+                                password = password,
+                                totpCode = totpCode,
+                                deviceId = deviceId,
+                            )
+                            onAuthenticated(credentials)
+                            password = ""
+                            totpCode = ""
+                            message = "تم تسجيل الدخول بنجاح. الجلسة محفوظة في الذاكرة لهذه الجلسة فقط."
+                        } catch (error: Exception) {
+                            message = when (error) {
+                                is IllegalArgumentException -> error.message ?: "تحقق من بيانات الدخول وإعداد عنوان السيرفر."
+                                else -> "تعذر تسجيل الدخول. تحقق من اتصال السيرفر والبيانات ثم حاول مجددًا."
+                            }
+                        } finally {
+                            busy = false
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 20.dp),
+                enabled = !busy && email.isNotBlank() && password.isNotEmpty() && totpCode.length == 6,
             ) {
+                if (busy) {
+                    CircularProgressIndicator()
+                } else {
+                    Text("تسجيل الدخول")
+                }
+            }
+            message?.let {
                 Text(
-                    text = "لوحة الإدارة المستقلة",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    modifier = Modifier.padding(top = 12.dp),
-                    text = "تم تجهيز أساس التطبيق. تسجيل الدخول الآمن سيُفعّل بعد ربط إثبات الجهاز وMFA بعقد API."
-                )
-                Text(
-                    modifier = Modifier.padding(top = 20.dp),
-                    text = "نسخة تأسيسية — لا توجد صلاحيات إدارية مفعّلة بعد.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary
+                    modifier = Modifier.padding(top = 16.dp),
+                    text = it,
+                    color = MaterialTheme.colorScheme.secondary,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
+            Text(
+                modifier = Modifier.padding(top = 24.dp),
+                text = "يجب تفعيل الحساب وربط هذا الجهاز بدعوة صالحة قبل تسجيل الدخول.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+            )
         }
     }
 }
