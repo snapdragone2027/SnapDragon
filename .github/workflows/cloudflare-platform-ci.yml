@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   typecheck-and-schema:
@@ -31,6 +31,19 @@ jobs:
       - run: npm run typecheck
       - name: Bundle deployable Worker module
         run: npx --yes esbuild@0.24.2 src/index.ts --bundle --format=esm --target=es2022 --outfile=dist/index.js
+      - name: Publish compiled Worker bundle for deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/worker-bundle"
+          cp dist/index.js "$RUNNER_TEMP/worker-bundle/index.js"
+          git -C "$RUNNER_TEMP/worker-bundle" init -b bundle
+          git -C "$RUNNER_TEMP/worker-bundle" config user.name "github-actions[bot]"
+          git -C "$RUNNER_TEMP/worker-bundle" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$RUNNER_TEMP/worker-bundle" add index.js
+          git -C "$RUNNER_TEMP/worker-bundle" commit -m "Publish compiled SnapDragon Worker bundle"
+          git -C "$RUNNER_TEMP/worker-bundle" remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git -C "$RUNNER_TEMP/worker-bundle" push --force origin HEAD:refs/heads/cloudflare/worker-bundle
       - name: Upload deployable Worker bundle
         uses: actions/upload-artifact@v4
         with:
