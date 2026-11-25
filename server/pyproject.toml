@@ -13,7 +13,7 @@ dependencies = [
   "argon2-cffi>=23.1,<26.0",
   "psycopg[binary]>=3.2,<4.0",
   "pyotp>=2.9.0,<3.0",
-  "redis>=5.0,<7.0",
+  "redis>=5.0,<9.0",
   "cryptography>=50.0.0,<51.0",
 ]
 
