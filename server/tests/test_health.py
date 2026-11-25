@@ -37,6 +37,22 @@ def test_production_requires_trusted_hosts(monkeypatch: pytest.MonkeyPatch) -> N
         Settings.from_env()
 
 
+@pytest.mark.parametrize("hosts", ["*", "api.example.com/path", "https://api.example.com", "bad host"])
+def test_invalid_trusted_hosts_are_rejected(monkeypatch: pytest.MonkeyPatch, hosts: str) -> None:
+    monkeypatch.setenv("SNAPDRAGON_ENV", "staging")
+    monkeypatch.setenv("SNAPDRAGON_TRUSTED_HOSTS", hosts)
+
+    with pytest.raises(RuntimeError, match="invalid or wildcard"):
+        Settings.from_env()
+
+
+def test_valid_trusted_hosts_are_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SNAPDRAGON_ENV", "production")
+    monkeypatch.setenv("SNAPDRAGON_TRUSTED_HOSTS", "api.example.com,admin.example.com:8443")
+
+    assert Settings.from_env().trusted_hosts == ("api.example.com", "admin.example.com:8443")
+
+
 def test_wildcard_cors_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SNAPDRAGON_ENV", "staging")
     monkeypatch.setenv("SNAPDRAGON_CORS_ORIGINS", "*")
@@ -45,9 +61,21 @@ def test_wildcard_cors_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
         Settings.from_env()
 
 
-def test_non_https_cors_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "origin",
+    ["http://admin.example.com", "https://", "https://admin.example.com/path",
+     "https://user:pass@admin.example.com", "https://admin.example.com?x=1"],
+)
+def test_invalid_cors_origins_are_rejected(monkeypatch: pytest.MonkeyPatch, origin: str) -> None:
     monkeypatch.setenv("SNAPDRAGON_ENV", "staging")
-    monkeypatch.setenv("SNAPDRAGON_CORS_ORIGINS", "http://admin.example.com")
+    monkeypatch.setenv("SNAPDRAGON_CORS_ORIGINS", origin)
 
-    with pytest.raises(RuntimeError, match="HTTPS"):
+    with pytest.raises(RuntimeError, match="valid HTTPS origins"):
         Settings.from_env()
+
+
+def test_valid_cors_origin_is_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SNAPDRAGON_ENV", "staging")
+    monkeypatch.setenv("SNAPDRAGON_CORS_ORIGINS", "https://admin.example.com")
+
+    assert Settings.from_env().cors_origins == ("https://admin.example.com",)
