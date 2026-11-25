@@ -12,12 +12,73 @@ function showSession(admin) {
   loginPanel.hidden = true;
   sessionPanel.hidden = false;
   adminEmail.textContent = admin.email;
+  loadServices();
 }
 
 function showLogin() {
   loginPanel.hidden = false;
   sessionPanel.hidden = true;
 }
+
+
+async function loadServices() {
+  const list = document.getElementById("service-list");
+  list.replaceChildren();
+  try {
+    const response = await fetch("/api/admin/services", { credentials: "same-origin" });
+    if (!response.ok) throw new Error("services_load_failed");
+    const data = await response.json();
+    for (const service of data.services ?? []) {
+      const item = document.createElement("li");
+      const title = document.createElement("strong");
+      title.textContent = service.service_name;
+      const details = document.createElement("span");
+      details.textContent = " — " + service.service_kind + " — " + service.status +
+        (service.repository ? " — " + service.repository : "");
+      item.append(title, details);
+      list.append(item);
+    }
+    if (!list.childElementCount) {
+      const item = document.createElement("li");
+      item.textContent = "لا توجد خدمات مسجلة بعد.";
+      list.append(item);
+    }
+  } catch {
+    showMessage("تعذر تحميل قائمة الخدمات.");
+  }
+}
+
+document.getElementById("service-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector("button[type=submit]");
+  button.disabled = true;
+  showMessage("جارٍ إضافة الخدمة…");
+  try {
+    const response = await fetch("/api/admin/services", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        service_name: document.getElementById("service-name").value,
+        service_kind: document.getElementById("service-kind").value,
+        repository: document.getElementById("service-repository").value,
+        branch_name: document.getElementById("service-branch").value,
+        public_url: document.getElementById("service-url").value
+      })
+    });
+    if (!response.ok) {
+      showMessage(response.status === 401 ? "انتهت الجلسة، سجل الدخول مجددًا." : "تعذر إضافة الخدمة. راجع البيانات.");
+      return;
+    }
+    event.currentTarget.reset();
+    showMessage("تمت إضافة الخدمة.");
+    await loadServices();
+  } catch {
+    showMessage("تعذر الاتصال بالمنصة.");
+  } finally {
+    button.disabled = false;
+  }
+});
 
 async function refreshHealth() {
   try {
