@@ -1,0 +1,69 @@
+"""Small, parameterized PostgreSQL repository for platform administrator records.
+
+Callers own the connection and transaction boundary. Passwords must already be
+Argon2id hashes; plaintext passwords are never accepted by this module.
+"""
+from dataclasses import dataclass
+from uuid import UUID, uuid4
+
+from psycopg import Connection
+
+
+@dataclass(frozen=True)
+class AdminUser:
+    id: UUID
+    email: str
+    password_hash: str
+    role: str
+    status: str
+
+
+def _normalize_email(email: str) -> str:
+    if not isinstance(email, str):
+        raise TypeError("email must be a string")
+    normalized = email.strip().lower()
+    if not normalized or len(normalized) > 320 or "@" not in normalized:
+        raise ValueError("email address is invalid")
+    return normalized
+
+
+def _validate_password_hash(password_hash: str) -> None:
+    if not isinstance(password_hash, str) or not password_hash.startswith("$argon2id$"):
+        raise ValueError("password_hash must be an encoded Argon2id hash")
+    if not 20 <= len(password_hash) <= 512:
+        raise ValueError("password_hash has an invalid length")
+
+
+def create_admin_user(
+    connection: Connection,
+    *,
+    email: str,
+    password_hash: str,
+) -> AdminUser:
+    """Insert a pending platform_admin; caller must commit or roll back."""
+    normalized_email = _normalize_email(email)
+    _validate_password_hash(password_hash)
+    user_id = uuid4()
+    row = connection.execute(
+        """
+        INSERT INTO admin_users (id, email_normalized, password_hash, role, status)
+        VALUES (%s, %s, %s, 'platform_admin', 'pending')
+        RETURNING id, email_normalized, password_hash, role, status
+        """,
+        (user_id, normalized_email, password_hash),
+    ).fetchone()
+    return AdminUser(*row)
+
+
+def get_admin_by_email(connection: Connection, *, email: str) -> AdminUser | None:
+    """Fetch one administrator by normalized email using a bound SQL parameter."""
+    normalized_email = _normalize_email(email)
+    row = connection.execute(
+        """
+        SELECT id, email_normalized, password_hash, role, status
+        FROM admin_users
+        WHERE email_normalized = %s
+        """,
+        (normalized_email,),
+    ).fetchone()
+    return AdminUser(*row) if row is not None else None
