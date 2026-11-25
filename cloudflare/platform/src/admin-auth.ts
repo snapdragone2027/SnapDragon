@@ -1,0 +1,142 @@
+import { createOpaqueToken, hashPassword, readSessionCookie, sessionCookie, sha256Hex, clearSessionCookie, verifyPassword } from "./auth-crypto";
+import type { Env } from "./index";
+
+const SESSION_SECONDS = 12 * 60 * 60;
+const THROTTLE_WINDOW_SECONDS = 15 * 60;
+const MAX_BODY_BYTES = 4096;
+
+function json(body: unknown, status = 200, headers?: HeadersInit): Response {
+  return Response.json(body, { status, headers });
+}
+
+async function parseLoginBody(request: Request): Promise<{ email: string; password: string } | null> {
+  const length = Number(request.headers.get("Content-Length") ?? "0");
+  if (length > MAX_BODY_BYTES) return null;
+  try {
+    const body: unknown = await request.json();
+    if (!body || typeof body !== "object") return null;
+    const value = body as Record<string, unknown>;
+    if (typeof value.email !== "string" || typeof value.password !== "string") return null;
+    const email = value.email.trim().toLowerCase();
+    if (email.length < 3 || email.length > 254 || !email.includes("@") ||
+        value.password.length < 1 || value.password.length > 256) return null;
+    return { email, password: value.password };
+  } catch {
+    return null;
+  }
+}
+
+async function currentAdmin(request: Request, env: Env): Promise<{ admin_id: string; email: string } | null> {
+  const token = readSessionCookie(request);
+  if (!token) return null;
+  const tokenHash = await sha256Hex(token);
+  const row = await env.DB.prepare(
+    `SELECT a.admin_id, a.email
+     FROM platform_sessions s
+     JOIN platform_admins a ON a.admin_id = s.admin_id
+     WHERE s.token_hash = ?1 AND s.revoked_at IS NULL
+       AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       AND a.status = 'active'`
+  ).bind(tokenHash).first<{ admin_id: string; email: string }>();
+  return row ?? null;
+}
+
+export async function handleAdminAuth(request: Request, env: Env, pathname: string): Promise<Response | null> {
+  if (pathname === "/api/admin/login" && request.method === "POST") {
+    if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
+      return json({ error: "origin_not_allowed" }, 403);
+    }
+    const credentials = await parseLoginBody(request);
+    if (!credentials) return json({ error: "invalid_request" }, 400);
+
+    const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
+    const throttleKey = await sha256Hex(`${credentials.email}| ${clientIp}`);
+    const throttle = await env.DB.prepare(
+      "SELECT failure_count, blocked_until FROM platform_login_throttles WHERE throttle_key = ?1"
+    ).bind(throttleKey).first<{ failure_count: number; blocked_until: string | null }>();
+    if (throttle?.blocked_until && Date.parse(throttle.blocked_until) > Date.now()) {
+      return json({ error: "login_temporarily_blocked" }, 429, { "Retry-After": String(THROTTLE_WINDOW_SECONDS) });
+    }
+
+    const admin = await env.DB.prepare(
+      "SELECT admin_id, email, password_hash FROM platform_admins WHERE email = ?1 AND status = 'active'"
+    ).bind(credentials.email).first<{ admin_id: string; email: string; password_hash: string }>();
+
+    const passwordOk = admin
+      ? await verifyPassword(credentials.password, admin.password_hash)
+      : await verifyPassword(credentials.password, "invalid$0$invalid$invalid");
+    if (!admin || !passwordOk) {
+      await env.DB.prepare(
+        `INSERT INTO platform_login_throttles
+           (throttle_key, failure_count, window_started_at, blocked_until)
+         VALUES (?1, 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), NULL)
+         ON CONFLICT(throttle_key) DO UPDATE SET
+           failure_count = CASE
+             WHEN window_started_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-15 minutes') THEN 1
+             ELSE failure_count + 1 END,
+           window_started_at = CASE
+             WHEN window_started_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-15 minutes')
+             THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') ELSE window_started_at END,
+           blocked_until = CASE
+             WHEN (CASE
+               WHEN window_started_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-15 minutes') THEN 1
+               ELSE failure_count + 1 END) >= 5
+             THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+15 minutes')
+             ELSE blocked_until END,
+           updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
+      ).bind(throttleKey).run();
+      return json({ error: "invalid_credentials" }, 401);
+    }
+
+    const token = createOpaqueToken();
+    const tokenHash = await sha256Hex(token);
+    const sessionId = crypto.randomUUID();
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO platform_sessions (session_id, admin_id, token_hash, expires_at, ip_fingerprint, user_agent_fingerprint) VALUES (?1, ?2, ?3, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+12 hours'), ?4, ?5)"
+      ).bind(sessionId, admin.admin_id, tokenHash, await sha256Hex(clientIp), await sha256Hex(request.headers.get("User-Agent") ?? "")),
+      env.DB.prepare(
+        "UPDATE platform_admins SET last_login_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE admin_id = ?1"
+      ).bind(admin.admin_id),
+      env.DB.prepare(
+        "INSERT INTO platform_audit_events (event_id, actor_admin_id, action, resource_type, resource_id, outcome) VALUES (?1, ?2, 'admin.login', 'session', ?3, 'success')"
+      ).bind(crypto.randomUUID(), admin.admin_id, sessionId),
+      env.DB.prepare("DELETE FROM platform_login_throttles WHERE throttle_key = ?1").bind(throttleKey)
+    ]);
+    return json(
+      { status: "ok", admin: { id: admin.admin_id, email: admin.email } },
+      200,
+      { "Set-Cookie": sessionCookie(token, SESSION_SECONDS) }
+    );
+  }
+
+  if (pathname === "/api/admin/me" && request.method === "GET") {
+    const admin = await currentAdmin(request, env);
+    return admin ? json({ status: "ok", admin: { id: admin.admin_id, email: admin.email } })
+      : json({ error: "unauthorized" }, 401);
+  }
+
+  if (pathname === "/api/admin/logout" && request.method === "POST") {
+    if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
+      return json({ error: "origin_not_allowed" }, 403);
+    }
+    const token = readSessionCookie(request);
+    if (token) {
+      const tokenHash = await sha256Hex(token);
+      const session = await env.DB.prepare(
+        "SELECT session_id, admin_id FROM platform_sessions WHERE token_hash = ?1 AND revoked_at IS NULL"
+      ).bind(tokenHash).first<{ session_id: string; admin_id: string }>();
+      if (session) {
+        await env.DB.batch([
+          env.DB.prepare("UPDATE platform_sessions SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE session_id = ?1").bind(session.session_id),
+          env.DB.prepare(
+            "INSERT INTO platform_audit_events (event_id, actor_admin_id, action, resource_type, resource_id, outcome) VALUES (?1, ?2, 'admin.logout', 'session', ?3, 'success')"
+          ).bind(crypto.randomUUID(), session.admin_id, session.session_id)
+        ]);
+      }
+    }
+    return json({ status: "ok" }, 200, { "Set-Cookie": clearSessionCookie() });
+  }
+
+  return null;
+}
