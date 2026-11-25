@@ -29,11 +29,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.snapdragon.admin.network.AdminAuthApi
+import com.snapdragon.admin.network.AdminEnrollmentApi
 import com.snapdragon.admin.network.AdminSessionApi
 import com.snapdragon.admin.security.DeviceKeyManager
 import com.snapdragon.admin.security.RefreshTokenStore
 import java.util.UUID
 import kotlinx.coroutines.launch
+import java.net.URLDecoder
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,6 +52,7 @@ class MainActivity : ComponentActivity() {
                 val context = LocalContext.current
                 val tokenStore = remember { RefreshTokenStore(context) }
                 var credentials by remember { mutableStateOf<AdminAuthApi.Credentials?>(null) }
+                var registeredDeviceId by remember { mutableStateOf(deviceId) }
                 var restoring by remember { mutableStateOf(true) }
 
                 LaunchedEffect(Unit) {
@@ -95,9 +98,14 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                     )
-                    deviceId == null -> AdminEnrollmentRequiredScreen()
+                    registeredDeviceId == null -> AdminEnrollmentRequiredScreen(
+                        onActivated = { newDeviceId ->
+                            preferences.edit().putString("device_id", newDeviceId).apply()
+                            registeredDeviceId = runCatching { UUID.fromString(newDeviceId) }.getOrNull()
+                        },
+                    )
                     else -> AdminLoginScreen(
-                        deviceId = deviceId,
+                        deviceId = registeredDeviceId!!,
                         onAuthenticated = { credentials = it },
                     )
                 }
@@ -107,28 +115,114 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AdminEnrollmentRequiredScreen() {
+private fun AdminEnrollmentRequiredScreen(onActivated: (String) -> Unit) {
+    var invitation by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var deviceLabel by remember { mutableStateOf("Android Admin Device") }
+    var totp by remember { mutableStateOf("") }
+    var pending by remember { mutableStateOf<AdminEnrollmentApi.PendingEnrollment?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    val manualSecret = pending?.provisioningUri?.let { uri ->
+        runCatching {
+            uri.substringAfter("?", "").split("&")
+                .first { it.startsWith("secret=") }
+                .substringAfter("=")
+                .let { URLDecoder.decode(it, "UTF-8") }
+        }.getOrNull()
+    }
+
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             modifier = Modifier.fillMaxSize().padding(24.dp),
             verticalArrangement = Arrangement.Center,
         ) {
+            Text("SnapDragon Admin", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text(
-                "SnapDragon Admin",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                modifier = Modifier.padding(top = 16.dp),
-                text = "هذا الجهاز غير مسجل لدى السيرفر بعد.",
+                modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
+                text = if (pending == null) "تفعيل دعوة الإدارة" else "تأكيد المصادقة الثنائية",
                 style = MaterialTheme.typography.titleMedium,
             )
-            Text(
-                modifier = Modifier.padding(top = 8.dp),
-                text = "يلزم تفعيل دعوة الإدارة أولاً. لن يحاول التطبيق تسجيل الدخول بمعرّف جهاز محلي غير معتمد.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.secondary,
-            )
+            if (pending == null) {
+                Text("أدخل رمز الدعوة الذي استلمته من مسؤول النظام.")
+                OutlinedTextField(
+                    value = invitation, onValueChange = { invitation = it.trim() },
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    label = { Text("رمز الدعوة") }, singleLine = true, enabled = !busy,
+                )
+                OutlinedTextField(
+                    value = password, onValueChange = { password = it },
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    label = { Text("كلمة مرور جديدة (12 حرفًا على الأقل)") },
+                    singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy,
+                )
+                OutlinedTextField(
+                    value = deviceLabel, onValueChange = { deviceLabel = it.take(120) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    label = { Text("اسم هذا الجهاز") }, singleLine = true, enabled = !busy,
+                )
+                Button(
+                    modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+                    enabled = !busy && invitation.isNotBlank() && password.length >= 12 && deviceLabel.isNotBlank(),
+                    onClick = {
+                        busy = true
+                        message = null
+                        scope.launch {
+                            try {
+                                pending = AdminEnrollmentApi().redeem(invitation, password, deviceLabel)
+                                password = ""
+                                invitation = ""
+                            } catch (error: Exception) {
+                                message = error.message ?: "تعذر تفعيل الدعوة. تحقق من الرمز والاتصال."
+                            } finally { busy = false }
+                        }
+                    },
+                ) { if (busy) CircularProgressIndicator() else Text("التحقق من الدعوة") }
+            } else {
+                Text("أضف المفتاح التالي يدويًا في تطبيق مصادقة مثل Google Authenticator، ثم أدخل الرمز الحالي.")
+                if (manualSecret != null) {
+                    Text(
+                        text = manualSecret,
+                        modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                } else {
+                    Text("تعذر قراءة مفتاح المصادقة. لا تغلق هذه الشاشة قبل إتمام الإعداد.")
+                }
+                OutlinedTextField(
+                    value = totp, onValueChange = { totp = it.filter(Char::isDigit).take(6) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    label = { Text("رمز المصادقة (6 أرقام)") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    enabled = !busy,
+                )
+                Button(
+                    modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+                    enabled = !busy && totp.length == 6 && manualSecret != null,
+                    onClick = {
+                        val enrollment = pending ?: return@Button
+                        busy = true
+                        message = null
+                        scope.launch {
+                            try {
+                                if (AdminEnrollmentApi().complete(enrollment, totp)) {
+                                    onActivated(enrollment.deviceId)
+                                } else {
+                                    message = "لم يتم تأكيد التفعيل. حاول برمز جديد."
+                                }
+                            } catch (error: Exception) {
+                                message = error.message ?: "تعذر إكمال التفعيل."
+                            } finally { busy = false }
+                        }
+                    },
+                ) { if (busy) CircularProgressIndicator() else Text("تأكيد وتفعيل الجهاز") }
+            }
+            message?.let {
+                Text(it, modifier = Modifier.padding(top = 14.dp), color = MaterialTheme.colorScheme.error)
+            }
         }
     }
 }
