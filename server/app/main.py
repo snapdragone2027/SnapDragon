@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.config import Settings
+from app.admin_routes import router as admin_router
 
 settings = Settings.from_env()
 
@@ -50,3 +51,6 @@ async def security_headers(request: Request, call_next):
 async def health() -> dict[str, str]:
     """Liveness only; does not disclose configuration or imply dependency readiness."""
     return {"status": "ok", "service": "snapdragon-api"}
+
+
+app.include_router(admin_router)
