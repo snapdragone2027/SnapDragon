@@ -121,4 +121,9 @@ CREATE TRIGGER admin_audit_events_no_update
     BEFORE UPDATE OR DELETE ON admin_audit_events
     FOR EACH ROW EXECUTE FUNCTION reject_admin_audit_mutation();
 
+-- Row triggers do not fire for TRUNCATE; reject that operation separately.
+CREATE TRIGGER admin_audit_events_no_truncate
+    BEFORE TRUNCATE ON admin_audit_events
+    FOR EACH STATEMENT EXECUTE FUNCTION reject_admin_audit_mutation();
+
 COMMIT;
