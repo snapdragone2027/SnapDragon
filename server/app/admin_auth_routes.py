@@ -9,9 +9,6 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
-import hmac
-from datetime import datetime, timezone
-from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
@@ -154,7 +151,10 @@ def create_login_challenge(
         redis, secret=secret, source_ip=source_ip,
         identity=normalized_email, scope="admin-login-challenge",
     )
-    admin = get_admin_by_email(connection, email=normalized_email)
+    try:
+        admin = get_admin_by_email(connection, email=normalized_email)
+    except (TypeError, ValueError):
+        admin = None
     if admin is None or admin.status != "active":
         raise HTTPException(status_code=404, detail="Challenge unavailable")
     try:
@@ -223,7 +223,10 @@ def create_refresh_challenge(
     token = payload.refresh_token
     if not token.startswith("sd_rt_"):
         raise HTTPException(status_code=401, detail="Refresh credential rejected")
-    digest = hashlib.sha256(token.encode("ascii")).digest()
+    try:
+        digest = hashlib.sha256(token.encode("ascii")).digest()
+    except UnicodeEncodeError:
+        raise HTTPException(status_code=401, detail="Refresh credential rejected")
     source_ip = _source_ip(request)
     _throttle(
         redis, secret=get_rate_limit_secret(), source_ip=source_ip,
