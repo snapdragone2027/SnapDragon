@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SnapDragon Cloud</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>SnapDragon Cloud</h1>
+    <p>منصة الإدارة المستقلة — النسخة التأسيسية</p>
+    <section class="panel" aria-live="polite">
+      <div>حالة خدمة المنصة: <span id="status">جارٍ الفحص…</span></div>
+      <p id="details" class="muted">لوحة SnapDragon Cloud المستقلة. تسجيل الدخول متاح بعد إعداد أول حساب أدمن.</p>
+      <section id="login-panel">
+        <form id="login-form">
+          <label for="email">البريد الإلكتروني</label>
+          <input id="email" name="email" type="email" autocomplete="username" required maxlength="254">
+          <label for="password">كلمة المرور</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256">
+          <button type="submit">تسجيل الدخول</button>
+        </form>
+      </section>
+      <section id="session-panel" hidden>
+        <p>تم تسجيل الدخول باسم <strong id="admin-email"></strong></p>
+        <h2>خدمات المنصة</h2>
+        <form id="service-form">
+          <label for="service-name">اسم الخدمة</label>
+          <input id="service-name" required maxlength="64">
+          <label for="service-kind">نوع الخدمة</label>
+          <select id="service-kind">
+            <option value="worker">Worker / API</option>
+            <option value="static_site">موقع ثابت</option>
+            <option value="external">خدمة خارجية</option>
+          </select>
+          <label for="service-repository">مستودع GitHub (اختياري: owner/repo)</label>
+          <input id="service-repository" maxlength="201">
+          <label for="service-branch">الفرع (اختياري)</label>
+          <input id="service-branch" maxlength="120">
+          <label for="service-url">رابط HTTPS (اختياري)</label>
+          <input id="service-url" type="url" maxlength="2048">
+          <button type="submit">إضافة الخدمة</button>
+        </form>
+        <ul id="service-list"></ul>
+        <h2>سجل النشاطات الأمنية</h2>
+        <ul id="audit-list" aria-live="polite"></ul>
+        <button id="audit-more" class="secondary" type="button" hidden>تحميل المزيد</button>
+        <button id="logout" class="secondary" type="button">تسجيل الخروج</button>
+      </section>
+      <p id="message" class="muted" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+</body>
+</html>
