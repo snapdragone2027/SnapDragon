@@ -14,6 +14,7 @@
     #status { font-weight: 700; }
     .muted { font-size: 13px; color: #9aa7b8; }
   </style>
+  <script src="/app.js" defer></script>
 </head>
 <body>
   <main>
@@ -24,18 +25,5 @@
       <p id="details" class="muted">هذه شاشة تأسيسية؛ لم يتم ربط بيانات التطبيق أو تفعيل إدارة المستخدمين بعد.</p>
     </section>
   </main>
-  <script>
-    fetch("/health", { headers: { "Accept": "application/json" } })
-      .then(response => {
-        if (!response.ok) throw new Error("health_check_failed");
-        return response.json();
-      })
-      .then(data => {
-        document.getElementById("status").textContent = data.status === "ok" ? "متاحة" : "غير متاحة";
-      })
-      .catch(() => {
-        document.getElementById("status").textContent = "تعذر الاتصال";
-      });
-  </script>
 </body>
 </html>
