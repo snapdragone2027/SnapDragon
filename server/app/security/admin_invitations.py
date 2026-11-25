@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 
 from psycopg import Connection
 
-_TOKEN_PREFIX = "sd_inv_"
+_INVITATION_MARKER = "sd_inv_"  # Public format marker; not a credential.
 _MIN_TTL_SECONDS = 300
 _MAX_TTL_SECONDS = 86400
 
@@ -44,7 +44,7 @@ def _normalize_email(email: str) -> str:
 
 
 def _token_digest(token: str) -> bytes:
-    if not isinstance(token, str) or not token.startswith(_TOKEN_PREFIX):
+    if not isinstance(token, str) or not token.startswith(_INVITATION_MARKER):
         raise ValueError("invitation token is invalid")
     if len(token) > 256:
         raise ValueError("invitation token is invalid")
