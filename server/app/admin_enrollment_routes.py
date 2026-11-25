@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -46,6 +47,12 @@ class RedeemInvitationRequest(BaseModel):
     password: str = Field(min_length=12, max_length=1024)
     device_label: str = Field(min_length=1, max_length=120)
     public_key_pem: str = Field(min_length=32, max_length=8192)
+
+
+class RenewEnrollmentChallengeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    admin_user_id: UUID
+    device_id: UUID
 
 
 class CompleteEnrollmentRequest(BaseModel):
@@ -219,6 +226,77 @@ def redeem_invitation(
         .rstrip(b"=").decode("ascii"),
         "challenge_expires_at": challenge.expires_at.isoformat(),
         "next_step": "Sign the initial_enrollment challenge with the registered device and submit a current six-digit authenticator code.",
+    }
+
+
+@router.post("/challenge")
+def renew_enrollment_challenge(
+    payload: RenewEnrollmentChallengeRequest,
+    request: Request,
+    connection: Connection = Depends(get_database_connection),
+    redis: RedisEvalClient = Depends(_redis_dependency),
+) -> dict[str, object]:
+    """Issue a fresh short-lived proof challenge for a still-pending enrollment."""
+    source_ip = _source_ip(request)
+    _rate_limit(
+        redis,
+        secret=_security_secret(),
+        source_ip=source_ip,
+        identity=str(payload.admin_user_id),
+    )
+
+    try:
+        eligible = connection.execute(
+            """
+            SELECT 1
+            FROM admin_users AS a
+            JOIN admin_devices AS d ON d.admin_user_id = a.id
+            JOIN admin_mfa AS m ON m.admin_user_id = a.id
+            WHERE a.id = %s
+              AND a.status = 'pending'
+              AND d.id = %s
+              AND d.revoked_at IS NULL
+              AND m.totp_enabled_at IS NULL
+              AND m.pending_totp_secret_ciphertext IS NOT NULL
+              AND m.pending_totp_expires_at > now()
+            """,
+            (payload.admin_user_id, payload.device_id),
+        ).fetchone()
+        if eligible is None:
+            connection.rollback()
+            raise HTTPException(status_code=401, detail="Enrollment challenge unavailable")
+
+        challenge = issue_challenge(
+            connection,
+            admin_user_id=payload.admin_user_id,
+            device_id=payload.device_id,
+            purpose="initial_enrollment",
+        )
+        record_admin_audit_event(
+            connection,
+            actor_admin_user_id=None,
+            action="admin.enrollment.challenge_renewed",
+            resource_type="admin_user",
+            resource_id=str(payload.admin_user_id),
+            outcome="success",
+            source_ip=source_ip,
+            details={"device_id": str(payload.device_id)},
+        )
+        connection.commit()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        connection.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Enrollment service is unavailable",
+        ) from exc
+
+    return {
+        "challenge_id": str(challenge.id),
+        "challenge_nonce": base64.urlsafe_b64encode(challenge.nonce)
+        .rstrip(b"=").decode("ascii"),
+        "challenge_expires_at": challenge.expires_at.isoformat(),
     }
 
 
