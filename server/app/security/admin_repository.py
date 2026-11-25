@@ -103,3 +103,50 @@ def consume_totp_step(
         (matched_step, admin_user_id, matched_step),
     ).fetchone()
     return row is not None
+
+
+def store_recovery_code_hash(
+    connection: Connection,
+    *,
+    admin_user_id: UUID,
+    code_hash: bytes,
+) -> UUID:
+    """Store only a SHA-256-sized recovery-code digest, never the raw code."""
+    if not isinstance(admin_user_id, UUID):
+        raise TypeError("admin_user_id must be a UUID")
+    if not isinstance(code_hash, bytes) or len(code_hash) != 32:
+        raise ValueError("code_hash must be exactly 32 bytes")
+    code_id = uuid4()
+    connection.execute(
+        """
+        INSERT INTO admin_recovery_codes (id, admin_user_id, code_hash)
+        VALUES (%s, %s, %s)
+        """,
+        (code_id, admin_user_id, code_hash),
+    )
+    return code_id
+
+
+def consume_recovery_code(
+    connection: Connection,
+    *,
+    admin_user_id: UUID,
+    code_hash: bytes,
+) -> bool:
+    """Atomically consume a recovery-code digest once; caller owns transaction."""
+    if not isinstance(admin_user_id, UUID):
+        raise TypeError("admin_user_id must be a UUID")
+    if not isinstance(code_hash, bytes) or len(code_hash) != 32:
+        raise ValueError("code_hash must be exactly 32 bytes")
+    row = connection.execute(
+        """
+        UPDATE admin_recovery_codes
+        SET used_at = now()
+        WHERE admin_user_id = %s
+          AND code_hash = %s
+          AND used_at IS NULL
+        RETURNING id
+        """,
+        (admin_user_id, code_hash),
+    ).fetchone()
+    return row is not None
