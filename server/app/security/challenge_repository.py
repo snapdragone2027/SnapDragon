@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import secrets
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime
 from uuid import UUID, uuid4
 
 from psycopg import Connection
@@ -21,7 +21,7 @@ _PURPOSES = frozenset({"login", "refresh", "sensitive_action"})
 class IssuedChallenge:
     id: UUID
     nonce: bytes
-    expires_at: object
+    expires_at: datetime
 
 
 def issue_challenge(
