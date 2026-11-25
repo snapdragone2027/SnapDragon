@@ -75,7 +75,7 @@ class AdminSessionApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
                 BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { reader -> reader.readText() }
             }.orEmpty()
             if (status !in 200..299) throw AdminApiException(status)
-            JSONObject(responseText)
+            return JSONObject(responseText)
         } finally {
             connection.disconnect()
         }
