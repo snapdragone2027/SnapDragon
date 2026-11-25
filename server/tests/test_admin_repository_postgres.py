@@ -11,6 +11,7 @@ import pytest
 from psycopg.errors import UniqueViolation
 
 from app.security.admin_repository import (
+    activate_pending_admin_account,
     activate_pending_totp_enrollment,
     consume_recovery_code,
     consume_totp_step,
@@ -20,6 +21,9 @@ from app.security.admin_repository import (
     store_recovery_code_hash,
 )
 from app.security.passwords import hash_password
+from app.security.initial_device_enrollment import register_initial_admin_device
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ed25519
 
 
 DATABASE_URL = os.getenv("SNAPDRAGON_TEST_DATABASE_URL")
@@ -280,3 +284,72 @@ def test_recovery_code_hash_validation(migrated_database):
             store_recovery_code_hash(connection, admin_user_id=uuid4(), code_hash=b"short")
         with pytest.raises(ValueError, match="32 bytes"):
             consume_recovery_code(connection, admin_user_id=uuid4(), code_hash=b"short")
+
+
+
+def test_pending_admin_activates_only_after_totp_and_initial_device(migrated_database):
+    email = f"first-device-{uuid4()}@example.com"
+    with psycopg.connect(migrated_database) as connection:
+        admin = create_admin_user(
+            connection,
+            email=email,
+            password_hash=hash_password("correct horse battery staple 2026"),
+        )
+        private_key = ed25519.Ed25519PrivateKey.generate()
+        public_pem = private_key.public_key().public_bytes(
+            serialization.Encoding.PEM,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        device_id = register_initial_admin_device(
+            connection,
+            admin_user_id=admin.id,
+            device_label="Primary phone",
+            public_key_pem=public_pem,
+        )
+        assert device_id is not None
+        assert register_initial_admin_device(
+            connection,
+            admin_user_id=admin.id,
+            device_label="Second phone",
+            public_key_pem=public_pem,
+        ) is None
+
+        assert save_pending_totp_enrollment(
+            connection, admin_user_id=admin.id, encrypted_secret=b"e" * 29
+        ) is True
+        assert activate_pending_admin_account(
+            connection, admin_user_id=admin.id
+        ) is False
+        assert activate_pending_totp_enrollment(
+            connection, admin_user_id=admin.id, matched_step=700
+        ) is True
+        assert activate_pending_admin_account(
+            connection, admin_user_id=admin.id
+        ) is True
+        connection.commit()
+
+    with psycopg.connect(migrated_database) as connection:
+        status = connection.execute(
+            "SELECT status FROM admin_users WHERE id = %s", (admin.id,)
+        ).fetchone()[0]
+        assert status == "active"
+
+
+def test_pending_admin_cannot_activate_without_device(migrated_database):
+    email = f"no-device-{uuid4()}@example.com"
+    with psycopg.connect(migrated_database) as connection:
+        admin = create_admin_user(
+            connection,
+            email=email,
+            password_hash=hash_password("correct horse battery staple 2026"),
+        )
+        assert save_pending_totp_enrollment(
+            connection, admin_user_id=admin.id, encrypted_secret=b"e" * 29
+        ) is True
+        assert activate_pending_totp_enrollment(
+            connection, admin_user_id=admin.id, matched_step=701
+        ) is True
+        assert activate_pending_admin_account(
+            connection, admin_user_id=admin.id
+        ) is False
+        connection.rollback()
