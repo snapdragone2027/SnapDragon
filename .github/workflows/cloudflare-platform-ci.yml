@@ -11,6 +11,7 @@ on:
   pull_request:
     paths:
       - "cloudflare/platform/**"
+      - "server/**"
       - ".github/workflows/cloudflare-platform-ci.yml"
   workflow_dispatch:
 
