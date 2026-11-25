@@ -51,7 +51,7 @@ async function parseLoginBody(request: Request): Promise<{ email: string; passwo
 
 async function readJsonObject(request: Request): Promise<Record<string, unknown> | null> {
   const lengthHeader = request.headers.get("Content-Length");
-  if (lengthHeader && (!/^\\d+$/.test(lengthHeader) || Number(lengthHeader) > MAX_BODY_BYTES)) return null;
+  if (lengthHeader && (!/^\d+$/.test(lengthHeader) || Number(lengthHeader) > MAX_BODY_BYTES)) return null;
   if (!request.body) return null;
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -119,7 +119,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     const body = await readJsonObject(request);
     if (!body || typeof body.email !== "string") return json({ error: "invalid_request" }, 400);
     const email = body.email.trim().toLowerCase();
-    if (email.length < 3 || email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    if (email.length < 3 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/g.test(email)) {
       return json({ error: "invalid_request" }, 400);
     }
     const existing = await env.DB.prepare("SELECT COUNT(*) AS count FROM platform_admins")
@@ -157,10 +157,10 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     try {
       const results = await env.DB.batch([
         env.DB.prepare(
-          "UPDATE platform_admin_invites SET consumed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE invite_id = ?1 AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
+          "UPDATE platform_admin_invites SET consumed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE invite_id = ?1 AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now') AND NOT EXISTS (SELECT 1 FROM platform_admins)"
         ).bind(invite.invite_id),
         env.DB.prepare(
-          "INSERT INTO platform_admins (admin_id, email, password_hash, status) SELECT ?1, ?2, ?3, 'active' WHERE EXISTS (SELECT 1 FROM platform_admin_invites WHERE invite_id = ?4 AND consumed_at IS NOT NULL)"
+          "INSERT INTO platform_admins (admin_id, email, password_hash, status) SELECT ?1, ?2, ?3, 'active' WHERE EXISTS (SELECT 1 FROM platform_admin_invites WHERE invite_id = ?4 AND consumed_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM platform_admins)"
         ).bind(adminId, email, passwordHash, invite.invite_id),
         env.DB.prepare(
           "INSERT INTO platform_audit_events (event_id, actor_admin_id, action, resource_type, resource_id, outcome) SELECT ?1, NULL, 'admin.bootstrap_enroll', 'admin', ?2, 'success' WHERE EXISTS (SELECT 1 FROM platform_admins WHERE admin_id = ?2)"
