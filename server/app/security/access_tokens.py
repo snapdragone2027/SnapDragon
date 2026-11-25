@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 
 from psycopg import Connection
 
-_TOKEN_PREFIX = "sd_at_"
+_TOKEN_PREFIX = "sd_at_"  #nosec B105 - public format marker, not a credential
 _MIN_TTL_SECONDS = 60
 _MAX_TTL_SECONDS = 900
 
