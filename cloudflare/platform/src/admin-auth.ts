@@ -11,11 +11,31 @@ function json(body: unknown, status = 200, headers?: HeadersInit): Response {
 }
 
 async function parseLoginBody(request: Request): Promise<{ email: string; password: string } | null> {
-  const length = Number(request.headers.get("Content-Length") ?? "0");
-  if (length > MAX_BODY_BYTES) return null;
+  const lengthHeader = request.headers.get("Content-Length");
+  if (lengthHeader && (!/^\\d+$/.test(lengthHeader) || Number(lengthHeader) > MAX_BODY_BYTES)) return null;
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
   try {
-    const body: unknown = await request.json();
-    if (!body || typeof body !== "object") return null;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const body: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    if (!body || typeof body !== "object" || Array.isArray(body)) return null;
     const value = body as Record<string, unknown>;
     if (typeof value.email !== "string" || typeof value.password !== "string") return null;
     const email = value.email.trim().toLowerCase();
@@ -24,6 +44,8 @@ async function parseLoginBody(request: Request): Promise<{ email: string; passwo
     return { email, password: value.password };
   } catch {
     return null;
+  } finally {
+    reader.releaseLock();
   }
 }
 
