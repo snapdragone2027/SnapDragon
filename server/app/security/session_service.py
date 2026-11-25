@@ -26,7 +26,7 @@ from app.security.session_repository import (
 )
 
 
-_REFRESH_TOKEN_PREFIX = "sd_rt_"
+_REFRESH_TOKEN_PREFIX = "sd_rt_"  #nosec B105 - public format marker, not a credential
 _REFRESH_TTL_DAYS = 14
 
 
