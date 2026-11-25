@@ -98,18 +98,18 @@ function readBearerToken(request: Request): string | null {
   return match?.[1] ?? null;
 }
 
-async function currentAdmin(request: Request, env: Env): Promise<{ admin_id: string; email: string } | null> {
+async function currentAdmin(request: Request, env: Env): Promise<{ admin_id: string; email: string; session_id: string } | null> {
   const token = readBearerToken(request) ?? readSessionCookie(request);
   if (!token) return null;
   const tokenHash = await sha256Hex(token);
   const row = await env.DB.prepare(
-    `SELECT a.admin_id, a.email
+    `SELECT a.admin_id, a.email, s.session_id
      FROM platform_sessions s
      JOIN platform_admins a ON a.admin_id = s.admin_id
      WHERE s.token_hash = ?1 AND s.revoked_at IS NULL
        AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
        AND a.status = 'active'`
-  ).bind(tokenHash).first<{ admin_id: string; email: string }>();
+  ).bind(tokenHash).first<{ admin_id: string; email: string; session_id: string }>();
   return row ?? null;
 }
 
@@ -236,6 +236,17 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     if (!/^\d{1,2}$/.test(rawLimit)) return json({ error: "invalid_pagination" }, 400);
     const limit = Number(rawLimit);
     if (limit < 1 || limit > 50) return json({ error: "invalid_pagination" }, 400);
+    const offsetText = url.searchParams.get("offset");
+    if (offsetText !== null) {
+      if (!/^\\d{1,5}$/.test(offsetText) || Number(offsetText) > 10000) {
+        return json({ error: "invalid_pagination" }, 400);
+      }
+      const offset = Number(offsetText);
+      const result = await env.DB.prepare(
+        "SELECT event_id, actor_admin_id, action, resource_type, resource_id, outcome, occurred_at FROM platform_audit_events ORDER BY occurred_at DESC, event_id DESC LIMIT ?1 OFFSET ?2"
+      ).bind(limit, offset).all();
+      return json({ status: "ok", events: result.results ?? [], limit, offset });
+    }
     const cursorTime = url.searchParams.get("before_time");
     const cursorId = url.searchParams.get("before_id");
     if ((cursorTime && (!/^\d{4}-\d{2}-\d{2}T/.test(cursorTime) || cursorTime.length > 40)) ||
@@ -265,7 +276,8 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
   if (pathname === "/api/admin/services" && request.method === "POST") {
     const admin = await currentAdmin(request, env);
     if (!admin) return json({ error: "unauthorized" }, 401);
-    if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
+    if (!readBearerToken(request) &&
+        (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN)) {
       return json({ error: "origin_not_allowed" }, 403);
     }
     const body = await readJsonObject(request);
@@ -370,7 +382,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
 
   if (pathname === "/api/admin/me" && request.method === "GET") {
     const admin = await currentAdmin(request, env);
-    return admin ? json({ status: "ok", admin: { id: admin.admin_id, email: admin.email } })
+    return admin ? json({ status: "ok", admin: { id: admin.admin_id, email: admin.email }, session_id: admin.session_id })
       : json({ error: "unauthorized" }, 401);
   }
 
