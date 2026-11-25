@@ -47,4 +47,4 @@ jobs:
       - name: Static security analysis
         run: bandit -q -r app
       - name: Audit installed dependencies for known vulnerabilities
-        run: pip-audit
+        run: pip-audit --skip-editable
