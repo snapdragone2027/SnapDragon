@@ -61,6 +61,19 @@ The Worker stores a hash of one opaque bearer token in `platform_sessions`, with
 
 The Android HTTP wrappers throw `AdminApiException(status)` for non-2xx responses and discard the Worker JSON error body. This does not create a route mismatch, but it makes server-side validation and setup failures harder to diagnose in the Admin UI. A later client change can safely parse a bounded, non-sensitive error code without logging credentials or response secrets.
 
+
+### Additional confirmed blocker: Android token storage rejects Worker-issued tokens
+
+The Worker `createOpaqueToken()` returns 32 random bytes encoded as unpadded base64url, which is 43 characters and has no `sd_rt_` prefix. The Worker uses that value as the bearer token and its middleware accepts 40–64 base64url characters.
+
+Android's `RefreshTokenStore.save()` accepts only values beginning with `sd_rt_` and having length 60–128. `AdminAuthApi.credentials()` currently assigns the Worker access token to `refreshToken`, and `MainActivity` immediately persists that value through `RefreshTokenStore.save()` after login/bootstrap. Therefore the current Android login callback will reject the Worker-issued token at local persistence, before the authenticated screen is established. This is a deterministic source-level contract mismatch, not a runtime test result.
+
+Do not fix this by merely adding a prefix client-side: the server hashes and validates the exact opaque token, and a client-invented prefix would be a different credential. The token format and separate access/refresh semantics must be designed together on both sides.
+
+### Additional confirmed mismatch: audit page-size validation
+
+Android's `AdminAuditApi.listEvents()` permits `limit` values 1–100. Worker `/api/admin/audit` accepts only 1–50. The default Android value (50) is compatible, but callers requesting 51–100 receive HTTP 400. Align the client maximum with the server or deliberately change and test the server bound.
+
 ## Safe implementation sequence
 
 1. Confirm the intended administrator enrollment policy: retain the device-bound challenge + TOTP flow, or explicitly approve the simpler invite/bootstrap flow. Do not silently downgrade.
