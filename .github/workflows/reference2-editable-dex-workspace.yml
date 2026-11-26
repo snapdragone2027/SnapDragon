@@ -1,4 +1,4 @@
-name: Reference 2 — Editable DEX Workspace
+name: Reference 2 — Editable DEX Workspace and Static Verification
 
 on:
   workflow_dispatch:
