@@ -86,6 +86,55 @@ jobs:
             admin-android/app/build/outputs/apk/release/SHA256SUMS.txt
           if-no-files-found: error
 
+      - name: Set up Node.js for Cloudflare deployment
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Cloudflare Worker dependencies
+        working-directory: cloudflare/platform
+        run: npm install --no-audit --no-fund
+
+      - name: Prepare public Admin update files
+        env:
+          APK_PATH: admin-android/app/build/outputs/apk/release/app-release.apk
+        run: |
+          mkdir -p cloudflare/platform/dashboard/downloads
+          cp "$APK_PATH" cloudflare/platform/dashboard/downloads/snapdragon-admin.apk
+          APK_SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"
+          python - <<'PY'
+          import hashlib, json, pathlib, re
+          gradle = pathlib.Path("admin-android/app/build.gradle.kts").read_text()
+          code = int(re.search(r"versionCode\\s*=\\s*(\\d+)", gradle).group(1))
+          name = re.search(r'versionName\\s*=\\s*"([^"]+)"', gradle).group(1)
+          apk = pathlib.Path("cloudflare/platform/dashboard/downloads/snapdragon-admin.apk")
+          metadata = {
+              "applicationId": "com.snapdragon.admin",
+              "versionCode": code,
+              "versionName": name,
+              "apkUrl": "/downloads/admin/latest.apk",
+              "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+              "releaseNotes": "SnapDragon Admin signed release"
+          }
+          pathlib.Path("cloudflare/platform/dashboard/admin-update.json").write_text(
+              json.dumps(metadata, ensure_ascii=False, separators=(",", ":")) + "\\n"
+          )
+          PY
+
+      - name: Deploy Worker and publish Admin APK update
+        working-directory: cloudflare/platform
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: cef651ec4e60b143acc3066a3ffdb7af
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Missing repository secret CLOUDFLARE_API_TOKEN. APK remains available as a workflow artifact only."
+            exit 1
+          fi
+          npx wrangler deploy --name snapdragon-cloud-platform-2026 --keep-vars
+          curl --fail --silent --show-error https://snapdragon-cloud-platform-2026.bbtt77290.workers.dev/api/admin/app-update
+          curl --fail --silent --show-error --output /dev/null https://snapdragon-cloud-platform-2026.bbtt77290.workers.dev/downloads/admin/latest.apk
+
       - name: Publish Admin APK release
         if: startsWith(github.ref, 'refs/tags/admin-v')
         uses: softprops/action-gh-release@v2
