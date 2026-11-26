@@ -9,7 +9,7 @@ Password recovery is available inside the Android Admin app and sends one-time c
 3. Create a Resend API key with permission to send email.
 4. In the Cloudflare Worker settings for `snapdragon-cloud-platform-2026`, add:
    - Secret `RESEND_API_KEY`: the Resend API key (never commit it to GitHub).
-   - Variable `RESEND_FROM`: a sender address on the verified domain, for example `SnapDragon Admin <security@your-verified-domain.example>`.
+   - Variable `RESEND_FROM`: a sender address on the verified domain, for example `security@your-verified-domain.example`.
 5. Apply D1 migration `0002_admin_password_recovery.sql` before enabling the flow.
 
 The Worker sends through the Resend REST API. Until both Worker settings are configured and the sender domain is verified in Resend, reset requests will not send an email. The API uses a generic response and does not expose whether an email is registered.
