@@ -71,11 +71,11 @@ class MainActivity:ComponentActivity(){
                             if(data.notifications.isEmpty())Text("لا توجد إشعارات حالياً.")
                             data.notifications.forEach{item->
                                 InfoCard(item.optString("title"),item.optString("body"),if(item.optInt("is_read")==1)"مقروء" else "جديد")
-                                if(item.optInt("is_read")!=1)TextButton(onClick=scope.launch{try{api.markRead(token,item.optString("notification_id"));feed=api.feed(token)}catch(e:Exception){message=e.message}}){Text("تحديد كمقروء")}
+                                if(item.optInt("is_read")!=1)TextButton(onClick={scope.launch{try{api.markRead(token,item.optString("notification_id"));feed=api.feed(token)}catch(e:Exception){message=e.message}}}){Text("تحديد كمقروء")}
                             }
                             data.release?.let{r->Text("آخر إصدار: "+r.optString("version_name")+" ("+r.optInt("version_code")+")",style=MaterialTheme.typography.bodyLarge,modifier=Modifier.padding(top=20.dp));Text(r.optString("release_notes"))}
                         }
-                        Button(onClick=scope.launch{busy=true;try{feed=api.feed(token)}catch(e:Exception){message=e.message}finally{busy=false}},enabled=!busy,modifier=Modifier.fillMaxWidth().padding(top=12.dp)){Text("تحديث المحتوى")}
+                        Button(onClick={scope.launch{busy=true;try{feed=api.feed(token)}catch(e:Exception){message=e.message}finally{busy=false}}},enabled=!busy,modifier=Modifier.fillMaxWidth().padding(top=12.dp)){Text("تحديث المحتوى")}
                     }
                     message?.let{Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(top=12.dp))}
                 }
