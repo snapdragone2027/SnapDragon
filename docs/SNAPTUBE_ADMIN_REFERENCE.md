@@ -115,3 +115,17 @@ Never infer a route from a domain string alone. Never point SnapDragon at old Sn
 - No direct Admin-to-customer-database connection.
 - No claim that the candidate capability list is a recovered SnapTube feature list.
 - No false “implemented” status for UI controls whose backend is absent.
+
+
+## 8. Confirmed user requirement — parity, not a simplified redesign
+
+The product requirement is **SnapTube-like parity, independently implemented for SnapDragon**. This supersedes any interpretation that a merely inspired, reduced, or intentionally simplified dashboard is acceptable.
+
+- Target the same overall panel structure, screen/section coverage, navigation model, operational workflows, and command-level capabilities as the original SnapTube admin panel, to the extent each item can be verified from lawfully available materials.
+- Recreate the user-facing experience and equivalent behavior in SnapDragon's own code and infrastructure; do not copy or depend on the other developer's private implementation, credentials, servers, databases, keys, or endpoints.
+- Every recovered SnapTube feature must be translated into a SnapDragon-owned API/action with its own data model, authorization, audit attribution, validation, and tests.
+- Preserve the independent-platform constraints in Section 1: dedicated SnapDragon Admin app, in-app login/dashboard, isolated control plane, no direct customer-database access, and two equal full-admin accounts.
+- Do not reduce the target feature set simply because the current SnapDragon Admin foundation is smaller. Mark each item as **verified**, **implemented**, **blocked by missing evidence**, or **not yet implemented** so progress is transparent.
+- Exact one-to-one parity cannot be claimed until the original panel's screens, menus, and command behavior have been inspected. If the repository lacks those materials, record the gap and continue inspecting the available APK/assets and any user-provided authorized reference material rather than inventing features or routes.
+
+**Binding acceptance statement:** SnapDragon should provide the same practical administration experience and feature coverage as the SnapTube panel, but operate entirely as our own independent SnapDragon platform.
