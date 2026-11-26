@@ -339,6 +339,107 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     return json({ status: "ok", service: { service_id: serviceId, service_name: serviceName, service_kind: kind, repository, branch_name: branch, public_url: publicUrl, status: "configured" } }, 201);
   }
 
+
+  if (pathname === "/api/admin/password-reset/request" && request.method === "POST") {
+    // Email delivery must be configured before reset requests are accepted.
+    if (!env.EMAIL || !env.EMAIL_FROM || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(env.EMAIL_FROM)) {
+      return json({ error: "password_recovery_unavailable" }, 503);
+    }
+    const body = await readJsonObject(request);
+    if (!body || typeof body.email !== "string") return json({ error: "invalid_request" }, 400);
+    const email = body.email.trim().toLowerCase();
+    if (email.length < 3 || email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+      return json({ error: "invalid_request" }, 400);
+    }
+    const admin = await env.DB.prepare(
+      "SELECT admin_id, email FROM platform_admins WHERE email = ?1 AND status = 'active'"
+    ).bind(email).first<{ admin_id: string; email: string }>();
+    // Always return the same response for known and unknown addresses.
+    if (admin) {
+      const recent = await env.DB.prepare(
+        "SELECT challenge_id FROM platform_password_reset_challenges WHERE admin_id = ?1 AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-60 seconds') LIMIT 1"
+      ).bind(admin.admin_id).first<{ challenge_id: string }>();
+      if (!recent) {
+        const challengeId = crypto.randomUUID();
+        const random = crypto.getRandomValues(new Uint8Array(4));
+        const code = String((((random[0] << 24) >>> 0) + (random[1] << 16) + (random[2] << 8) + random[3]) % 1000000).padStart(6, "0");
+        const codeHash = await sha256Hex(challengeId + ":" + code);
+        await env.DB.batch([
+          env.DB.prepare(
+            "UPDATE platform_password_reset_challenges SET consumed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE admin_id = ?1 AND consumed_at IS NULL"
+          ).bind(admin.admin_id),
+          env.DB.prepare(
+            "INSERT INTO platform_password_reset_challenges (challenge_id, admin_id, code_hash, expires_at) VALUES (?1, ?2, ?3, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+10 minutes'))"
+          ).bind(challengeId, admin.admin_id, codeHash)
+        ]);
+        try {
+          await env.EMAIL.send({
+            from: env.EMAIL_FROM,
+            to: admin.email,
+            subject: "SnapDragon Admin — رمز استعادة كلمة المرور",
+            text: "رمز استعادة كلمة المرور: " + code + "\\nصلاحية الرمز 10 دقائق، ويُستخدم مرة واحدة. إذا لم تطلب الاستعادة فتجاهل هذه الرسالة.",
+            html: "<div dir=\"rtl\" style=\"font-family:Arial,sans-serif\"><h2>استعادة كلمة مرور SnapDragon Admin</h2><p>رمز التحقق:</p><p style=\"font-size:28px;font-weight:bold;letter-spacing:6px\">" + code + "</p><p>صلاحية الرمز 10 دقائق ويُستخدم مرة واحدة.</p><p>إذا لم تطلب الاستعادة فتجاهل هذه الرسالة.</p></div>"
+          });
+        } catch (error) {
+          await env.DB.prepare(
+            "UPDATE platform_password_reset_challenges SET consumed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE challenge_id = ?1 AND consumed_at IS NULL"
+          ).bind(challengeId).run();
+          const errorName = error instanceof Error ? error.name : "UnknownError";
+          console.error("admin_password_reset_email_failed", { error_name: errorName });
+        }
+      }
+    }
+    return json({ status: "ok", message: "إذا كان البريد مسجلاً فسيصلك رمز استعادة." });
+  }
+
+  if (pathname === "/api/admin/password-reset/confirm" && request.method === "POST") {
+    const body = await readJsonObject(request);
+    if (!body || typeof body.email !== "string" || typeof body.code !== "string" ||
+        typeof body.new_password !== "string") return json({ error: "invalid_request" }, 400);
+    const email = body.email.trim().toLowerCase();
+    const code = body.code.trim();
+    const password = body.new_password;
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254 ||
+        !/^\\d{6}$/.test(code) || password.length < 12 || password.length > 256) {
+      return json({ error: "invalid_request" }, 400);
+    }
+    const admin = await env.DB.prepare(
+      "SELECT admin_id FROM platform_admins WHERE email = ?1 AND status = 'active'"
+    ).bind(email).first<{ admin_id: string }>();
+    if (!admin) return json({ error: "reset_code_invalid_or_expired" }, 400);
+    const challenge = await env.DB.prepare(
+      "SELECT challenge_id, code_hash, attempts FROM platform_password_reset_challenges WHERE admin_id = ?1 AND consumed_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now') ORDER BY created_at DESC LIMIT 1"
+    ).bind(admin.admin_id).first<{ challenge_id: string; code_hash: string; attempts: number }>();
+    if (!challenge || challenge.attempts >= 5) return json({ error: "reset_code_invalid_or_expired" }, 400);
+    const suppliedHash = await sha256Hex(challenge.challenge_id + ":" + code);
+    if (!safeEqual(suppliedHash, challenge.code_hash)) {
+      await env.DB.prepare(
+        "UPDATE platform_password_reset_challenges SET attempts = attempts + 1, consumed_at = CASE WHEN attempts + 1 >= 5 THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') ELSE consumed_at END WHERE challenge_id = ?1 AND consumed_at IS NULL AND attempts < 5"
+      ).bind(challenge.challenge_id).run();
+      return json({ error: "reset_code_invalid_or_expired" }, 400);
+    }
+    const passwordHash = await hashPassword(password);
+    const marker = challenge.challenge_id;
+    const results = await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE platform_password_reset_challenges SET consumed_at = ?1 WHERE challenge_id = ?1 AND consumed_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now') AND attempts < 5"
+      ).bind(marker),
+      env.DB.prepare(
+        "UPDATE platform_admins SET password_hash = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE admin_id = ?2 AND EXISTS (SELECT 1 FROM platform_password_reset_challenges WHERE challenge_id = ?3 AND consumed_at = ?3)"
+      ).bind(passwordHash, admin.admin_id, marker),
+      env.DB.prepare(
+        "UPDATE platform_sessions SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE admin_id = ?1 AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM platform_password_reset_challenges WHERE challenge_id = ?2 AND consumed_at = ?2)"
+      ).bind(admin.admin_id, marker),
+      env.DB.prepare(
+        "INSERT INTO platform_audit_events (event_id, actor_admin_id, action, resource_type, resource_id, outcome) SELECT ?1, ?2, 'admin.password_reset', 'admin', ?2, 'success' WHERE EXISTS (SELECT 1 FROM platform_password_reset_challenges WHERE challenge_id = ?3 AND consumed_at = ?3) AND EXISTS (SELECT 1 FROM platform_admins WHERE admin_id = ?2 AND password_hash = ?4)"
+      ).bind(crypto.randomUUID(), admin.admin_id, marker, passwordHash)
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1 || (results[1]?.meta?.changes ?? 0) !== 1) {
+      return json({ error: "reset_code_invalid_or_expired" }, 400);
+    }
+    return json({ status: "ok", message: "تم تغيير كلمة المرور. سجّل الدخول من جديد." });
+  }
+
   if (pathname === "/api/admin/login" && request.method === "POST") {
     const credentials = await parseLoginBody(request);
     if (!credentials) return json({ error: "invalid_request" }, 400);
