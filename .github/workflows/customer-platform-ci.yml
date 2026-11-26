@@ -1,0 +1,81 @@
+name: SnapDragon Client and API Validation
+
+on:
+  push:
+    branches:
+      - "admin/dashboard-update-release"
+    paths:
+      - "customer-android/**"
+      - "cloudflare/platform/**"
+      - ".github/workflows/customer-platform-ci.yml"
+  pull_request:
+    paths:
+      - "customer-android/**"
+      - "cloudflare/platform/**"
+      - ".github/workflows/customer-platform-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: snapdragon-client-platform-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  customer-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build customer Android app
+        working-directory: customer-android
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Upload customer debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-client-debug
+          path: customer-android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  cloudflare-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: cloudflare/platform
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
+      - name: Validate all D1 migrations in SQLite
+        run: |
+          python - <<'PY'
+          import pathlib, sqlite3
+          db=sqlite3.connect(":memory:")
+          files=sorted(pathlib.Path("migrations").glob("*.sql"))
+          for file in files:
+              db.executescript(file.read_text())
+          required={"platform_client_auth_challenges","platform_client_sessions","platform_notification_reads","platform_app_users","platform_devices","platform_notifications","platform_app_releases"}
+          found={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+          missing=required-found
+          if missing: raise SystemExit("Missing tables: "+", ".join(sorted(missing)))
+          print("Validated",len(files),"migrations")
+          PY
+      - name: Bundle Worker
+        run: npx --yes esbuild@0.24.2 src/index.ts --bundle --format=esm --target=es2022 --outfile=dist/index.js
