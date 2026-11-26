@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Reference 2 read-only audit: preserve original APK; inspect a derived copy only.
 APK="${APK_PATH:-base.apk}"
 OUT="${AUDIT_DIR:-reference2-audit}"
 DECODED="$OUT/decoded"
