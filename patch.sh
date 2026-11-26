@@ -28,3 +28,6 @@ PY
 
 apktool b "$WORK_DIR" -o "$OUT_APK" --use-aapt2
 echo "Built $OUT_APK"
+
+# Verify the original DEX code, package identity and permissions survived unchanged.
+bash verify-apk-preservation.sh "$APK" "$OUT_APK"
