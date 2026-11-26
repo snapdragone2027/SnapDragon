@@ -1,7 +1,8 @@
 import { handleAdminAuth } from "./admin-auth";
 
 export interface Env {
-    DB: D1Database;
+  DB: D1Database;
+  ASSETS: Fetcher;
   DASHBOARD_ORIGIN?: string;
   BOOTSTRAP_SECRET?: string;
   RESEND_API_KEY?: string;
@@ -44,6 +45,18 @@ export default {
         return withHeaders(new Response(null, { status: 403 }));
       }
       return withHeaders(new Response(null, { status: 204 }), origin, allowedOrigin);
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/admin/app-update") {
+      const metadataUrl = new URL("/admin-update.json", url.origin);
+      const metadataRequest = new Request(metadataUrl, { method: "GET" });
+      return withHeaders(await env.ASSETS.fetch(metadataRequest), origin, allowedOrigin);
+    }
+
+    if (request.method === "GET" && url.pathname === "/downloads/admin/latest.apk") {
+      const apkUrl = new URL("/downloads/snapdragon-admin.apk", url.origin);
+      const apkRequest = new Request(apkUrl, { method: "GET" });
+      return withHeaders(await env.ASSETS.fetch(apkRequest), origin, allowedOrigin);
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
