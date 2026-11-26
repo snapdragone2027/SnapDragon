@@ -68,9 +68,9 @@ export async function handleAdminManagement(request: Request, env: Env, url: URL
       sql = "INSERT INTO platform_devices(device_id,user_id,device_key_hash,device_label,platform,app_version) VALUES(?1,?2,?3,?4,?5,?6)";
       values = [newId, validText(body.user_id,1,64) ? body.user_id : null, keyHash, validText(body.device_label,1,80) ? body.device_label : null, String(body.platform ?? "android"), validText(body.app_version,1,32) ? body.app_version : null];
     } else if (kind === "ads") {
-      if (!validText(body.title,2,120) || !["home","search","player","download"].includes(String(body.placement ?? "home")) || (body.target_url && !/^https:\/\//.test(String(body.target_url)))) return json({error:"invalid_campaign"},400);
+      if (!validText(body.title,2,120) || !["home","search","player","download"].includes(String(body.placement ?? "home")) || (body.target_url !== undefined && body.target_url !== null && (!validText(body.target_url,10,2048) || !/^https:\/\//.test(body.target_url)))) return json({error:"invalid_campaign"},400);
       sql = "INSERT INTO platform_ad_campaigns(campaign_id,title,message,placement,target_url) VALUES(?1,?2,?3,?4,?5)";
-      values = [newId,String(body.title).trim(),validText(body.message,1,1000)?body.message:null,String(body.placement??"home"),body.target_url??null];
+      values = [newId,String(body.title).trim(),validText(body.message,1,1000)?body.message:null,String(body.placement??"home"),validText(body.target_url,10,2048)?body.target_url:null];
     } else if (kind === "notifications") {
       if (!validText(body.title,2,120) || !validText(body.body,2,2000) || !["all","active","specific"].includes(String(body.audience??"all"))) return json({error:"invalid_notification"},400);
       const audience = String(body.audience ?? "all");
