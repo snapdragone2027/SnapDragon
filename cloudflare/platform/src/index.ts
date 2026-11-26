@@ -4,6 +4,8 @@ export interface Env {
     DB: D1Database;
   DASHBOARD_ORIGIN?: string;
   BOOTSTRAP_SECRET?: string;
+  EMAIL?: SendEmail;
+  EMAIL_FROM?: string;
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
