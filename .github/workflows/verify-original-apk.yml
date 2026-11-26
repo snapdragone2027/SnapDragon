@@ -1,0 +1,60 @@
+name: Verify original SnapDragon APK preservation
+
+on:
+  push:
+    branches:
+      - admin/dashboard-update-release
+    paths:
+      - 'base.apk.part*'
+      - 'assemble-apk.sh'
+      - 'patch.sh'
+      - 'verify-apk-preservation.sh'
+      - '.github/workflows/verify-original-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-original-apk:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+    steps:
+      - name: Checkout original project
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android build tools
+        run: |
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+
+      - name: Install apktool
+        run: |
+          wget -q https://github.com/iBotPeaches/Apktool/releases/download/v2.9.3/apktool_2.9.3.jar -O apktool.jar
+          printf '#!/bin/sh\nexec java -jar "$GITHUB_WORKSPACE/apktool.jar" "$@"\n' > apktool
+          chmod +x apktool
+          sudo mv apktool /usr/local/bin/apktool
+
+      - name: Reassemble the three original APK parts
+        run: bash assemble-apk.sh
+
+      - name: Apply branding patch and verify preservation
+        env:
+          APK_PATH: base.apk
+        run: bash patch.sh
+
+      - name: Upload verified unsigned APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-original-apk-preservation-check
+          path: unsigned_snapdragon.apk
+          retention-days: 7
