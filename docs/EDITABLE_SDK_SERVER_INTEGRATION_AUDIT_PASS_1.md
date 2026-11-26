@@ -59,6 +59,44 @@ The existing `customer-android/` project contains a separate native Compose clie
 4. Map only SnapDragon account/device/control-plane functions to the Worker contract. Do not route general media, provider, search, extraction, or download requests through the Worker.
 5. Produce a proposed file/method-level change list, including all developer-linked dependencies, for user review before changing any runtime Smali.
 
+
+## 7. Developer identity gate and environment selector — high-impact, preserve
+
+Further caller tracing found two especially important developer-linked mechanisms:
+
+### Mobiuspace developer allowlist
+
+- `smali/com/snaptube/account/ktx/AccountKt.smali` method `c(String)` accepts email addresses ending in `@dayuwuxian.com` or `@mobiuspace.com`.
+- Method `b(Continuation)` performs an OkHttp request to `https://gitlab.mobiuspace.net/` and converts success/failure into a Boolean.
+- `runIfIsMobiuspacer` checks the current account email against that allowlist and, for other users, runs the GitLab connectivity check before choosing a callback.
+- Callers include `smali_classes4/com/snaptube/premium/activity/BaseDragonActivity.smali` and `smali_classes4/o/lq9.smali`.
+
+This is developer/staff gating logic, not a customer authentication system. Do not remove, bypass, or repurpose it as SnapDragon login. Its precise product purpose and all affected actions must be reviewed before any proposed change.
+
+### Production/staging environment switch
+
+- `smali_classes4/com/snaptube/premium/activity/BaseDragonActivity.smali` method `U1()` reads SharedPreferences key `api`, defaulting to `online`.
+- The same class handles an `api://staging` / `api://online` URI scheme to switch that preference.
+- The selected environment is consumed by `o/yo.smali`, `o/qs7.smali`, and other service providers to choose production versus staging roots.
+
+This switch can affect multiple legacy service families at once. It is a developer-linked environment control and must remain unchanged until its complete caller map and replacement design are reviewed.
+
+### Push and upgrade service callers
+
+- `smali_classes4/o/zm3.smali` builds a JSON map including the package name and sends it to `Lo/yo;->e()`, which resolves to `/push/token/v1/upsert`.
+- `smali_classes4/o/tv.smali` builds a Retrofit client using `Lo/yo;->c()`, which selects the upgrade service root.
+- `smali_classes4/o/tlb.smali` consumes `Lo/yo;->f()`, the legacy bookmark detail endpoint; bookmarks remain excluded from this workstream.
+
+These endpoints are not to be redirected to the SnapDragon Worker as part of a general host replacement. Any proposed push/update integration needs its own explicit review and contract.
+
+## 8. Existing app account surface — integration design constraint
+
+- The manifest launcher alias `MainExploreAlias` targets `com.snaptube.premium.activity.ExploreActivity`.
+- The inspected `MeYouTubeLibraryFragment` opens `com.snaptube.premium.fragment.youtube.YouTubeLoginFragment` and references `YouTubeLoginActivity` / `YtbUserAccountViewModel`.
+- The inspected manifest declares `YouTubeLoginActivity`, but no dedicated SnapDragon email-code account activity was found in the manifest activity list.
+
+Therefore, the SnapDragon Worker email-code flow does not currently have a confirmed app-owned login screen in this APK. A future in-app SnapDragon account entry point will need a separately designed UI and navigation hook. It must be kept distinct from Google/YouTube login and must not change existing provider sign-in behavior.
+
 ## 6. Change record
 
 Audit-only. No editable Smali, resources, manifest, assets, original APK parts, Worker runtime, D1 data, developer/vendor configuration, or production service was modified.
