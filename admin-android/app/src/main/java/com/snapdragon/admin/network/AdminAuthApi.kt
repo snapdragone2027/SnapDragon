@@ -34,10 +34,23 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
             require(email.isNotBlank()) { "اكتب البريد الإلكتروني" }
             require(password.length >= 12) { "كلمة المرور لازم تكون 12 حرفًا على الأقل" }
             require(setupCode.length >= 32) { "أدخل رمز التأسيس" }
+            val headers = mapOf("X-SnapDragon-Bootstrap" to setupCode.trim())
+            val invite = post(
+                "/api/admin/bootstrap-invite",
+                JSONObject().put("email", email.trim()),
+                headers,
+            )
+            val inviteToken = invite.getString("invite_token")
+            post(
+                "/api/admin/enroll",
+                JSONObject()
+                    .put("email", email.trim())
+                    .put("invite_token", inviteToken)
+                    .put("password", password),
+            )
             credentials(post(
-                "/api/admin/bootstrap",
+                "/api/admin/login",
                 JSONObject().put("email", email.trim()).put("password", password),
-                mapOf("X-SnapDragon-Bootstrap" to setupCode.trim()),
             ))
         }
 
@@ -67,6 +80,7 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
             doOutput = true
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("X-SnapDragon-Client", "android")
             headers.forEach { (name, value) -> setRequestProperty(name, value) }
             useCaches = false
         }

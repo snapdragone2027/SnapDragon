@@ -23,11 +23,12 @@ class AdminSessionApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
 
     suspend fun refresh(refreshToken: String): RotatedCredentials = withContext(Dispatchers.IO) {
         require(refreshToken.isNotBlank())
-        val response = request("/api/admin/me", "GET", refreshToken)
-        val expires = Instant.now().plusSeconds(43_200).toString()
+        val response = request("/api/admin/refresh", "POST", refreshToken)
+        val rotatedToken = response.getString("access_token")
+        val expires = Instant.now().plusSeconds(response.optLong("expires_in_seconds", 43_200L)).toString()
         RotatedCredentials(
-            accessToken = refreshToken,
-            refreshToken = refreshToken,
+            accessToken = rotatedToken,
+            refreshToken = response.optString("refresh_token", rotatedToken),
             sessionId = response.optString("session_id", "active"),
             accessExpiresAt = expires,
             refreshExpiresAt = expires,
@@ -50,6 +51,7 @@ class AdminSessionApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
             connectTimeout = 10_000
             readTimeout = 15_000
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("X-SnapDragon-Client", "android")
             setRequestProperty("Authorization", "Bearer $token")
             if (method == "POST") {
                 doOutput = true
