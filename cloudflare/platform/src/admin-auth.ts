@@ -333,6 +333,40 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     );
   }
 
+  if (pathname === "/api/admin/refresh" && request.method === "POST") {
+    const admin = await currentAdmin(request, env);
+    const oldToken = readSessionToken(request);
+    if (!admin || !oldToken) return json({ error: "unauthorized" }, 401);
+    const oldTokenHash = await sha256Hex(oldToken);
+    const oldSession = await env.DB.prepare(
+      "SELECT session_id FROM platform_sessions WHERE token_hash = ?1 AND revoked_at IS NULL"
+    ).bind(oldTokenHash).first<{ session_id: string }>();
+    if (!oldSession) return json({ error: "unauthorized" }, 401);
+
+    const token = createOpaqueToken();
+    const tokenHash = await sha256Hex(token);
+    const sessionId = crypto.randomUUID();
+    const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE platform_sessions SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE session_id = ?1 AND revoked_at IS NULL"
+      ).bind(oldSession.session_id),
+      env.DB.prepare(
+        "INSERT INTO platform_sessions (session_id, admin_id, token_hash, expires_at, ip_fingerprint, user_agent_fingerprint) VALUES (?1, ?2, ?3, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+12 hours'), ?4, ?5)"
+      ).bind(sessionId, admin.admin_id, tokenHash, await sha256Hex(clientIp), await sha256Hex(request.headers.get("User-Agent") ?? "")),
+      env.DB.prepare(
+        "INSERT INTO platform_audit_events (event_id, actor_admin_id, action, resource_type, resource_id, outcome) VALUES (?1, ?2, 'admin.session_refresh', 'session', ?3, 'success')"
+      ).bind(crypto.randomUUID(), admin.admin_id, sessionId)
+    ]);
+    return json({
+      status: "ok",
+      access_token: token,
+      refresh_token: token,
+      expires_in_seconds: SESSION_SECONDS,
+      session_id: sessionId
+    });
+  }
+
   if (pathname === "/api/admin/me" && request.method === "GET") {
     const admin = await currentAdmin(request, env);
     return admin ? json({ status: "ok", admin: { id: admin.admin_id, email: admin.email } })
