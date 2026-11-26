@@ -36,7 +36,43 @@ function audit(env: Env, admin: Admin, action: string, type: string, id: string)
 }
 
 export async function handleAdminManagement(request: Request, env: Env, url: URL): Promise<Response | null> {
-  const match = /^\/api\/admin\/(users|devices|ads|notifications|releases)(?:\/([A-Za-z0-9-]+))?$/.exec(url.pathname);
+  const adConfigRoute = url.pathname === "/api/admin/ads/config";
+  if (adConfigRoute) {
+    const admin = await authenticate(request, env);
+    if (!admin) return json({ error: "unauthorized" }, 401);
+    if (request.method === "GET") {
+      const row = await env.DB.prepare("SELECT config_json,updated_at FROM platform_ad_mediation_config WHERE config_key='default'").first<{config_json:string;updated_at:string}>();
+      let config: unknown = null;
+      try { config = row ? JSON.parse(row.config_json) : null; } catch { return json({error:"config_unavailable"},503); }
+      return json({status:"ok",config,updated_at:row?.updated_at??null});
+    }
+    if (request.method === "PATCH") {
+      const body = await readBody(request);
+      if (!body || typeof body.enabled !== "boolean" ||
+        !(body.provider === null || (typeof body.provider === "string" && /^[a-z0-9_-]{2,40}$/.test(body.provider))) ||
+        !(body.app_id === null || (typeof body.app_id === "string" && body.app_id.length <= 256)) ||
+        typeof body.consent_required !== "boolean" ||
+        !body.placements || typeof body.placements !== "object" || Array.isArray(body.placements)) {
+        return json({error:"invalid_ad_config"},400);
+      }
+      const entries = Object.entries(body.placements as Record<string,unknown>);
+      if (entries.length > 20 || entries.some(([key,value]) =>
+        !/^[a-z0-9_-]{2,40}$/.test(key) || typeof value !== "string" || value.length > 256)) {
+        return json({error:"invalid_ad_placements"},400);
+      }
+      if (body.enabled && (!body.provider || !body.app_id || entries.length === 0 || entries.some(([,v]) => !String(v).trim()))) {
+        return json({error:"publisher_setup_incomplete"},400);
+      }
+      const config = {schema_version:1,enabled:body.enabled,provider:body.provider,app_id:body.app_id,placements:body.placements,consent_required:body.consent_required};
+      const saved = await env.DB.prepare("UPDATE platform_ad_mediation_config SET config_json=?1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE config_key='default'")
+        .bind(JSON.stringify(config)).run();
+      if ((saved.meta?.changes ?? 0) !== 1) return json({error:"config_unavailable"},503);
+      await audit(env,admin,"ads.config.update","ads","default");
+      return json({status:"ok",config});
+    }
+    return json({error:"method_not_allowed"},405);
+  }
+\n  const match = /^\/api\/admin\/(users|devices|ads|notifications|releases)(?:\/([A-Za-z0-9-]+))?$/.exec(url.pathname);
   if (!match) return null;
   const admin = await authenticate(request, env);
   if (!admin) return json({ error: "unauthorized" }, 401);
