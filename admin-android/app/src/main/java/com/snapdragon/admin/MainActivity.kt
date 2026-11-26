@@ -178,6 +178,14 @@ private fun AdminSessionScreen(
     var message by remember { mutableStateOf<String?>(null) }
     var auditEvents by remember { mutableStateOf<List<AdminAuditApi.AuditEvent>>(emptyList()) }
     var auditHasMore by remember { mutableStateOf(false) }
+    var services by remember { mutableStateOf<List<com.snapdragon.admin.network.AdminServicesApi.Service>>(emptyList()) }
+    var servicesLoaded by remember { mutableStateOf(false) }
+    var servicesBusy by remember { mutableStateOf(false) }
+    var serviceName by remember { mutableStateOf("") }
+    var serviceRepository by remember { mutableStateOf("") }
+    var serviceBranch by remember { mutableStateOf("") }
+    var servicePublicUrl by remember { mutableStateOf("") }
+    var serviceKind by remember { mutableStateOf("worker") }
     val scope = rememberCoroutineScope()
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -248,6 +256,117 @@ private fun AdminSessionScreen(
                             color = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.padding(top = 12.dp),
                         )
+                    }
+                    "الخدمات" -> {
+                        Text("خدمات المنصة", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Text("إدارة سجل الخدمات المستقل في SnapDragon. كل إضافة تُسجّل في سجل التدقيق.", modifier = Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.secondary)
+                        Button(
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                            enabled = !servicesBusy,
+                            onClick = {
+                                servicesBusy = true
+                                message = null
+                                scope.launch {
+                                    try {
+                                        services = com.snapdragon.admin.network.AdminServicesApi().list(accessToken)
+                                        servicesLoaded = true
+                                    } catch (error: Exception) {
+                                        message = if (error is AdminApiException && error.httpStatus == 401)
+                                            "انتهت الجلسة. سجّل الدخول مرة أخرى."
+                                        else "تعذر تحميل الخدمات."
+                                    } finally { servicesBusy = false }
+                                }
+                            },
+                        ) { Text(if (servicesBusy) "جارٍ التحميل…" else "تحديث قائمة الخدمات") }
+
+                        Text("إضافة خدمة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
+                        OutlinedTextField(
+                            value = serviceName, onValueChange = { serviceName = it },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("اسم الخدمة") },
+                            singleLine = true, enabled = !servicesBusy,
+                        )
+                        Text("نوع الخدمة", modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("worker", "static_site", "external").forEach { kind ->
+                                androidx.compose.material3.FilterChip(
+                                    selected = serviceKind == kind,
+                                    onClick = { serviceKind = kind },
+                                    label = { Text(when (kind) {
+                                        "static_site" -> "موقع ثابت"
+                                        "external" -> "خارجية"
+                                        else -> "Worker"
+                                    }) },
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = serviceRepository, onValueChange = { serviceRepository = it },
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            label = { Text("مستودع GitHub (اختياري: owner/repo)") }, singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = serviceBranch, onValueChange = { serviceBranch = it },
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            label = { Text("Branch (اختياري)") }, singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = servicePublicUrl, onValueChange = { servicePublicUrl = it },
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            label = { Text("رابط HTTPS (اختياري)") }, singleLine = true,
+                        )
+                        Button(
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                            enabled = !servicesBusy && serviceName.trim().length >= 2,
+                            onClick = {
+                                servicesBusy = true
+                                message = null
+                                scope.launch {
+                                    try {
+                                        val created = com.snapdragon.admin.network.AdminServicesApi().create(
+                                            accessToken, serviceName, serviceKind,
+                                            serviceRepository.takeIf { it.isNotBlank() },
+                                            serviceBranch.takeIf { it.isNotBlank() },
+                                            servicePublicUrl.takeIf { it.isNotBlank() },
+                                        )
+                                        services = listOf(created) + services
+                                        servicesLoaded = true
+                                        serviceName = ""
+                                        serviceRepository = ""
+                                        serviceBranch = ""
+                                        servicePublicUrl = ""
+                                        message = "تم تسجيل الخدمة في منصة SnapDragon."
+                                    } catch (error: Exception) {
+                                        message = if (error is AdminApiException && error.httpStatus == 401)
+                                            "انتهت الجلسة. سجّل الدخول مرة أخرى."
+                                        else error.message ?: "تعذر إضافة الخدمة. راجع البيانات."
+                                    } finally { servicesBusy = false }
+                                }
+                            },
+                        ) { Text(if (servicesBusy) "جارٍ الحفظ…" else "إضافة الخدمة") }
+
+                        Text("الخدمات المسجلة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
+                        if (!servicesLoaded) {
+                            Text("اضغط «تحديث قائمة الخدمات» لعرض البيانات الفعلية من خادم الإدارة.")
+                        } else if (services.isEmpty()) {
+                            Text("لا توجد خدمات مسجلة حتى الآن.")
+                        } else {
+                            services.forEach { service ->
+                                Card(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                ) {
+                                    Column(Modifier.padding(14.dp)) {
+                                        Text(service.name, fontWeight = FontWeight.Bold)
+                                        Text("${service.kind} • ${service.status}")
+                                        service.repository?.let { Text("GitHub: $it", style = MaterialTheme.typography.bodySmall) }
+                                        service.branch?.let { Text("Branch: $it", style = MaterialTheme.typography.bodySmall) }
+                                        service.publicUrl?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                    }
+                                }
+                            }
+                        }
                     }
                     "سجل العمليات" -> {
                         Text("سجل العمليات الإدارية", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
