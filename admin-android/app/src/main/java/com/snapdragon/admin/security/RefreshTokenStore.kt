@@ -20,7 +20,7 @@ class RefreshTokenStore(context: Context) {
 
     @Synchronized
     fun save(token: String) {
-        require(token.startsWith("sd_rt_") && token.length in 60..128) {
+        require(token.startsWith("sd_rt_") && token.length in 40..128) {
             "Invalid refresh credential"
         }
         val cipher = Cipher.getInstance(TRANSFORMATION)
