@@ -14,7 +14,7 @@ Until the sending binding and `EMAIL_FROM` are configured, the API returns HTTP 
 ## Recovery controls
 
 - The request endpoint always gives the same success response for registered and unregistered email addresses.
-- A six-digit code expires after 10 minutes and is stored only as a SHA-256 hash.
+- A six-digit code expires after 10 minutes and is stored only as a keyed HMAC using the existing high-entropy Worker secret.
 - Only one active code is kept per administrator; a new code is rate-limited to one request per minute.
 - Five invalid code attempts consume the challenge.
 - A successful reset stores a PBKDF2 password hash, revokes all active sessions for that admin, and writes an audit event.
