@@ -62,7 +62,7 @@ class MainActivity:ComponentActivity(){
                     }else{
                         Text("مرحباً، $name",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(top=18.dp))
                         Text(email,color=MaterialTheme.colorScheme.secondary)
-                        Button(onClick={scope.launch{busy=true;try{api.logout(token)}catch(_:Exception){};vault.clearSession();token="";feed=null;busy=false},enabled=!busy,modifier=Modifier.padding(top=8.dp)){Text("تسجيل الخروج")}
+                        Button(onClick={scope.launch{busy=true;try{api.logout(token)}catch(_:Exception){};vault.clearSession();token="";feed=null;busy=false}},enabled=!busy,modifier=Modifier.padding(top=8.dp)){Text("تسجيل الخروج")}
                         feed?.let { data ->
                             Text("الإعلانات",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=20.dp))
                             if(data.ads.isEmpty())Text("لا توجد إعلانات حالياً.")
