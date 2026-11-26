@@ -30,16 +30,25 @@ jobs:
           chmod +x jadx/bin/jadx
 
       - name: Decompile DEX and build integration inventory
+        shell: bash
         run: |
           mkdir -p reference2-dex
-          jadx/bin/jadx --show-bad-code --no-res -d reference2-dex/source base.apk
-          grep -RInE 'snaptube|thejeu|snapcleaner|firebaseio|firebase|push\\.snaptube|api\\.snaptube|inmobi|pangle|sensorsdata|upgrade|onlineconfig' reference2-dex/source \
+          set +e
+          jadx/bin/jadx --show-bad-code --no-res -d reference2-dex/source base.apk > reference2-dex/jadx.log 2>&1
+          JADX_STATUS=$?
+          set -e
+          printf 'JADX exit code: %s\n' "$JADX_STATUS" > reference2-dex/decompile-status.txt
+          grep -RInE 'snaptube|thejeu|snapcleaner|firebaseio|firebase|push[.]snaptube|api[.]snaptube|inmobi|pangle|sensorsdata|upgrade|onlineconfig' reference2-dex/source \
             > reference2-dex/integration-matches.txt || true
           grep -RhoE 'https?://[^"[:space:]<>]+' reference2-dex/source \
-            | sed 's/[),;]$//' | sort -u > reference2-dex/url-literals.txt
+            | sed 's/[),;]$//' | sort -u > reference2-dex/url-literals.txt || true
           find reference2-dex/source -type f -name '*.java' | wc -l > reference2-dex/decompiled-file-count.txt
+          if [ "$JADX_STATUS" -ne 0 ]; then
+            echo 'JADX reported decompilation errors; partial output is retained for review.' >> reference2-dex/decompile-status.txt
+          fi
 
       - name: Upload DEX analysis
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: reference2-dex-integration-analysis
