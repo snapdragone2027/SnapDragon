@@ -272,7 +272,7 @@ private fun AdminSessionScreen(
 ) {
     val sections = listOf(
         "نظرة عامة", "الخدمات", "التطبيق والإصدارات", "الإشعارات",
-        "الإعلانات", "المستخدمون والأجهزة", "سجل العمليات", "الأمان والأدمن"
+        "الإعلانات", "المستخدمون والأجهزة", "الأجهزة", "سجل العمليات", "الأمان والأدمن"
     )
     var selectedSection by remember { mutableStateOf("نظرة عامة") }
     var busy by remember { mutableStateOf(false) }
