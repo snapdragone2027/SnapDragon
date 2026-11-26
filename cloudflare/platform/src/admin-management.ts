@@ -57,7 +57,7 @@ export async function handleAdminManagement(request: Request, env: Env, url: URL
     if (!body) return json({ error: "invalid_request" }, 400);
     const newId = crypto.randomUUID();
     let sql = "";
-    let values: unknown[] = [];
+    let values: (string | number | null)[] = [];
     if (kind === "users") {
       if (!validText(body.display_name,2,80) || (body.email !== undefined && body.email !== null && (!validText(body.email,3,254) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(body.email))))) return json({error:"invalid_user"},400);
       sql = "INSERT INTO platform_app_users(user_id,email,display_name) VALUES(?1,?2,?3)";
