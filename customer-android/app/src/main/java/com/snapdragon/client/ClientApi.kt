@@ -12,7 +12,7 @@ import java.net.URL
 data class ClientSession(val token:String,val displayName:String,val email:String)
 data class ClientFeed(val ads:List<JSONObject>,val notifications:List<JSONObject>,val release:JSONObject?,val adConfig:JSONObject?)
 
-class ClientApi(private val baseUrl:String="https://snapdragon-cloud-platform-2026.bbtt77290.workers.dev") {
+class ClientApi(private val baseUrl:String=BuildConfig.SNAPDRAGON_API_BASE_URL) {
     suspend fun requestCode(email:String,name:String)=withContext(Dispatchers.IO) {
         call("/api/client/auth/request-code","POST",null,JSONObject().put("email",email).put("display_name",name))
     }
