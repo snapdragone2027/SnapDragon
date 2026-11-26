@@ -16,6 +16,8 @@ concurrency:
 jobs:
   release-admin:
     name: Build and publish signed Admin APK
+    environment:
+      name: SnapDragon Admin
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
