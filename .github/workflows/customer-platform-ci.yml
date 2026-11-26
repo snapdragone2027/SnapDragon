@@ -71,7 +71,7 @@ jobs:
           files=sorted(pathlib.Path("migrations").glob("*.sql"))
           for file in files:
               db.executescript(file.read_text())
-          required={"platform_client_auth_challenges","platform_client_sessions","platform_notification_reads","platform_app_users","platform_devices","platform_notifications","platform_app_releases"}
+          required={"platform_client_auth_challenges","platform_client_sessions","platform_notification_reads","platform_app_users","platform_devices","platform_notifications","platform_app_releases","platform_ad_mediation_config"}
           found={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           missing=required-found
           if missing: raise SystemExit("Missing tables: "+", ".join(sorted(missing)))
