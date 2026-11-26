@@ -92,12 +92,18 @@ function safeEqual(left: string, right: string): boolean {
   return difference === 0;
 }
 
-async function currentAdmin(request: Request, env: Env): Promise<{ admin_id: string; email: string } | null> {
-  const token = readSessionCookie(request);
+function readSessionCredential(request: Request): string | null {
+  const authorization = request.headers.get("Authorization") ?? "";
+  const bearer = /^Bearer ([A-Za-z0-9_-]{40,128})$/.exec(authorization);
+  return bearer?.[1] ?? readSessionCookie(request);
+}
+
+async function currentAdmin(request: Request, env: Env): Promise<{ admin_id: string; email: string; session_id: string } | null> {
+  const token = readSessionCredential(request);
   if (!token) return null;
   const tokenHash = await sha256Hex(token);
   const row = await env.DB.prepare(
-    `SELECT a.admin_id, a.email
+    `SELECT a.admin_id, a.email, s.session_id
      FROM platform_sessions s
      JOIN platform_admins a ON a.admin_id = s.admin_id
      WHERE s.token_hash = ?1 AND s.revoked_at IS NULL
@@ -188,33 +194,22 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     if (!admin) return json({ error: "unauthorized" }, 401);
     const url = new URL(request.url);
     const rawLimit = url.searchParams.get("limit") ?? "25";
-    if (!/^\d{1,2}$/.test(rawLimit)) return json({ error: "invalid_pagination" }, 400);
-    const limit = Number(rawLimit);
-    if (limit < 1 || limit > 50) return json({ error: "invalid_pagination" }, 400);
-    const cursorTime = url.searchParams.get("before_time");
-    const cursorId = url.searchParams.get("before_id");
-    if ((cursorTime && (!/^\d{4}-\d{2}-\d{2}T/.test(cursorTime) || cursorTime.length > 40)) ||
-        (cursorId && (cursorId.length > 64 || !/^[A-Za-z0-9-]+$/.test(cursorId))) ||
-        Boolean(cursorTime) !== Boolean(cursorId)) {
+    const rawOffset = url.searchParams.get("offset") ?? "0";
+    if (!/^\d{1,2}$/.test(rawLimit) || !/^\d{1,5}$/.test(rawOffset)) {
       return json({ error: "invalid_pagination" }, 400);
     }
-    const result = cursorTime && cursorId
-      ? await env.DB.prepare(
-          "SELECT event_id, actor_admin_id, action, resource_type, resource_id, outcome, occurred_at FROM platform_audit_events WHERE occurred_at < ?1 OR (occurred_at = ?1 AND event_id < ?2) ORDER BY occurred_at DESC, event_id DESC LIMIT ?3"
-        ).bind(cursorTime, cursorId, limit + 1).all()
-      : await env.DB.prepare(
-          "SELECT event_id, actor_admin_id, action, resource_type, resource_id, outcome, occurred_at FROM platform_audit_events ORDER BY occurred_at DESC, event_id DESC LIMIT ?1"
-        ).bind(limit + 1).all();
+    const limit = Number(rawLimit);
+    const offset = Number(rawOffset);
+    if (limit < 1 || limit > 50 || offset < 0 || offset > 10000) {
+      return json({ error: "invalid_pagination" }, 400);
+    }
+    const result = await env.DB.prepare(
+      "SELECT event_id, actor_admin_id, action, resource_type, resource_id, outcome, occurred_at FROM platform_audit_events ORDER BY occurred_at DESC, event_id DESC LIMIT ?1 OFFSET ?2"
+    ).bind(limit + 1, offset).all();
     const events = result.results ?? [];
     const hasMore = events.length > limit;
     if (hasMore) events.pop();
-    const last = events.at(-1) as { occurred_at?: string; event_id?: string } | undefined;
-    return json({
-      status: "ok",
-      events,
-      next_cursor: hasMore && last?.occurred_at && last?.event_id
-        ? { before_time: last.occurred_at, before_id: last.event_id } : null
-    });
+    return json({ status: "ok", events, limit, offset, has_more: hasMore });
   }
 
   if (pathname === "/api/admin/services" && request.method === "POST") {
@@ -258,9 +253,8 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
   }
 
   if (pathname === "/api/admin/login" && request.method === "POST") {
-    if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
-      return json({ error: "origin_not_allowed" }, 403);
-    }
+    // Native Android clients do not send browser Origin headers. Credentials,
+    // throttling, HTTPS, and the issued opaque session token protect this route.
     const credentials = await parseLoginBody(request);
     if (!credentials) return json({ error: "invalid_request" }, 400);
 
@@ -303,7 +297,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
       return json({ error: "invalid_credentials" }, 401);
     }
 
-    const token = createOpaqueToken();
+    const token = `sd_rt_${createOpaqueToken()}`;
     const tokenHash = await sha256Hex(token);
     const sessionId = crypto.randomUUID();
     await env.DB.batch([
@@ -319,7 +313,14 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
       env.DB.prepare("DELETE FROM platform_login_throttles WHERE throttle_key = ?1").bind(throttleKey)
     ]);
     return json(
-      { status: "ok", admin: { id: admin.admin_id, email: admin.email } },
+      {
+        status: "ok",
+        admin: { id: admin.admin_id, email: admin.email },
+        access_token: token,
+        refresh_token: token,
+        session_id: sessionId,
+        expires_in_seconds: SESSION_SECONDS
+      },
       200,
       { "Set-Cookie": sessionCookie(token, SESSION_SECONDS) }
     );
@@ -327,15 +328,12 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
 
   if (pathname === "/api/admin/me" && request.method === "GET") {
     const admin = await currentAdmin(request, env);
-    return admin ? json({ status: "ok", admin: { id: admin.admin_id, email: admin.email } })
+    return admin ? json({ status: "ok", admin: { id: admin.admin_id, email: admin.email }, session_id: admin.session_id })
       : json({ error: "unauthorized" }, 401);
   }
 
   if (pathname === "/api/admin/logout" && request.method === "POST") {
-    if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
-      return json({ error: "origin_not_allowed" }, 403);
-    }
-    const token = readSessionCookie(request);
+    const token = readSessionCredential(request);
     if (token) {
       const tokenHash = await sha256Hex(token);
       const session = await env.DB.prepare(
