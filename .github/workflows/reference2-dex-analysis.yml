@@ -1,0 +1,49 @@
+name: Reference 2 — DEX Code Analysis
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [admin/dashboard-update-release]
+    paths:
+      - '.github/workflows/reference2-dex-analysis.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  dex-analysis:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout working branch
+        uses: actions/checkout@v4
+        with:
+          ref: admin/dashboard-update-release
+
+      - name: Assemble original APK
+        run: bash assemble-apk.sh
+
+      - name: Install JADX
+        run: |
+          wget -q https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip -O jadx.zip
+          mkdir jadx
+          unzip -q jadx.zip -d jadx
+          chmod +x jadx/bin/jadx
+
+      - name: Decompile DEX and build integration inventory
+        run: |
+          mkdir -p reference2-dex
+          jadx/bin/jadx --show-bad-code --no-res -d reference2-dex/source base.apk
+          grep -RInE 'snaptube|thejeu|snapcleaner|firebaseio|firebase|push\\.snaptube|api\\.snaptube|inmobi|pangle|sensorsdata|upgrade|onlineconfig' reference2-dex/source \
+            > reference2-dex/integration-matches.txt || true
+          grep -RhoE 'https?://[^"[:space:]<>]+' reference2-dex/source \
+            | sed 's/[),;]$//' | sort -u > reference2-dex/url-literals.txt
+          find reference2-dex/source -type f -name '*.java' | wc -l > reference2-dex/decompiled-file-count.txt
+          test -s reference2-dex/integration-matches.txt
+
+      - name: Upload DEX analysis
+        uses: actions/upload-artifact@v4
+        with:
+          name: reference2-dex-integration-analysis
+          path: reference2-dex/
+          if-no-files-found: error
+          retention-days: 30
