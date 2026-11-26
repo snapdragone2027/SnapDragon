@@ -28,12 +28,16 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Install APK tooling
         run: |
           sudo apt-get update
-          sudo apt-get install -y apktool python3 unzip
+          sudo apt-get install -y python3 unzip curl
+          sudo curl -fsSL https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o /opt/apktool.jar
+          printf '#!/usr/bin/env sh\nexec java -jar /opt/apktool.jar "$@"\n' | sudo tee /usr/local/bin/apktool >/dev/null
+          sudo chmod 0755 /usr/local/bin/apktool
+          apktool --version
 
       - name: Assemble and verify untouched original APK
         run: bash assemble-apk.sh
