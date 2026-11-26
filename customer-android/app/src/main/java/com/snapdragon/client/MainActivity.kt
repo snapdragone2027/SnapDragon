@@ -64,6 +64,9 @@ class MainActivity:ComponentActivity(){
                         Text(email,color=MaterialTheme.colorScheme.secondary)
                         Button(onClick={scope.launch{busy=true;try{api.logout(token)}catch(_:Exception){};vault.clearSession();token="";feed=null;busy=false}},enabled=!busy,modifier=Modifier.padding(top=8.dp)){Text("تسجيل الخروج")}
                         feed?.let { data ->
+                            // SnapDragon-owned home placement. It stays invisible until
+                            // an approved provider renderer and owner config are supplied.
+                            AdPlacementHost(config=data.adConfig,placement=AdPlacement.HOME)
                             Text("الإعلانات",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=20.dp))
                             if(data.ads.isEmpty())Text("لا توجد إعلانات حالياً.")
                             data.ads.forEach{item->InfoCard(item.optString("title"),item.optString("message"),item.optString("placement"))}
