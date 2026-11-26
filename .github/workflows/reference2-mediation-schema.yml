@@ -40,32 +40,59 @@ jobs:
           printf 'JADX exit code: %s\n' "$STATUS" > reference2-dex/status.txt
           echo "Partial decompilation is not proof of runtime behavior." >> reference2-dex/status.txt
 
-      - name: Extract exact mediation classes and schema clues
+      - name: Extract complete mediation config model package
         shell: bash
         run: |
           OUT=reference2-mediation-schema
           SRC=reference2-dex/source
           mkdir -p "$OUT/classes"
           : > "$OUT/class-index.txt"
-          for name in PubnativeConfigManager PubnativeAdModel PubnativeNetworkModel PubnativeMediationDelegate qs7 ms8 si zl1; do
+
+          # Preserve the whole config package, including response/model classes.
+          if [ -d "$SRC/net/pubnative/mediation/config" ]; then
+            while IFS= read -r file; do
+              rel="${file#$SRC/}"
+              mkdir -p "$OUT/classes/$(dirname "$rel")"
+              cp "$file" "$OUT/classes/$rel"
+              printf '%s\n' "$rel" >> "$OUT/class-index.txt"
+            done < <(find "$SRC/net/pubnative/mediation/config" -type f -name '*.java' | sort)
+          fi
+
+          # Explicitly collect app-specific response/config and routing models.
+          for name in SnaptubePubnativeConfigAPIResponseModel PubnativeConfigAPIResponseModel PubnativeConfigModel PubnativePlacementModel PubnativePriorityRuleModel PubnativeDeliveryRuleModel PubnativeNetworkModel PubnativeConfigManager PubnativeMediationDelegate PubnativeAdModel qs7 ms8 si zl1; do
             while IFS= read -r file; do
               [ -n "$file" ] || continue
               rel="${file#$SRC/}"
-              printf '%s -> %s\n' "$name" "$rel" >> "$OUT/class-index.txt"
-              cp "$file" "$OUT/classes/${name}-$(basename "$(dirname "$file")").java"
-            done < <(find "$SRC" -type f -name "$name.java" -o -name "$name\$"*.java 2>/dev/null)
+              mkdir -p "$OUT/classes/$(dirname "$rel")"
+              cp "$file" "$OUT/classes/$rel"
+              printf '%s\n' "$rel" >> "$OUT/class-index.txt"
+            done < <(find "$SRC" -type f \( -name "$name.java" -o -name "$name\$*.java" \) 2>/dev/null | sort)
           done
-          grep -RInE -C 8 'mediation_config|priority_rules|network_code|expected_price|expectedPrice|placement|segment|appToken|config_timestamp|config_timestamp|ad_config|configName|version|adapter|active' "$OUT/classes" > "$OUT/schema-field-context.txt" || true
-          grep -RInE -C 6 'JSONObject|JSONArray|fromJson|Gson|moshi|JsonReader|optJSONArray|optJSONObject|put\(' "$OUT/classes" > "$OUT/json-parser-context.txt" || true
+
+          # Include request models, distinct from similarly named library models.
+          if [ -d "$SRC/net/pubnative/mediation/request/model" ]; then
+            while IFS= read -r file; do
+              rel="${file#$SRC/}"
+              mkdir -p "$OUT/classes/$(dirname "$rel")"
+              cp "$file" "$OUT/classes/$rel"
+              printf '%s\n' "$rel" >> "$OUT/class-index.txt"
+            done < <(find "$SRC/net/pubnative/mediation/request/model" -type f -name '*.java' | sort)
+          fi
+
+          sort -u "$OUT/class-index.txt" -o "$OUT/class-index.txt"
+          grep -RInE -C 10 'mediation_config|priority_rules|network_code|expected_price|expectedPrice|placement|segment|appToken|config_timestamp|ad_config|configName|version|adapter|is_active|timeout|crash_report' "$OUT/classes" > "$OUT/schema-field-context.txt" || true
+          grep -RInE -C 8 'JSONObject|JSONArray|fromJson|Gson|moshi|JsonReader|optJSONArray|optJSONObject|put\(' "$OUT/classes" > "$OUT/json-parser-context.txt" || true
+
           {
             echo "Static extraction from the original APK's partial JADX output."
             echo "JADX status: $(cat reference2-dex/status.txt)"
+            echo "The complete available mediation config package and request model package were collected."
             echo "These files are evidence for schema discovery, not proof of live server payloads."
             echo "Do not redirect either legacy config route until both consumers pass contract tests."
             echo "No APK, app source, endpoint, SDK, or protected feature was modified."
           } > "$OUT/README.txt"
 
-      - name: Upload exact mediation classes
+      - name: Upload mediation schema source
         if: always()
         uses: actions/upload-artifact@v4
         with:
