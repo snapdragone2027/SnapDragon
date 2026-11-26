@@ -104,6 +104,11 @@ class MainActivity : ComponentActivity() {
 private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var resetCode by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var resetMode by remember { mutableStateOf(false) }
+    var resetSent by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -115,7 +120,7 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
         ) {
             Text("SnapDragon Admin", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text(
-                "سجّل الدخول إلى لوحة إدارة SnapDragon",
+                if (resetMode) "استعادة كلمة مرور الأدمن" else "سجّل الدخول إلى لوحة إدارة SnapDragon",
                 modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
                 style = MaterialTheme.typography.titleMedium,
             )
@@ -125,38 +130,134 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
                 label = { Text("البريد الإلكتروني") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), enabled = !busy,
             )
-            OutlinedTextField(
-                value = password, onValueChange = { password = it },
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                label = { Text("كلمة المرور") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation(), enabled = !busy,
-            )
-            Button(
-                onClick = {
-                    busy = true
-                    message = null
-                    scope.launch {
-                        try {
-                            onAuthenticated(AdminAuthApi().login(email, password))
-                            password = ""
-                        } catch (error: Exception) {
-                            message = error.message ?: "راجع بيانات الدخول ثم حاول مرة أخرى."
-                        } finally { busy = false }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
-                enabled = !busy && email.contains("@") && password.isNotEmpty(),
-            ) { if (busy) CircularProgressIndicator() else Text("تسجيل الدخول") }
-
-            message?.let {
-                Text(it, modifier = Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.error)
+            if (!resetMode) {
+                OutlinedTextField(
+                    value = password, onValueChange = { password = it },
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    label = { Text("كلمة المرور") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), enabled = !busy,
+                )
+                Button(
+                    onClick = {
+                        busy = true
+                        message = null
+                        scope.launch {
+                            try {
+                                onAuthenticated(AdminAuthApi().login(email, password))
+                                password = ""
+                            } catch (error: Exception) {
+                                message = error.message ?: "راجع بيانات الدخول ثم حاول مرة أخرى."
+                            } finally { busy = false }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+                    enabled = !busy && email.contains("@") && password.isNotEmpty(),
+                ) { if (busy) CircularProgressIndicator() else Text("تسجيل الدخول") }
+                TextButton(
+                    onClick = { resetMode = true; resetSent = false; message = null },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                ) { Text("نسيت كلمة المرور؟") }
+                Text(
+                    "إنشاء حساب الأدمن الأول اكتمل. استخدم البريد وكلمة المرور المسجلين للدخول.",
+                    modifier = Modifier.padding(top = 18.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            } else if (!resetSent) {
+                Text(
+                    "هنرسل رمز تحقق مؤقت إلى البريد المسجل. لو البريد غير مسجل، مش هنكشف حالة الحساب.",
+                    modifier = Modifier.padding(top = 12.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+                Button(
+                    onClick = {
+                        busy = true
+                        message = null
+                        scope.launch {
+                            try {
+                                AdminAuthApi().requestPasswordReset(email)
+                                resetSent = true
+                                message = "لو البريد مسجل، هيوصلك رمز التحقق خلال لحظات."
+                            } catch (error: Exception) {
+                                message = error.message ?: "خدمة استعادة كلمة المرور غير متاحة حاليًا."
+                            } finally { busy = false }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    enabled = !busy && email.contains("@"),
+                ) { if (busy) CircularProgressIndicator() else Text("إرسال رمز التحقق") }
+            } else {
+                OutlinedTextField(
+                    value = resetCode, onValueChange = { resetCode = it.filter(Char::isDigit).take(6) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    label = { Text("رمز التحقق — 6 أرقام") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), enabled = !busy,
+                )
+                OutlinedTextField(
+                    value = newPassword, onValueChange = { newPassword = it },
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    label = { Text("كلمة المرور الجديدة — 12 حرفًا على الأقل") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), enabled = !busy,
+                )
+                OutlinedTextField(
+                    value = confirmPassword, onValueChange = { confirmPassword = it },
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    label = { Text("تأكيد كلمة المرور الجديدة") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), enabled = !busy,
+                )
+                Button(
+                    onClick = {
+                        if (newPassword != confirmPassword) {
+                            message = "كلمتا المرور غير متطابقتين."
+                        } else {
+                            busy = true
+                            message = null
+                            scope.launch {
+                                try {
+                                    AdminAuthApi().confirmPasswordReset(email, resetCode, newPassword)
+                                    resetMode = false
+                                    resetSent = false
+                                    password = ""
+                                    resetCode = ""
+                                    newPassword = ""
+                                    confirmPassword = ""
+                                    message = "تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة."
+                                } catch (error: Exception) {
+                                    message = error.message ?: "رمز التحقق غير صحيح أو انتهت صلاحيته."
+                                } finally { busy = false }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    enabled = !busy && resetCode.length == 6 && newPassword.length >= 12 && confirmPassword.isNotEmpty(),
+                ) { if (busy) CircularProgressIndicator() else Text("تعيين كلمة المرور الجديدة") }
+                TextButton(
+                    onClick = {
+                        resetSent = false
+                        resetCode = ""
+                        message = null
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("إرسال رمز جديد") }
             }
-            Text(
-                "إنشاء حساب الأدمن الأول اكتمل. استخدم البريد وكلمة المرور المسجلين للدخول.",
-                modifier = Modifier.padding(top = 22.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary,
-            )
+            TextButton(
+                onClick = {
+                    resetMode = false
+                    resetSent = false
+                    resetCode = ""
+                    newPassword = ""
+                    confirmPassword = ""
+                    message = null
+                },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("العودة لتسجيل الدخول") }
+            message?.let {
+                Text(it, modifier = Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.error)
+            }
         }
     }
 }
