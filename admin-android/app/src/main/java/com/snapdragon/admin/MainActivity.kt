@@ -39,6 +39,7 @@ import com.snapdragon.admin.network.AdminAuthApi
 import com.snapdragon.admin.network.AdminAuditApi
 import com.snapdragon.admin.network.AdminApiException
 import com.snapdragon.admin.network.AdminSessionApi
+import com.snapdragon.admin.network.AdminUpdateApi
 import com.snapdragon.admin.security.RefreshTokenStore
 import kotlinx.coroutines.launch
 
@@ -258,6 +259,7 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
             message?.let {
                 Text(it, modifier = Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.error)
             }
+            AdminUpdateControls()
         }
     }
 }
@@ -313,6 +315,8 @@ private fun AdminSessionScreen(
                 ) { Text("خروج") }
             }
 
+            AdminUpdateControls()
+            
             Text(
                 "جلسة الإدارة: ${sessionId.take(8)}…",
                 style = MaterialTheme.typography.labelSmall,
@@ -544,6 +548,68 @@ private fun DashboardStatusCard(title: String, status: String) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+}
+
+
+@Composable
+private fun AdminUpdateControls() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var installing by remember { mutableStateOf(false) }
+    var update by remember { mutableStateOf<AdminUpdateApi.Update?>(null) }
+    var status by remember { mutableStateOf("يمكنك التحقق من وجود إصدار أحدث.") }
+
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Text("تحديث SnapDragon Admin", fontWeight = FontWeight.Bold)
+            Text(status, modifier = Modifier.padding(top = 5.dp), style = MaterialTheme.typography.bodySmall)
+            Button(
+                onClick = {
+                    checking = true
+                    status = "جارٍ فحص الإصدار..."
+                    scope.launch {
+                        try {
+                            update = AdminUpdateApi().check()
+                            status = update?.let { "يتوفر الإصدار ${it.versionName}. ${it.releaseNotes}" }
+                                ?: "التطبيق يعمل بآخر إصدار متاح."
+                        } catch (error: Exception) {
+                            status = error.message ?: "تعذر فحص التحديث."
+                        } finally { checking = false }
+                    }
+                },
+                enabled = !checking && !installing,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) {
+                if (checking) CircularProgressIndicator()
+                else Text("التحقق من التحديثات")
+            }
+            if (update != null) {
+                Button(
+                    onClick = {
+                        installing = true
+                        status = "جارٍ تنزيل الملف والتحقق من سلامته..."
+                        scope.launch {
+                            try {
+                                AdminUpdateApi().downloadAndInstall(context, update!!)
+                                status = "اكتمل التحقق. أكمل موافقة Android على التثبيت."
+                            } catch (error: Exception) {
+                                status = error.message ?: "تعذر تنزيل أو تثبيت التحديث."
+                            } finally { installing = false }
+                        }
+                    },
+                    enabled = !checking && !installing,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                ) {
+                    if (installing) CircularProgressIndicator()
+                    else Text("تنزيل وتثبيت التحديث")
+                }
+            }
         }
     }
 }
