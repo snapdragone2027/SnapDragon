@@ -6,6 +6,7 @@ on:
     branches: [admin/dashboard-update-release]
     paths:
       - '.github/workflows/reference2-apk-audit.yml'
+      - 'audit-reference2-apk.sh'
 
 permissions:
   contents: read
