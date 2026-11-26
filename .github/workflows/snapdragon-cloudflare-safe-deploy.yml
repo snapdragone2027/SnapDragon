@@ -1,0 +1,58 @@
+name: SnapDragon Cloudflare Safe Deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: snapdragon-cloudflare-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy validated admin mainline to existing Worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out validated SnapDragon mainline
+        uses: actions/checkout@v4
+        with:
+          repository: xo6000/SnapDragon
+          ref: admin/integrated-app-mainline
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: cloudflare/platform/package.json
+
+      - name: Install dependencies
+        working-directory: cloudflare/platform
+        run: npm install --no-audit --no-fund
+
+      - name: Type-check before deployment
+        working-directory: cloudflare/platform
+        run: npm run typecheck
+
+      - name: Deploy existing Worker without applying migrations
+        working-directory: cloudflare/platform
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: cef651ec4e60b143acc3066a3ffdb7af
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Missing repository secret CLOUDFLARE_API_TOKEN. No deployment was attempted."
+            exit 1
+          fi
+          npx wrangler deploy --name snapdragon-cloud-platform-2026 --keep-vars
+
+      - name: Verify deployed Worker and D1
+        env:
+          WORKER_URL: https://snapdragon-cloud-platform-2026.bbtt77290.workers.dev
+        run: |
+          curl --fail --silent --show-error "$WORKER_URL/health"
+          curl --fail --silent --show-error "$WORKER_URL/health/database"
