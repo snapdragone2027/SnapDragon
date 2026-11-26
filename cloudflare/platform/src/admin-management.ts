@@ -6,7 +6,7 @@ const TABLES = {
   users: { table: "platform_app_users", id: "user_id", select: "user_id,email,display_name,status,created_at,updated_at,last_seen_at" },
   devices: { table: "platform_devices", id: "device_id", select: "device_id,user_id,device_label,platform,app_version,status,first_seen_at,last_seen_at" },
   ads: { table: "platform_ad_campaigns", id: "campaign_id", select: "campaign_id,title,message,placement,target_url,status,starts_at,ends_at,created_at,updated_at" },
-  notifications: { table: "platform_notifications", id: "notification_id", select: "notification_id,title,body,audience,status,scheduled_at,sent_at,created_at" },
+  notifications: { table: "platform_notifications", id: "notification_id", select: "notification_id,title,body,audience,target_user_id,status,scheduled_at,sent_at,created_at" },
   releases: { table: "platform_app_releases", id: "release_id", select: "release_id,application_id,version_name,version_code,apk_url,sha256,release_notes,status,created_at,published_at" }
 } as const;
 type Kind = keyof typeof TABLES;
@@ -73,8 +73,13 @@ export async function handleAdminManagement(request: Request, env: Env, url: URL
       values = [newId,String(body.title).trim(),validText(body.message,1,1000)?body.message:null,String(body.placement??"home"),body.target_url??null];
     } else if (kind === "notifications") {
       if (!validText(body.title,2,120) || !validText(body.body,2,2000) || !["all","active","specific"].includes(String(body.audience??"all"))) return json({error:"invalid_notification"},400);
-      sql = "INSERT INTO platform_notifications(notification_id,title,body,audience,scheduled_at,status) VALUES(?1,?2,?3,?4,?5,?6)";
-      values = [newId,String(body.title).trim(),String(body.body).trim(),String(body.audience??"all"),validText(body.scheduled_at,10,40)?body.scheduled_at:null,body.scheduled_at?"scheduled":"draft"];
+      const audience = String(body.audience ?? "all");
+      const targetUserId = body.target_user_id;
+      if (audience === "specific") {
+        if (!validText(targetUserId, 1, 64) || !await env.DB.prepare("SELECT user_id FROM platform_app_users WHERE user_id=?1 AND status='active'").bind(targetUserId).first()) return json({error:"invalid_notification_target"},400);
+      } else if (targetUserId !== undefined && targetUserId !== null && targetUserId !== "") return json({error:"unexpected_notification_target"},400);
+      sql = "INSERT INTO platform_notifications(notification_id,title,body,audience,target_user_id,scheduled_at,status) VALUES(?1,?2,?3,?4,?5,?6,?7)";
+      values = [newId,String(body.title).trim(),String(body.body).trim(),audience,audience === "specific" ? String(targetUserId) : null,validText(body.scheduled_at,10,40)?body.scheduled_at:null,body.scheduled_at?"scheduled":"draft"];
     } else {
       if (!["com.snapdragon.client","com.snapdragon.admin"].includes(String(body.application_id)) || !validText(body.version_name,1,40) || !Number.isSafeInteger(body.version_code) || Number(body.version_code)<=0 || !validText(body.apk_url,10,2048) || !/^https:\/\//.test(String(body.apk_url)) || !validText(body.sha256,64,64) || !/^[a-f0-9]{64}$/i.test(String(body.sha256))) return json({error:"invalid_release"},400);
       sql = "INSERT INTO platform_app_releases(release_id,application_id,version_name,version_code,apk_url,sha256,release_notes) VALUES(?1,?2,?3,?4,?5,?6,?7)";
@@ -92,11 +97,15 @@ export async function handleAdminManagement(request: Request, env: Env, url: URL
     const status = typeof body.status === "string" ? body.status : "";
     const allowed: Record<Kind,string[]> = {
       users:["active","suspended"], devices:["active","blocked"], ads:["draft","active","paused","archived"],
-      notifications:["draft","scheduled","cancelled"], releases:["draft","published","withdrawn"]
+      notifications:["draft","scheduled","sent","cancelled"], releases:["draft","published","withdrawn"]
     };
     if (!allowed[kind].includes(status)) return json({error:"invalid_status"},400);
+    let statusFields = "status=?1";
+    if (kind === "users" || kind === "ads") statusFields += ",updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')";
+    if (kind === "notifications") statusFields += ",sent_at=CASE WHEN ?1='sent' THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE sent_at END";
+    if (kind === "releases") statusFields += ",published_at=CASE WHEN ?1='published' THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE published_at END";
     const updated = await env.DB.batch([
-      env.DB.prepare(`UPDATE ${spec.table} SET status=?1 ${kind==="users"||kind==="ads"?" ,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')":""} WHERE ${spec.id}=?2`).bind(status,id),
+      env.DB.prepare("UPDATE " + spec.table + " SET " + statusFields + " WHERE " + spec.id + "=?2").bind(status,id),
       audit(env,admin,kind+".status",kind,id)
     ]);
     if ((updated[0]?.meta?.changes ?? 0) !== 1) return json({error:"not_found"},404);
