@@ -72,7 +72,7 @@ export async function handleAdminManagement(request: Request, env: Env, url: URL
     }
     return json({error:"method_not_allowed"},405);
   }
-\n  const match = /^\/api\/admin\/(users|devices|ads|notifications|releases)(?:\/([A-Za-z0-9-]+))?$/.exec(url.pathname);
+  const match = /^\/api\/admin\/(users|devices|ads|notifications|releases)(?:\/([A-Za-z0-9-]+))?$/.exec(url.pathname);
   if (!match) return null;
   const admin = await authenticate(request, env);
   if (!admin) return json({ error: "unauthorized" }, 401);
