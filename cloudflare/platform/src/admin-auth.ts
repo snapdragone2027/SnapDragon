@@ -404,8 +404,8 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
               from: env.RESEND_FROM,
               to: [admin.email],
               subject: "SnapDragon Admin — رمز استعادة كلمة المرور",
-              text: "رمز استعادة كلمة المرور: " + code + "\\nصلاحية الرمز 10 دقائق، ويُستخدم مرة واحدة. إذا لم تطلب الاستعادة فتجاهل هذه الرسالة.",
-              html: "<div dir=\\\"rtl\\\" style=\\\"font-family:Arial,sans-serif\\\"><h2>استعادة كلمة مرور SnapDragon Admin</h2><p>رمز التحقق:</p><p style=\\\"font-size:28px;font-weight:bold;letter-spacing:6px\\\">" + code + "</p><p>صلاحية الرمز 10 دقائق ويُستخدم مرة واحدة.</p><p>إذا لم تطلب الاستعادة فتجاهل هذه الرسالة.</p></div>"
+              text: "رمز استعادة كلمة المرور: " + code + "\nصلاحية الرمز 10 دقائق، ويُستخدم مرة واحدة. إذا لم تطلب الاستعادة فتجاهل هذه الرسالة.",
+              html: `<div dir="rtl" style="font-family:Arial,sans-serif"><h2>استعادة كلمة مرور SnapDragon Admin</h2><p>رمز التحقق:</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">${code}</p><p>صلاحية الرمز 10 دقائق ويُستخدم مرة واحدة.</p><p>إذا لم تطلب الاستعادة فتجاهل هذه الرسالة.</p></div>`
             })
           });
           if (!emailResponse.ok) throw new Error("Resend email delivery failed");
