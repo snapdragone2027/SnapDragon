@@ -431,7 +431,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
         "UPDATE platform_sessions SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE admin_id = ?1 AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM platform_password_reset_challenges WHERE challenge_id = ?2 AND consumed_at = ?2)"
       ).bind(admin.admin_id, marker),
       env.DB.prepare(
-        "INSERT INTO platform_audit_events (event_id, actor_admin_id, action, resource_type, resource_id, outcome) SELECT ?1, ?2, 'admin.password_reset', 'admin', ?2, 'success' WHERE EXISTS (SELECT 1 FROM platform_password_reset_challenges WHERE challenge_id = ?3 AND consumed_at = ?3) AND EXISTS (SELECT 1 FROM platform_admins WHERE admin_id = ?2 AND password_hash = ?4)"
+        "INSERT INTO platform_audit_events (event_id, actor_admin_id, action, resource_type, resource_id, outcome) SELECT ?1, NULL, 'admin.password_reset', 'admin', ?2, 'success' WHERE EXISTS (SELECT 1 FROM platform_password_reset_challenges WHERE challenge_id = ?3 AND consumed_at = ?3) AND EXISTS (SELECT 1 FROM platform_admins WHERE admin_id = ?2 AND password_hash = ?4)"
       ).bind(crypto.randomUUID(), admin.admin_id, marker, passwordHash)
     ]);
     if ((results[0]?.meta?.changes ?? 0) !== 1 || (results[1]?.meta?.changes ?? 0) !== 1) {
