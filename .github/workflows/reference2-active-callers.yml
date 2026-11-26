@@ -1,0 +1,56 @@
+name: Reference 2 — Active Scope Call-Site Pass
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [admin/dashboard-update-release]
+    paths:
+      - '.github/workflows/reference2-active-callers.yml'
+      - 'audit-reference2-active-callers.sh'
+
+permissions:
+  contents: read
+
+jobs:
+  active-callers:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout working branch
+        uses: actions/checkout@v4
+        with:
+          ref: admin/dashboard-update-release
+
+      - name: Assemble original APK
+        run: bash assemble-apk.sh
+
+      - name: Install JADX
+        run: |
+          wget -q https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip -O jadx.zip
+          mkdir jadx
+          unzip -q jadx.zip -d jadx
+          chmod +x jadx/bin/jadx
+
+      - name: Decompile original APK
+        shell: bash
+        run: |
+          mkdir -p reference2-dex
+          set +e
+          jadx/bin/jadx --show-bad-code --no-res -d reference2-dex/source base.apk > reference2-dex/jadx.log 2>&1
+          STATUS=$?
+          set -e
+          echo "JADX exit code: $STATUS" > reference2-dex/decompile-status.txt
+          if [ "$STATUS" -ne 0 ]; then
+            echo "Partial JADX output retained; inspect individual findings cautiously." >> reference2-dex/decompile-status.txt
+          fi
+
+      - name: Extract active-scope call-site evidence only
+        run: bash audit-reference2-active-callers.sh
+
+      - name: Upload targeted report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reference2-active-scope-callers
+          path: reference2-active-callers/
+          if-no-files-found: error
+          retention-days: 30
