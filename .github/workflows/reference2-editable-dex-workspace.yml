@@ -9,6 +9,7 @@ on:
       - 'prepare-reference2-editable-dex.sh'
       - 'verify-reference2-roundtrip.sh'
       - 'audit-reference2-smali-routes.py'
+      - 'docs/REFERENCE2_ROUTE_TRACE_STATUS.md'
       - 'assemble-apk.sh'
       - 'base.apk.part0'
       - 'base.apk.part1'
