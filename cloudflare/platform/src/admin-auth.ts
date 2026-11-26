@@ -361,8 +361,9 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
 
 
   if (pathname === "/api/admin/password-reset/request" && request.method === "POST") {
-    // Email delivery must be configured before reset requests are accepted.
-    if (!env.EMAIL || !env.EMAIL_FROM || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.EMAIL_FROM)) {
+    // Resend delivery must be configured before reset requests are accepted.
+    if (!env.RESEND_API_KEY || !env.RESEND_FROM || env.RESEND_API_KEY.length > 256 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.RESEND_FROM)) {
       return json({ error: "password_recovery_unavailable" }, 503);
     }
     const body = await readJsonObject(request);
@@ -393,13 +394,21 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
           ).bind(challengeId, admin.admin_id, codeHash)
         ]);
         try {
-          await env.EMAIL.send({
-            from: env.EMAIL_FROM,
-            to: admin.email,
-            subject: "SnapDragon Admin — رمز استعادة كلمة المرور",
-            text: "رمز استعادة كلمة المرور: " + code + "\\nصلاحية الرمز 10 دقائق، ويُستخدم مرة واحدة. إذا لم تطلب الاستعادة فتجاهل هذه الرسالة.",
-            html: "<div dir=\"rtl\" style=\"font-family:Arial,sans-serif\"><h2>استعادة كلمة مرور SnapDragon Admin</h2><p>رمز التحقق:</p><p style=\"font-size:28px;font-weight:bold;letter-spacing:6px\">" + code + "</p><p>صلاحية الرمز 10 دقائق ويُستخدم مرة واحدة.</p><p>إذا لم تطلب الاستعادة فتجاهل هذه الرسالة.</p></div>"
+          const emailResponse = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: {
+              "Authorization": "Bearer " + env.RESEND_API_KEY,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              from: env.RESEND_FROM,
+              to: [admin.email],
+              subject: "SnapDragon Admin — رمز استعادة كلمة المرور",
+              text: "رمز استعادة كلمة المرور: " + code + "\\nصلاحية الرمز 10 دقائق، ويُستخدم مرة واحدة. إذا لم تطلب الاستعادة فتجاهل هذه الرسالة.",
+              html: "<div dir=\\\"rtl\\\" style=\\\"font-family:Arial,sans-serif\\\"><h2>استعادة كلمة مرور SnapDragon Admin</h2><p>رمز التحقق:</p><p style=\\\"font-size:28px;font-weight:bold;letter-spacing:6px\\\">" + code + "</p><p>صلاحية الرمز 10 دقائق ويُستخدم مرة واحدة.</p><p>إذا لم تطلب الاستعادة فتجاهل هذه الرسالة.</p></div>"
+            })
           });
+          if (!emailResponse.ok) throw new Error("Resend email delivery failed");
         } catch (error) {
           await env.DB.prepare(
             "UPDATE platform_password_reset_challenges SET consumed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE challenge_id = ?1 AND consumed_at IS NULL"
