@@ -95,6 +95,13 @@ jobs:
         working-directory: cloudflare/platform
         run: npm install --no-audit --no-fund
 
+      - name: Apply Cloudflare D1 migrations
+        working-directory: cloudflare/platform
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: cef651ec4e60b143acc3066a3ffdb7af
+        run: npx wrangler d1 migrations apply snapdragon-cloud-control-plane --remote
+
       - name: Prepare public Admin update files
         env:
           APK_PATH: admin-android/app/build/outputs/apk/release/app-release.apk
