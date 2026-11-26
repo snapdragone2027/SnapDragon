@@ -53,6 +53,7 @@ class AdminAuditApi(
             connectTimeout = 10_000
             readTimeout = 15_000
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("X-SnapDragon-Client", "android")
             setRequestProperty("Authorization", "Bearer $accessToken")
             useCaches = false
         }
