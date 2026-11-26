@@ -1,0 +1,106 @@
+import { sha256Hex } from "./auth-crypto";
+import type { Env } from "./index";
+
+type Admin = { admin_id: string; email: string; session_id: string };
+const TABLES = {
+  users: { table: "platform_app_users", id: "user_id", select: "user_id,email,display_name,status,created_at,updated_at,last_seen_at" },
+  devices: { table: "platform_devices", id: "device_id", select: "device_id,user_id,device_label,platform,app_version,status,first_seen_at,last_seen_at" },
+  ads: { table: "platform_ad_campaigns", id: "campaign_id", select: "campaign_id,title,message,placement,target_url,status,starts_at,ends_at,created_at,updated_at" },
+  notifications: { table: "platform_notifications", id: "notification_id", select: "notification_id,title,body,audience,status,scheduled_at,sent_at,created_at" },
+  releases: { table: "platform_app_releases", id: "release_id", select: "release_id,application_id,version_name,version_code,apk_url,sha256,release_notes,status,created_at,published_at" }
+} as const;
+type Kind = keyof typeof TABLES;
+
+function json(body: unknown, status = 200): Response { return Response.json(body, { status, headers: { "Cache-Control": "no-store" } }); }
+async function readBody(request: Request): Promise<Record<string, unknown> | null> {
+  const length = Number(request.headers.get("Content-Length") ?? "0");
+  if (length > 8192) return null;
+  try {
+    const value: unknown = await request.json();
+    return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  } catch { return null; }
+}
+async function authenticate(request: Request, env: Env): Promise<Admin | null> {
+  const match = /^Bearer ([A-Za-z0-9_-]{40,64})$/.exec(request.headers.get("Authorization") ?? "");
+  if (!match) return null;
+  const hash = await sha256Hex(match[1]);
+  return await env.DB.prepare(`SELECT a.admin_id,a.email,s.session_id FROM platform_sessions s JOIN platform_admins a ON a.admin_id=s.admin_id WHERE s.token_hash=?1 AND s.revoked_at IS NULL AND s.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now') AND a.status='active'`)
+    .bind(hash).first<Admin>();
+}
+function validText(value: unknown, min: number, max: number): value is string {
+  return typeof value === "string" && value.trim().length >= min && value.trim().length <= max;
+}
+function audit(env: Env, admin: Admin, action: string, type: string, id: string) {
+  return env.DB.prepare("INSERT INTO platform_audit_events(event_id,actor_admin_id,action,resource_type,resource_id,outcome) VALUES(?1,?2,?3,?4,?5,'success')")
+    .bind(crypto.randomUUID(), admin.admin_id, action, type, id);
+}
+
+export async function handleAdminManagement(request: Request, env: Env, url: URL): Promise<Response | null> {
+  const match = /^\/api\/admin\/(users|devices|ads|notifications|releases)(?:\/([A-Za-z0-9-]+))?$/.exec(url.pathname);
+  if (!match) return null;
+  const admin = await authenticate(request, env);
+  if (!admin) return json({ error: "unauthorized" }, 401);
+  const kind = match[1] as Kind;
+  const id = match[2];
+  const spec = TABLES[kind];
+
+  if (request.method === "GET" && !id) {
+    const limitRaw = url.searchParams.get("limit") ?? "50";
+    if (!/^\d{1,3}$/.test(limitRaw) || Number(limitRaw) < 1 || Number(limitRaw) > 100) return json({ error: "invalid_limit" }, 400);
+    const limit = Number(limitRaw);
+    const rows = await env.DB.prepare(`SELECT ${spec.select} FROM ${spec.table} ORDER BY rowid DESC LIMIT ?1`).bind(limit).all();
+    return json({ status: "ok", [kind]: rows.results ?? [] });
+  }
+
+  if (request.method === "POST" && !id) {
+    const body = await readBody(request);
+    if (!body) return json({ error: "invalid_request" }, 400);
+    const newId = crypto.randomUUID();
+    let sql = "";
+    let values: unknown[] = [];
+    if (kind === "users") {
+      if (!validText(body.display_name,2,80) || (body.email !== undefined && body.email !== null && (!validText(body.email,3,254) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(body.email))))) return json({error:"invalid_user"},400);
+      sql = "INSERT INTO platform_app_users(user_id,email,display_name) VALUES(?1,?2,?3)";
+      values = [newId, body.email ? String(body.email).trim().toLowerCase() : null, String(body.display_name).trim()];
+    } else if (kind === "devices") {
+      if (!validText(body.device_key,16,256) || !validText(body.platform ?? "android",2,24)) return json({error:"invalid_device"},400);
+      const keyHash = await sha256Hex(String(body.device_key));
+      sql = "INSERT INTO platform_devices(device_id,user_id,device_key_hash,device_label,platform,app_version) VALUES(?1,?2,?3,?4,?5,?6)";
+      values = [newId, validText(body.user_id,1,64) ? body.user_id : null, keyHash, validText(body.device_label,1,80) ? body.device_label : null, String(body.platform ?? "android"), validText(body.app_version,1,32) ? body.app_version : null];
+    } else if (kind === "ads") {
+      if (!validText(body.title,2,120) || !["home","search","player","download"].includes(String(body.placement ?? "home")) || (body.target_url && !/^https:\/\//.test(String(body.target_url)))) return json({error:"invalid_campaign"},400);
+      sql = "INSERT INTO platform_ad_campaigns(campaign_id,title,message,placement,target_url) VALUES(?1,?2,?3,?4,?5)";
+      values = [newId,String(body.title).trim(),validText(body.message,1,1000)?body.message:null,String(body.placement??"home"),body.target_url??null];
+    } else if (kind === "notifications") {
+      if (!validText(body.title,2,120) || !validText(body.body,2,2000) || !["all","active","specific"].includes(String(body.audience??"all"))) return json({error:"invalid_notification"},400);
+      sql = "INSERT INTO platform_notifications(notification_id,title,body,audience,scheduled_at,status) VALUES(?1,?2,?3,?4,?5,?6)";
+      values = [newId,String(body.title).trim(),String(body.body).trim(),String(body.audience??"all"),validText(body.scheduled_at,10,40)?body.scheduled_at:null,body.scheduled_at?"scheduled":"draft"];
+    } else {
+      if (!["com.snapdragon.client","com.snapdragon.admin"].includes(String(body.application_id)) || !validText(body.version_name,1,40) || !Number.isSafeInteger(body.version_code) || Number(body.version_code)<=0 || !validText(body.apk_url,10,2048) || !/^https:\/\//.test(String(body.apk_url)) || !validText(body.sha256,64,64) || !/^[a-f0-9]{64}$/i.test(String(body.sha256))) return json({error:"invalid_release"},400);
+      sql = "INSERT INTO platform_app_releases(release_id,application_id,version_name,version_code,apk_url,sha256,release_notes) VALUES(?1,?2,?3,?4,?5,?6,?7)";
+      values = [newId,String(body.application_id),String(body.version_name),Number(body.version_code),String(body.apk_url),String(body.sha256).toLowerCase(),validText(body.release_notes,0,2000)?body.release_notes:""];
+    }
+    try {
+      await env.DB.batch([env.DB.prepare(sql).bind(...values),audit(env,admin,kind+".create",kind,newId)]);
+    } catch { return json({error:"record_conflict"},409); }
+    return json({status:"ok",id:newId},201);
+  }
+
+  if (request.method === "PATCH" && id) {
+    const body = await readBody(request);
+    if (!body) return json({error:"invalid_request"},400);
+    const status = typeof body.status === "string" ? body.status : "";
+    const allowed: Record<Kind,string[]> = {
+      users:["active","suspended"], devices:["active","blocked"], ads:["draft","active","paused","archived"],
+      notifications:["draft","scheduled","cancelled"], releases:["draft","published","withdrawn"]
+    };
+    if (!allowed[kind].includes(status)) return json({error:"invalid_status"},400);
+    const updated = await env.DB.batch([
+      env.DB.prepare(`UPDATE ${spec.table} SET status=?1 ${kind==="users"||kind==="ads"?" ,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')":""} WHERE ${spec.id}=?2`).bind(status,id),
+      audit(env,admin,kind+".status",kind,id)
+    ]);
+    if ((updated[0]?.meta?.changes ?? 0) !== 1) return json({error:"not_found"},404);
+    return json({status:"ok"});
+  }
+  return json({error:"method_not_allowed"},405);
+}
