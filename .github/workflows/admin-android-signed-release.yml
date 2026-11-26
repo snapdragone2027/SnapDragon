@@ -101,12 +101,11 @@ jobs:
         run: |
           mkdir -p cloudflare/platform/dashboard/downloads
           cp "$APK_PATH" cloudflare/platform/dashboard/downloads/snapdragon-admin.apk
-          APK_SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"
           python - <<'PY'
           import hashlib, json, pathlib, re
           gradle = pathlib.Path("admin-android/app/build.gradle.kts").read_text()
-          code = int(re.search(r"versionCode\\s*=\\s*(\\d+)", gradle).group(1))
-          name = re.search(r'versionName\\s*=\\s*"([^"]+)"', gradle).group(1)
+          code = int(gradle.split("versionCode =", 1)[1].splitlines()[0].strip())
+          name = gradle.split('versionName = "', 1)[1].split('"', 1)[0]
           apk = pathlib.Path("cloudflare/platform/dashboard/downloads/snapdragon-admin.apk")
           metadata = {
               "applicationId": "com.snapdragon.admin",
@@ -117,7 +116,7 @@ jobs:
               "releaseNotes": "SnapDragon Admin signed release"
           }
           pathlib.Path("cloudflare/platform/dashboard/admin-update.json").write_text(
-              json.dumps(metadata, ensure_ascii=False, separators=(",", ":")) + "\\n"
+              json.dumps(metadata, ensure_ascii=False, separators=(",", ":")) + chr(10)
           )
           PY
 
