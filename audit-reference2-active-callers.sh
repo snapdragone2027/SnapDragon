@@ -24,6 +24,11 @@ grep -RInE -C 2 \
   'com\.snaptube\.premium|snaptubeapp\.com|snaptube-eb104|snapdragon' \
   "$SRC" > "$OUT/identity-and-owned-link-candidates.txt" || true
 
+# Trace app-owned entry points for mediation consumers without touching protected flows.
+grep -RInE -C 6 \
+  'getConfig\\(|AdsPos\\.INTERSTITIAL_LAUNCH|INTERSTITIAL_LAUNCH|new si\\(|new zl1\\(|si\\.c\\(|zl1\\.a\\(' \
+  "$SRC" > "$OUT/mediation-consumer-entrypoints.txt" || true
+
 find "$SRC" -type f -name '*.java' | wc -l > "$OUT/java-file-count.txt"
 {
   echo "Static targeted call-site pass"
