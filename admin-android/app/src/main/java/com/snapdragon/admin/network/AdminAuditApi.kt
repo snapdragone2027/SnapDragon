@@ -35,7 +35,7 @@ class AdminAuditApi(
         offset: Int = 0,
     ): AuditPage = withContext(Dispatchers.IO) {
         require(accessToken.isNotBlank()) { "Administrator session is required" }
-        require(limit in 1..100) { "Audit page size must be between 1 and 100" }
+        require(limit in 1..50) { "Audit page size must be between 1 and 100" }
         require(offset in 0..10_000) { "Audit offset is out of range" }
 
         val origin = baseUrl.trim().trimEnd('/')
