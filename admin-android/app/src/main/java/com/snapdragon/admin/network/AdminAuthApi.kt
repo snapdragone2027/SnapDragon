@@ -41,6 +41,22 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
             ))
         }
 
+
+    suspend fun requestPasswordReset(email: String): Unit = withContext(Dispatchers.IO) {
+        require(email.isNotBlank() && email.contains("@")) { "اكتب البريد الإلكتروني المسجل" }
+        post("/api/admin/password-reset/request", JSONObject().put("email", email.trim()))
+    }
+
+    suspend fun confirmPasswordReset(email: String, code: String, newPassword: String): Unit =
+        withContext(Dispatchers.IO) {
+            require(code.matches(Regex("\\d{6}"))) { "رمز التحقق لازم يكون 6 أرقام" }
+            require(newPassword.length >= 12) { "كلمة المرور الجديدة لازم تكون 12 حرفًا على الأقل" }
+            post("/api/admin/password-reset/confirm", JSONObject()
+                .put("email", email.trim())
+                .put("code", code.trim())
+                .put("new_password", newPassword))
+        }
+
     private fun credentials(response: JSONObject): Credentials {
         val token = response.getString("access_token")
         val seconds = response.optLong("expires_in_seconds", 43_200L)
