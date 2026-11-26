@@ -77,7 +77,8 @@ class AdminUpdateApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
             file.delete()
             "ملف التحديث ليس تطبيق SnapDragon Admin."
         }
-        require((archiveInfo.longVersionCode).toInt() == update.versionCode) {
+        val archiveVersionCode = if (Build.VERSION.SDK_INT >= 28) archiveInfo.longVersionCode.toInt() else @Suppress("DEPRECATION") archiveInfo.versionCode
+        require(archiveVersionCode == update.versionCode) {
             file.delete()
             "رقم إصدار ملف APK لا يطابق بيانات التحديث."
         }
