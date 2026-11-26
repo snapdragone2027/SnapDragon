@@ -87,7 +87,8 @@ export default {
           "platform_app_releases",
           "platform_client_auth_challenges",
           "platform_client_sessions",
-          "platform_notification_reads"
+          "platform_notification_reads",
+          "platform_ad_mediation_config"
         ];
         const checks = await Promise.all(requiredTables.map((table) =>
           env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?1")
