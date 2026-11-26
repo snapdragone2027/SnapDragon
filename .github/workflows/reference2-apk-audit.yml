@@ -2,6 +2,10 @@ name: Reference 2 — Original APK Inventory
 
 on:
   workflow_dispatch:
+  push:
+    branches: [admin/dashboard-update-release]
+    paths:
+      - '.github/workflows/reference2-apk-audit.yml'
 
 permissions:
   contents: read
