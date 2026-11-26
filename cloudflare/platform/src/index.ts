@@ -1,4 +1,5 @@
 import { handleAdminAuth } from "./admin-auth";
+import { handleAdminManagement } from "./admin-management";
 
 export interface Env {
   DB: D1Database;
@@ -76,7 +77,12 @@ export default {
           "platform_audit_events",
           "platform_services",
           "platform_login_throttles",
-          "platform_admin_invites"
+          "platform_admin_invites",
+          "platform_app_users",
+          "platform_devices",
+          "platform_ad_campaigns",
+          "platform_notifications",
+          "platform_app_releases"
         ];
         const checks = await Promise.all(requiredTables.map((table) =>
           env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?1")
@@ -117,6 +123,15 @@ export default {
       return withHeaders(Response.json({ error: "internal_error" }, { status: 500 }), origin, allowedOrigin);
     }
     if (authResponse) return withHeaders(authResponse, origin, allowedOrigin);
+
+    try {
+      const managementResponse = await handleAdminManagement(request, env, url);
+      if (managementResponse) return withHeaders(managementResponse, origin, allowedOrigin);
+    } catch (error) {
+      const errorName = error instanceof Error ? error.name : "UnknownError";
+      console.error("admin_management_unhandled_error", { path: url.pathname, method: request.method, error_name: errorName });
+      return withHeaders(Response.json({ error: "internal_error" }, { status: 500 }), origin, allowedOrigin);
+    }
 
     if (url.pathname.startsWith("/api/")) {
       return withHeaders(Response.json({ error: "not_found" }, { status: 404 }), origin, allowedOrigin);
