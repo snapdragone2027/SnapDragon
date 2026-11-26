@@ -8,6 +8,7 @@ on:
       - '.github/workflows/reference2-editable-dex-workspace.yml'
       - 'prepare-reference2-editable-dex.sh'
       - 'verify-reference2-roundtrip.sh'
+      - 'audit-reference2-smali-routes.py'
       - 'assemble-apk.sh'
       - 'base.apk.part0'
       - 'base.apk.part1'
@@ -49,10 +50,15 @@ jobs:
       - name: Verify original and rebuilt APK metadata and DEX layout
         run: bash verify-reference2-roundtrip.sh
 
-      - name: Upload immutable baseline and editable workspace
+      - name: Inventory decoded Smali routes, network call candidates, and manifest components
+        run: python3 audit-reference2-smali-routes.py --root reference2-dex-editable --out reference2-smali-route-audit
+
+      - name: Upload immutable baseline, editable workspace, and route audit
         uses: actions/upload-artifact@v4
         with:
           name: snapdragon-editable-dex-workspace
-          path: reference2-dex-artifacts/
+          path: |
+            reference2-dex-artifacts/
+            reference2-smali-route-audit/
           if-no-files-found: error
           retention-days: 30
