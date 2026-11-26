@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/reference2-editable-dex-workspace.yml'
       - 'prepare-reference2-editable-dex.sh'
+      - 'verify-reference2-roundtrip.sh'
       - 'assemble-apk.sh'
       - 'base.apk.part0'
       - 'base.apk.part1'
@@ -44,6 +45,9 @@ jobs:
 
       - name: Decode to editable Smali and rebuild test APK
         run: bash prepare-reference2-editable-dex.sh
+
+      - name: Verify original and rebuilt APK metadata and DEX layout
+        run: bash verify-reference2-roundtrip.sh
 
       - name: Upload immutable baseline and editable workspace
         uses: actions/upload-artifact@v4
