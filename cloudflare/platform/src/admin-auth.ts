@@ -107,6 +107,26 @@ function safeEqual(left: string, right: string): boolean {
   return difference === 0;
 }
 
+
+async function passwordResetCodeHash(challengeId: string, code: string, env: Env): Promise<string> {
+  if (!env.BOOTSTRAP_SECRET || env.BOOTSTRAP_SECRET.length < 32) {
+    throw new Error("password_reset_key_unavailable");
+  }
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(env.BOOTSTRAP_SECRET),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode("snapdragon-admin-password-reset:" + challengeId + ":" + code)
+  );
+  return Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 function readBearerToken(request: Request): string | null {
   const header = request.headers.get("Authorization") ?? "";
   const match = /^Bearer ([A-Za-z0-9_-]{40,64})$/.exec(header);
@@ -363,7 +383,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
         const challengeId = crypto.randomUUID();
         const random = crypto.getRandomValues(new Uint8Array(4));
         const code = String((((random[0] << 24) >>> 0) + (random[1] << 16) + (random[2] << 8) + random[3]) % 1000000).padStart(6, "0");
-        const codeHash = await sha256Hex(challengeId + ":" + code);
+        const codeHash = await passwordResetCodeHash(challengeId, code, env);
         await env.DB.batch([
           env.DB.prepare(
             "UPDATE platform_password_reset_challenges SET consumed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE admin_id = ?1 AND consumed_at IS NULL"
@@ -411,7 +431,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
       "SELECT challenge_id, code_hash, attempts FROM platform_password_reset_challenges WHERE admin_id = ?1 AND consumed_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now') ORDER BY created_at DESC LIMIT 1"
     ).bind(admin.admin_id).first<{ challenge_id: string; code_hash: string; attempts: number }>();
     if (!challenge || challenge.attempts >= 5) return json({ error: "reset_code_invalid_or_expired" }, 400);
-    const suppliedHash = await sha256Hex(challenge.challenge_id + ":" + code);
+    const suppliedHash = await passwordResetCodeHash(challenge.challenge_id, code, env);
     if (!safeEqual(suppliedHash, challenge.code_hash)) {
       await env.DB.prepare(
         "UPDATE platform_password_reset_challenges SET attempts = attempts + 1, consumed_at = CASE WHEN attempts + 1 >= 5 THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') ELSE consumed_at END WHERE challenge_id = ?1 AND consumed_at IS NULL AND attempts < 5"
