@@ -513,22 +513,12 @@ private fun AdminSessionScreen(
                             Text("وصلت إلى نهاية السجل.", modifier = Modifier.padding(top = 8.dp))
                         }
                     }
-                    else -> {
-                        Text(selectedSection, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        Card(
-                            modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        ) {
-                            Column(Modifier.padding(16.dp)) {
-                                Text("القسم مُجهّز ضمن هيكل اللوحة", fontWeight = FontWeight.Bold)
-                                Text(
-                                    "لم يتم توصيل أوامر هذا القسم بعد. سنضيف الوظائف المطابقة بعد التحقق من أوامر لوحة SnapTube وبناء API مستقل لها في SnapDragon. لن يتم عرض أزرار شكلية أو إرسال أوامر إلى خدمات المطور الآخر.",
-                                    modifier = Modifier.padding(top = 8.dp),
-                                    color = MaterialTheme.colorScheme.secondary,
-                                )
-                            }
-                        }
-                    }
+                    "المستخدمون والأجهزة" -> AdminManagementSection("users", "إدارة المستخدمين", accessToken)
+                    "الأجهزة" -> AdminManagementSection("devices", "إدارة الأجهزة", accessToken)
+                    "الإعلانات" -> AdminManagementSection("ads", "إدارة الإعلانات", accessToken)
+                    "الإشعارات" -> AdminManagementSection("notifications", "إدارة الإشعارات", accessToken)
+                    "التطبيق والإصدارات" -> AdminManagementSection("releases", "إدارة إصدارات التطبيقات", accessToken)
+                    else -> Text("هذا القسم غير متاح بعد.")
                 }
                 message?.let {
                     Text(it, modifier = Modifier.padding(top = 14.dp), color = MaterialTheme.colorScheme.error)
