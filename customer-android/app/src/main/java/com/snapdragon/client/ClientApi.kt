@@ -10,7 +10,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 data class ClientSession(val token:String,val displayName:String,val email:String)
-data class ClientFeed(val ads:List<JSONObject>,val notifications:List<JSONObject>,val release:JSONObject?)
+data class ClientFeed(val ads:List<JSONObject>,val notifications:List<JSONObject>,val release:JSONObject?,val adConfig:JSONObject?)
 
 class ClientApi(private val baseUrl:String="https://snapdragon-cloud-platform-2026.bbtt77290.workers.dev") {
     suspend fun requestCode(email:String,name:String)=withContext(Dispatchers.IO) {
@@ -27,7 +27,8 @@ class ClientApi(private val baseUrl:String="https://snapdragon-cloud-platform-20
     suspend fun feed(token:String)=withContext(Dispatchers.IO) {
         val result=call("/api/client/feed","GET",token,null)
         fun array(name:String):List<JSONObject>{val a=result.optJSONArray(name)?:org.json.JSONArray();return (0 until a.length()).map{a.getJSONObject(it)}}
-        ClientFeed(array("ads"),array("notifications"),result.optJSONObject("latest_release"))
+        val adConfig=call("/api/client/ads/config","GET",token,null).optJSONObject("config")
+        ClientFeed(array("ads"),array("notifications"),result.optJSONObject("latest_release"),adConfig)
     }
     suspend fun markRead(token:String,id:String)=withContext(Dispatchers.IO) {
         call("/api/client/notifications/$id/read","POST",token,JSONObject())
