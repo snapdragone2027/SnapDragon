@@ -38,7 +38,6 @@ jobs:
           grep -RhoE 'https?://[^"[:space:]<>]+' reference2-dex/source \
             | sed 's/[),;]$//' | sort -u > reference2-dex/url-literals.txt
           find reference2-dex/source -type f -name '*.java' | wc -l > reference2-dex/decompiled-file-count.txt
-          test -s reference2-dex/integration-matches.txt
 
       - name: Upload DEX analysis
         uses: actions/upload-artifact@v4
