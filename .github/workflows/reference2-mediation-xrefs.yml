@@ -1,0 +1,77 @@
+name: Reference 2 — Mediation DEX Cross-Reference
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [admin/dashboard-update-release]
+    paths:
+      - '.github/workflows/reference2-mediation-xrefs.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  mediation-xrefs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout working branch
+        uses: actions/checkout@v4
+        with:
+          ref: admin/dashboard-update-release
+
+      - name: Assemble original APK
+        run: bash assemble-apk.sh
+
+      - name: Install JADX
+        run: |
+          wget -q https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip -O jadx.zip
+          mkdir jadx
+          unzip -q jadx.zip -d jadx
+          chmod +x jadx/bin/jadx
+
+      - name: Decompile original APK
+        shell: bash
+        run: |
+          mkdir -p reference2-dex
+          set +e
+          jadx/bin/jadx --show-bad-code --no-res -d reference2-dex/source base.apk > reference2-dex/jadx.log 2>&1
+          STATUS=$?
+          set -e
+          echo "JADX exit code: $STATUS" > reference2-dex/decompile-status.txt
+          if [ "$STATUS" -ne 0 ]; then
+            echo "Partial JADX output retained; inspect individual findings cautiously." >> reference2-dex/decompile-status.txt
+          fi
+
+      - name: Extract mediation configuration cross-references
+        shell: bash
+        run: |
+          OUT=reference2-mediation-xrefs
+          SRC=reference2-dex/source
+          mkdir -p "$OUT"
+
+          grep -RInE -C 5 'config_url[.]pubnative[.]prop|PubnativeConfigManager|fetchMediationConfig|PubnativeMediationDelegate|mediation[.]config|appToken|priority_rules|network_code' "$SRC" > "$OUT/config-and-routing-references.txt" || true
+
+          grep -RInE -C 5 'o[.]si|si[.]c\(Context|INTERSTITIAL_LAUNCH|o[.]zl1|zl1[.]a\(' "$SRC" > "$OUT/consumer-callers.txt" || true
+
+          grep -RInE -C 4 'config_url[.]pubnative[.]prop|PubnativeConfigManager|getConfig\(' "$SRC" > "$OUT/property-and-manager-references.txt" || true
+
+          grep -RInE -C 4 'PubnativeMediationDelegate|PubnativeConfigManager' "$SRC" > "$OUT/bootstrap-and-injection-references.txt" || true
+
+          find "$SRC" -type f -name '*.java' | wc -l > "$OUT/java-file-count.txt"
+          {
+            echo "Targeted static JADX cross-reference pass"
+            echo "Source: $SRC"
+            echo "Java files: $(cat "$OUT/java-file-count.txt")"
+            echo "JADX status: $(cat reference2-dex/decompile-status.txt)"
+            echo "Text matches are not a complete DEX call graph and do not prove runtime execution."
+            echo "No protected feature groups were intentionally targeted or modified."
+          } > "$OUT/README.txt"
+
+      - name: Upload mediation cross-reference report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reference2-mediation-dex-xrefs
+          path: reference2-mediation-xrefs/
+          if-no-files-found: error
+          retention-days: 30
