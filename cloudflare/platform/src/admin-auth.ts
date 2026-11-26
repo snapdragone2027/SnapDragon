@@ -342,13 +342,13 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
 
   if (pathname === "/api/admin/password-reset/request" && request.method === "POST") {
     // Email delivery must be configured before reset requests are accepted.
-    if (!env.EMAIL || !env.EMAIL_FROM || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(env.EMAIL_FROM)) {
+    if (!env.EMAIL || !env.EMAIL_FROM || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.EMAIL_FROM)) {
       return json({ error: "password_recovery_unavailable" }, 503);
     }
     const body = await readJsonObject(request);
     if (!body || typeof body.email !== "string") return json({ error: "invalid_request" }, 400);
     const email = body.email.trim().toLowerCase();
-    if (email.length < 3 || email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    if (email.length < 3 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return json({ error: "invalid_request" }, 400);
     }
     const admin = await env.DB.prepare(
@@ -399,8 +399,8 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     const email = body.email.trim().toLowerCase();
     const code = body.code.trim();
     const password = body.new_password;
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254 ||
-        !/^\\d{6}$/.test(code) || password.length < 12 || password.length > 256) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
+        !/^\d{6}$/.test(code) || password.length < 12 || password.length > 256) {
       return json({ error: "invalid_request" }, 400);
     }
     const admin = await env.DB.prepare(
