@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -245,7 +244,7 @@ private fun AdminSessionScreen(
                             modifier = Modifier.padding(top = 6.dp, bottom = 16.dp),
                             color = MaterialTheme.colorScheme.secondary,
                         )
-                        DashboardStatusCard("الخدمات", "بانتظار واجهة إدارة موثقة")
+                        DashboardStatusCard("الخدمات", "متصل بسجل الخدمات: عرض وإضافة")
                         DashboardStatusCard("التطبيق والإصدارات", "بانتظار واجهة الإصدارات")
                         DashboardStatusCard("الإشعارات والإعلانات", "بانتظار واجهات التنفيذ")
                         DashboardStatusCard("المستخدمون والأجهزة", "غير مفعّل — لا توجد واجهة إدارة معتمدة")
