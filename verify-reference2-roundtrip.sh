@@ -24,7 +24,7 @@ orig_apk, rebuilt_apk, orig_manifest, rebuilt_manifest = sys.argv[1:]
 def dex_entries(path):
     with zipfile.ZipFile(path) as z:
         return sorted(n for n in z.namelist()
-                      if "/" not in n and re.fullmatch(r"classes(?:[0-9]+)?\\.dex", n))
+                      if "/" not in n and re.fullmatch(r"classes(?:[0-9]+)?\.dex", n))
 
 def manifest(path):
     root = ET.parse(path).getroot()
