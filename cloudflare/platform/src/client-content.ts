@@ -27,6 +27,13 @@ export async function handleClientContent(request:Request,env:Env,url:URL):Promi
     }
     return json({status:"ok",device_id:deviceId});
   }
+  if(url.pathname==="/api/client/ads/config"&&request.method==="GET"){
+    const user=await requireClient(request,env);if(!user)return json({error:"unauthorized"},401);
+    const row=await env.DB.prepare("SELECT config_json,updated_at FROM platform_ad_mediation_config WHERE config_key='default'").first<{config_json:string;updated_at:string}>();
+    let config:Record<string,unknown>={schema_version:1,enabled:false,provider:null,app_id:null,placements:{},consent_required:true};
+    try { if(row) config=JSON.parse(row.config_json) as Record<string,unknown>; } catch { return json({error:"ad_config_unavailable"},503); }
+    return json({status:"ok",config,updated_at:row?.updated_at??null});
+  }
   if(url.pathname==="/api/client/feed"&&request.method==="GET"){
     const user=await requireClient(request,env);if(!user)return json({error:"unauthorized"},401);
     const [ads,notifications,release]=await Promise.all([
