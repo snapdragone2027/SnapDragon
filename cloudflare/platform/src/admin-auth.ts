@@ -222,7 +222,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
   if (pathname === "/api/admin/services" && request.method === "POST") {
     const admin = await currentAdmin(request, env);
     if (!admin) return json({ error: "unauthorized" }, 401);
-    if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
+    if (!isAllowedClientRequest(request, env)) {
       return json({ error: "origin_not_allowed" }, 403);
     }
     const body = await readJsonObject(request);
@@ -260,7 +260,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
   }
 
   if (pathname === "/api/admin/login" && request.method === "POST") {
-    if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
+    if (!isAllowedClientRequest(request, env)) {
       return json({ error: "origin_not_allowed" }, 403);
     }
     const credentials = await parseLoginBody(request);
@@ -340,10 +340,10 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
   }
 
   if (pathname === "/api/admin/logout" && request.method === "POST") {
-    if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
+    if (!isAllowedClientRequest(request, env)) {
       return json({ error: "origin_not_allowed" }, 403);
     }
-    const token = readSessionCookie(request);
+    const token = readSessionToken(request);
     if (token) {
       const tokenHash = await sha256Hex(token);
       const session = await env.DB.prepare(
