@@ -42,7 +42,7 @@ fun AdminManagementSection(kind: String, title: String, token: String) {
         "users" -> listOf("display_name" to "اسم المستخدم","email" to "البريد الإلكتروني (اختياري)")
         "devices" -> listOf("device_key" to "معرّف الجهاز (لن يُخزّن نصه)","device_label" to "اسم الجهاز","user_id" to "معرّف المستخدم (اختياري)","platform" to "النظام","app_version" to "إصدار التطبيق")
         "ads" -> listOf("title" to "عنوان الإعلان","message" to "نص الإعلان","placement" to "مكان العرض: home/search/player/download","target_url" to "رابط HTTPS اختياري")
-        "notifications" -> listOf("title" to "عنوان الإشعار","body" to "محتوى الإشعار","audience" to "الجمهور: all/active/specific","scheduled_at" to "موعد الإرسال ISO اختياري")
+        "notifications" -> listOf("title" to "عنوان الإشعار","body" to "محتوى الإشعار","audience" to "الجمهور: all/active/specific","target_user_id" to "معرّف المستخدم عند اختيار specific","scheduled_at" to "موعد الإرسال ISO اختياري")
         else -> listOf("application_id" to "com.snapdragon.client أو com.snapdragon.admin","version_name" to "اسم الإصدار","version_code" to "رقم الإصدار (رقم صحيح)","apk_url" to "رابط APK آمن HTTPS","sha256" to "SHA-256 (64 خانة)","release_notes" to "ملاحظات الإصدار")
     }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
