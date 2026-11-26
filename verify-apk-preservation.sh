@@ -54,4 +54,5 @@ print("PASS: all original DEX files are byte-identical")
 print("PASS: package name, versionCode and versionName are unchanged")
 print("PASS: Android permission declarations are unchanged")
 print("Protected application code was not modified by this branding-only patch.")
+print("NOTE: this validates preservation only; it does not validate or activate an ad SDK.")
 PY
