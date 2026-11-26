@@ -64,6 +64,20 @@ original_count="$(wc -l < "$OUT/original-dex-manifest.tsv" | tr -d ' ')"
 smali_count="$(find "$OUT/editable" -type f -name '*.smali' | wc -l | tr -d ' ')"
 test "$original_count" -eq "${#smali_dirs[@]}"
 
+# Attempt a real round-trip rebuild from the decoded workspace. Keep the
+# editable source artifact even if apktool cannot rebuild a vendor-specific
+# resource construct; record the exact diagnostic rather than masking it.
+rebuild_status="failed"
+rebuild_log="$OUT/rebuild.log"
+if apktool b "$WORK" -o "$OUT/rebuilt-unsigned.apk" >"$rebuild_log" 2>&1; then
+  if unzip -t "$OUT/rebuilt-unsigned.apk" >>"$rebuild_log" 2>&1; then
+    rebuild_status="success"
+  else
+    rm -f "$OUT/rebuilt-unsigned.apk"
+    echo "APK ZIP integrity check failed." >>"$rebuild_log"
+  fi
+fi
+
 cat > "$OUT/WORKSPACE-STATUS.txt" <<EOF
 SnapDragon full editable APK workspace
 Input APK SHA-256: $original_sha
@@ -79,9 +93,10 @@ The complete decoded tree includes manifest, resources, assets, native libraries
 unknown files and all Smali directories. Original APK and DEX files are preserved.
 This is a decoded editable source workspace, not a byte-identical rebuilt APK.
 No app behavior, service endpoint, branding, or DEX instruction has been changed.
-The previous rebuild attempt reached all six DEX smali steps but failed while
-rebuilding an unusual resource directory; no rebuilt APK is being represented
-as successful. Editing can proceed against this preserved decoded tree.
+Round-trip rebuild status: $rebuild_status
+Rebuild diagnostic: rebuild.log
+If successful, rebuilt unsigned APK: rebuilt-unsigned.apk
+
 EOF
 
 echo "Full editable APK workspace extraction completed."
