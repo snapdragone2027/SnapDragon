@@ -83,8 +83,9 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
                 pending.legacyToken,
             )
             val deviceId = enrollment.getString("device_id")
-            val challengeId = enrollment.getString("challenge_id")
-            val nonce = enrollment.getString("nonce")
+            val challenge = post("/api/admin/security/devices/challenge", JSONObject().put("device_id", deviceId), pending.legacyToken)
+            val challengeId = challenge.getString("challenge_id")
+            val nonce = challenge.getString("nonce")
             val signature = DeviceKeyManager.signChallenge(challengeId, decodeBase64Url(nonce), "initial_enrollment")
             val confirmed = post(
                 "/api/admin/security/devices/confirm",
