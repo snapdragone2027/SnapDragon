@@ -9,6 +9,14 @@ test -f "$APK" || { echo "Missing APK: $APK"; exit 1; }
 rm -rf "$WORK_DIR"
 apktool d "$APK" -o "$WORK_DIR" -f --no-src
 
+PATCH_FILE="${PATCH_FILE:-SNAPDRAGON_AD_REMOVAL_INTEGRATED.patch}"
+test -f "$PATCH_FILE" || { echo "Missing integrated ad-removal patch: $PATCH_FILE" >&2; exit 1; }
+
+# Validate every Smali hunk before changing the decoded APK.
+patch --dry-run --batch --forward --fuzz=0 -p1 -d "$WORK_DIR" < "$PATCH_FILE"
+patch --batch --forward --fuzz=0 -p1 -d "$WORK_DIR" < "$PATCH_FILE"
+echo "Integrated SnapDragon ad-removal patch applied."
+
 python3 - "$WORK_DIR" "$NEW_NAME" <<'PY'
 import pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
