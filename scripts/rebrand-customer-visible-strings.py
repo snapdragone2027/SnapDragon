@@ -18,11 +18,9 @@ patterns = (
 
 for path in sorted(root.glob("res/values*/strings.xml")):
     source = path.read_text(encoding="utf-8")
-    file_changes = 0
+    file_changes = [0]
 
     def replace_string(match):
-        nonlocal_dummy = None
-        nonlocal_count = [0]
         value = match.group(2)
         # URL/config/path strings are operational identifiers, not display branding.
         if "://" in value or "/" in value or ".firebaseio." in value or ".appspot.com" in value:
@@ -30,16 +28,13 @@ for path in sorted(root.glob("res/values*/strings.xml")):
         updated = value
         for pattern, replacement in patterns:
             updated, count = pattern.subn(replacement, updated)
-            nonlocal_count[0] += count
-        if nonlocal_count[0]:
-            nonlocal file_changes
-            file_changes += nonlocal_count[0]
+            file_changes[0] += count
         return match.group(1) + updated + match.group(3)
 
     updated = re.sub(r'(<string\\b[^>]*>)(.*?)(</string>)', replace_string, source, flags=re.S)
     if updated != source:
         path.write_text(updated, encoding="utf-8")
         changed_files += 1
-        changed_values += file_changes
+        changed_values += file_changes[0]
 
 print(f"Customer-visible string branding updated: {changed_values} values across {changed_files} localized string files.")
