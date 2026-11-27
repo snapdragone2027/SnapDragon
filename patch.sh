@@ -9,6 +9,7 @@ NEW_NAME="SnapDragon Customer"
 test -f "$APK" || { echo "Missing APK: $APK" >&2; exit 1; }
 test -f "scripts/set-customer-package.py" || { echo "Missing package rename script" >&2; exit 1; }
 test -f "scripts/rename-customer-namespace.py" || { echo "Missing namespace rename script" >&2; exit 1; }
+test -f "scripts/rebrand-customer-visible-strings.py" || { echo "Missing safe branding script" >&2; exit 1; }
 
 rm -rf "$WORK_DIR" "$OUT_APK"
 apktool d "$APK" -o "$WORK_DIR" -f
@@ -41,6 +42,7 @@ manifest.write_text(source, encoding="utf-8")
 print("Customer-facing application label set.")
 PY
 
+python3 scripts/rebrand-customer-visible-strings.py "$WORK_DIR"
 python3 scripts/rename-customer-namespace.py "$WORK_DIR"
 
 # Pre-build integrity checks: package metadata and implementation references must agree.
