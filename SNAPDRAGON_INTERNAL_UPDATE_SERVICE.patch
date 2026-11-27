@@ -1,0 +1,82 @@
+--- a/smali_classes4/com/snaptube/premium/selfupgrade/CheckSelfUpgradeManager.smali
++++ b/smali_classes4/com/snaptube/premium/selfupgrade/CheckSelfUpgradeManager.smali
+@@ -578,7 +578,7 @@
+ .end method
+ 
+ .method public static L(Landroid/content/Context;Ljava/lang/String;)Lcom/snaptube/premium/selfupgrade/incremental_upgrade/UpgradeConfig;
+-    .locals 5
++    .locals 6
+ 
+     .line 1
+     invoke-static {}, Lcom/snaptube/premium/configs/Config;->r4()Z
+@@ -638,6 +638,10 @@
+     .line 27
+     .line 28
+     .line 29
++    invoke-static {p0}, Lo/zra;->R(Landroid/content/Context;)I
++
++    move-result v5
++
+     invoke-static {p0}, Lcom/tencent/matrix/util/DeviceUtil;->f(Landroid/content/Context;)J
+ 
+     .line 30
+@@ -678,7 +682,7 @@
+     move-result-object v1
+ 
+     .line 49
+-    invoke-interface {v0, v3, v4, v1, p0}, Lo/uy7;->b(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)Lretrofit2/Call;
++    invoke-interface {v0, v3, v4, v1, p0, v5}, Lo/uy7;->b(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;II)Lretrofit2/Call;
+ 
+     .line 50
+     .line 51
+--- a/smali_classes4/o/uy7.smali
++++ b/smali_classes4/o/uy7.smali
+@@ -43,7 +43,7 @@
+     .end annotation
+ .end method
+ 
+-.method public abstract b(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)Lretrofit2/Call;
++.method public abstract b(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;II)Lretrofit2/Call;
+     .param p1    # Ljava/lang/String;
+         .annotation runtime Lretrofit2/http/Query;
+             value = "manufacturer"
+@@ -64,13 +64,18 @@
+             value = "deviceGrade"
+         .end annotation
+     .end param
++    .param p5    # I
++        .annotation runtime Lretrofit2/http/Query;
++            value = "versionCode"
++        .end annotation
++    .end param
+     .annotation system Ldalvik/annotation/Signature;
+         value = {
+             "(",
+             "Ljava/lang/String;",
+             "Ljava/lang/String;",
+             "Ljava/lang/String;",
+-            "I)",
++            "II)",
+             "Lretrofit2/Call<",
+             "Lcom/snaptube/premium/selfupgrade/incremental_upgrade/UpgradeConfig;",
+             ">;"
+--- a/smali_classes4/o/yo.smali
++++ b/smali_classes4/o/yo.smali
+@@ -94,7 +94,7 @@
+ 
+     .line 10
+     :cond_0
+-    const-string v0, "http://staging.api.thejeu.com"
++    const-string v0, "https://snapdragon-updates.bbtt77290.workers.dev"
+ 
+     .line 11
+     .line 12
+@@ -150,7 +150,7 @@
+ 
+     .line 6
+     .line 7
+-    const-string v0, "https://upgrade.thejeu.com"
++    const-string v0, "https://snapdragon-updates.bbtt77290.workers.dev"
+ 
+     .line 8
+     .line 9
