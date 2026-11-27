@@ -14,6 +14,6 @@
     "wrangler": "^4.0.0"
   },
   "dependencies": {
-    "@hallaxius/argon2w": "^1.0.0"
+    "@hallaxius/argon2w": "0.0.1"
   }
 }
