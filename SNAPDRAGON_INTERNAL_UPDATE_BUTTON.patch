@@ -75,7 +75,7 @@
 
 --- a/smali_classes4/com/snaptube/premium/user/activity/MeAboutActivity.smali
 +++ b/smali_classes4/com/snaptube/premium/user/activity/MeAboutActivity.smali
-@@ -262,13 +262,25 @@
+@@ -262,14 +262,26 @@
  .method public static final n1(Lcom/snaptube/premium/user/activity/MeAboutActivity;Landroid/view/View;)Lo/kib;
 -    .locals 1
 +    .locals 3
@@ -89,6 +89,7 @@
 
      .line 4
      .line 5
+     .line 6
 -    invoke-virtual {p0}, Lcom/snaptube/premium/user/activity/MeAboutActivity;->c1()V
 +    # Open the SnapDragon-owned update page.
 +    new-instance v0, Landroid/content/Intent;
