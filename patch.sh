@@ -113,5 +113,51 @@ path.write_text(src, encoding="utf-8")
 print("Disabled vendor package migration for DOWNLOAD_CHOOSE_FORMAT; normal download callback is preserved.")
 PY
 
+
+# Disable app-owned splash ad entry points and cross-promotion guide placements.
+python3 - "$WORK_DIR" <<'PY'
+import json, pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+
+guide = root / "assets/ads_guide.json"
+if not guide.exists():
+    raise SystemExit("ads_guide.json not found; refusing to build")
+data = json.loads(guide.read_text(encoding="utf-8"))
+disabled = 0
+for item in data.get("data", []):
+    value = item.get("value")
+    if isinstance(value, dict) and value.get("enabled") is True:
+        value["enabled"] = False
+        disabled += 1
+if disabled < 1:
+    raise SystemExit("No enabled ad-guide placements found; refusing to build")
+guide.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\\n", encoding="utf-8")
+
+def replace_method(path, signature, replacement, label):
+    p = root / path
+    if not p.exists():
+        raise SystemExit(f"{label} Smali not found; refusing to build")
+    src = p.read_text(encoding="utf-8")
+    src, count = re.subn(signature, replacement, src)
+    if count != 1:
+        raise SystemExit(f"Expected exactly one {label} method, found {count}; refusing to build")
+    p.write_text(src, encoding="utf-8")
+
+replace_method(
+    "smali_classes4/com/snaptube/premium/ads/splash/HotSplashAdManager.smali",
+    r'(?ms)^\\.method public static final p\\(\\)Z\\n.*?^\\.end method',
+    ".method public static final p()Z\\n    .locals 1\\n    const/4 v0, 0x0\\n    return v0\\n.end method",
+    "hot-splash eligibility"
+)
+replace_method(
+    "smali_classes4/com/snaptube/premium/ads/SplashAdManager.smali",
+    r'(?ms)^\\.method public z0\\(\\)Z\\n.*?^\\.end method',
+    ".method public z0()Z\\n    .locals 1\\n    const/4 v0, 0x0\\n    return v0\\n.end method",
+    "startup-splash eligibility"
+)
+print(f"Disabled {disabled} ad-guide placements and both app-owned splash entry points.")
+PY
+
+
 apktool b "$WORK_DIR" -o "$OUT_APK"
 echo "Built $OUT_APK"
