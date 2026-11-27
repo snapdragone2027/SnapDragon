@@ -84,5 +84,34 @@ about.write_text(src, encoding="utf-8")
 print("Removed stock updater components and disabled the About update callback.")
 PY
 
+
+# Keep the normal video-format/download callback running instead of redirecting
+# DOWNLOAD_CHOOSE_FORMAT into the vendor's cross-package migration/install flow.
+python3 - "$WORK_DIR" <<'PY'
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+path = root / "smali_classes4/com/snaptube/premium/utils/AppCoordinatorUtil.smali"
+if not path.exists():
+    raise SystemExit("AppCoordinatorUtil Smali not found; refusing to build")
+src = path.read_text(encoding="utf-8")
+sig = (r'(?ms)^\\.method public static final s\\('
+       r'Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;'
+       r'Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lo/z84;\\)Z\\n'
+       r'.*?^\\.end method')
+replacement = (
+    ".method public static final s(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lo/z84;)Z\\n"
+    "    .locals 1\\n"
+    "    invoke-interface {p6}, Lo/z84;->invoke()Ljava/lang/Object;\\n"
+    "    const/4 v0, 0x0\\n"
+    "    return v0\\n"
+    ".end method"
+)
+src, count = re.subn(sig, replacement, src)
+if count != 1:
+    raise SystemExit(f"Expected exactly one DOWNLOAD_CHOOSE_FORMAT coordinator method, found {count}; refusing to build")
+path.write_text(src, encoding="utf-8")
+print("Disabled vendor package migration for DOWNLOAD_CHOOSE_FORMAT; normal download callback is preserved.")
+PY
+
 apktool b "$WORK_DIR" -o "$OUT_APK"
 echo "Built $OUT_APK"
