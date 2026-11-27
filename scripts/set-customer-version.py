@@ -24,7 +24,7 @@ if not match:
 body = match.group("body")
 if not re.search(r"(?m)^  versionCode:\s*.*$", body):
     raise SystemExit("apktool.yml versionInfo.versionCode is missing")
-body = re.sub(r"(?m)^  versionCode:\s*.*$", f"  versionCode: '{code}'", body, count=1)
+body = re.sub(r"(?m)^  versionCode:\s*.*$", f"  versionCode: {code}", body, count=1)
 if re.search(r"(?m)^  versionName:\s*.*$", body):
     body = re.sub(r"(?m)^  versionName:\s*.*$", f"  versionName: '{name}'", body, count=1)
 else:
@@ -32,6 +32,6 @@ else:
 text = text[:match.start("body")] + body + text[match.end("body"):]
 metadata.write_text(text, encoding="utf-8")
 check = re.search(r"(?ms)^versionInfo:\s*\n(?P<body>.*?)(?=^[^ \t#][^\n]*:|\Z)", text)
-if not check or not re.search(rf"(?m)^  versionCode:\s*['\"]?{re.escape(code)}['\"]?\s*$", check.group("body")):
+if not check or not re.search(rf"(?m)^  versionCode:\s*{re.escape(code)}\s*$", check.group("body")):
     raise SystemExit("Failed to set versionCode exactly")
 print(f"APK metadata set: versionCode={code}, versionName={name}")

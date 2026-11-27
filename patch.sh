@@ -47,8 +47,11 @@ python3 scripts/rename-customer-namespace.py "$WORK_DIR"
 python3 scripts/rename-customer-modules.py "$WORK_DIR"
 
 # Keep APK versionCode aligned with the numeric GitHub release tag.
-: "${SNAPDRAGON_VERSION_CODE:?SNAPDRAGON_VERSION_CODE must be resolved by the workflow}"
-python3 scripts/set-customer-version.py "$WORK_DIR" "$SNAPDRAGON_VERSION_CODE" "${SNAPDRAGON_VERSION_NAME:-$SNAPDRAGON_VERSION_CODE}"
+if [ -n "${SNAPDRAGON_VERSION_CODE:-}" ]; then
+  python3 scripts/set-customer-version.py "$WORK_DIR" "$SNAPDRAGON_VERSION_CODE" "${SNAPDRAGON_VERSION_NAME:-$SNAPDRAGON_VERSION_CODE}"
+else
+  echo "No release version supplied; preserving original APK version metadata for validation build."
+fi
 
 # Pre-build integrity checks: package metadata and implementation references must agree.
 python3 - "$WORK_DIR" <<'PY'
