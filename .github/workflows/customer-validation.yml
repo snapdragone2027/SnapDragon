@@ -41,6 +41,9 @@ jobs:
       - name: Reassemble and verify original APK
         run: bash assemble-apk.sh
 
+      - name: Inventory update, billing, and subscription features
+        run: bash scripts/inventory-customer-features.sh
+
       - name: Apply customer patches and build unsigned APK
         env:
           APK_PATH: base.apk
@@ -62,4 +65,5 @@ jobs:
           path: |
             aligned_snapdragon.apk
             apk-badging.txt
+            reports/customer-feature-inventory.txt
           retention-days: 14
