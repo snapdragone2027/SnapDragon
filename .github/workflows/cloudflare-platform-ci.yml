@@ -104,6 +104,11 @@ jobs:
               pass
           # Security schema must reject invalid key algorithms and malformed one-use token digests.
           db.execute("INSERT INTO platform_admins (admin_id, email, password_hash, status) VALUES ('admin-test', 'admin@example.invalid', 'test-hash', 'active')")
+          db.execute("INSERT INTO platform_admin_recovery_codes (recovery_id, admin_id, code_hash) VALUES ('recovery-test', 'admin-test', zeroblob(32))")
+          consumed = db.execute("UPDATE platform_admin_recovery_codes SET used_at='2026-11-27T00:00:00Z' WHERE recovery_id='recovery-test' AND used_at IS NULL").rowcount
+          replayed = db.execute("UPDATE platform_admin_recovery_codes SET used_at='2026-11-27T00:00:01Z' WHERE recovery_id='recovery-test' AND used_at IS NULL").rowcount
+          if consumed != 1 or replayed != 0:
+              raise SystemExit("Recovery code was not single-use")
           db.execute("INSERT INTO platform_admin_devices (device_id, admin_id, device_label, public_key, key_algorithm, recovery_pending) VALUES ('device-test', 'admin-test', 'CI device', zeroblob(32), 'Ed25519', 1)")
           if db.execute("SELECT recovery_pending FROM platform_admin_devices WHERE device_id='device-test'").fetchone()[0] != 1:
               raise SystemExit("Recovery-pending device state did not persist")
