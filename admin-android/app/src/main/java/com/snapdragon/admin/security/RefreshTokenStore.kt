@@ -68,7 +68,7 @@ class RefreshTokenStore(context: Context) {
 
     @Synchronized
     fun clear() {
-        preferences.edit().clear().commit()
+        preferences.edit().remove(KEY_IV).remove(KEY_CIPHERTEXT).commit()
     }
 
     private fun getOrCreateKey(): SecretKey {
