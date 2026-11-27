@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - architecture/independent-platform
+      - main
     paths:
       - "server/**"
       - ".github/workflows/api-ci.yml"
