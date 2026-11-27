@@ -126,10 +126,39 @@ async function totpStep(secret: string, code: string): Promise<number | null> {
   return null;
 }
 async function readBody(request: Request): Promise<Record<string, unknown> | null> {
-  const length = Number(request.headers.get("Content-Length") ?? "0");
-  if (length > 8192) return null;
-  try { const v: unknown = await request.json(); return v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null; } catch { return null; }
+  const lengthHeader = request.headers.get("Content-Length");
+  if (lengthHeader && (!/^\\d+$/.test(lengthHeader) || Number(lengthHeader) > 8192)) return null;
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 8192) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const value: unknown = JSON.parse(DEC.decode(bytes));
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? value as Record<string, unknown> : null;
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
 }
+
 async function currentAdmin(request: Request, env: Env): Promise<Admin | null> {
   const token = readSessionCookie(request); if (!token) return null;
   const hash = await sha256Hex(token);
