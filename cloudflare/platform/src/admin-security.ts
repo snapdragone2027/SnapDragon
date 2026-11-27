@@ -279,20 +279,45 @@ export async function handleAdminSecurity(request: Request, env: Env, pathname: 
   }
 
   if (pathname === "/api/admin/security/devices/confirm" && request.method === "POST") {
-    const admin = await currentAdmin(request, env); if (!admin) return json({ error: "unauthorized" }, 401);
     const body = await readBody(request);
     if (!body || typeof body.device_id !== "string" || typeof body.challenge_id !== "string" || typeof body.nonce !== "string" || typeof body.signature !== "string") return json({ error: "invalid_request" }, 400);
     const nonce = unb64u(body.nonce, 40, 44), signature = unb64u(body.signature, 80, 180);
     if (!nonce || nonce.length !== 32 || !signature) return json({ error: "invalid_device_proof" }, 400);
-    const device = await env.DB.prepare("SELECT device_id,admin_id,public_key,key_algorithm,revoked_at,last_seen_at FROM platform_admin_devices WHERE device_id=?1 AND admin_id=?2 AND revoked_at IS NULL AND last_seen_at IS NULL").bind(body.device_id, admin.admin_id).first<Device>();
+    const signedInAdmin = await currentAdmin(request, env);
+    const device = signedInAdmin
+      ? await env.DB.prepare("SELECT device_id,admin_id,public_key,key_algorithm,revoked_at,last_seen_at,recovery_pending FROM platform_admin_devices WHERE device_id=?1 AND admin_id=?2 AND revoked_at IS NULL AND last_seen_at IS NULL").bind(body.device_id, signedInAdmin.admin_id).first<Device>()
+      : await env.DB.prepare("SELECT device_id,admin_id,public_key,key_algorithm,revoked_at,last_seen_at,recovery_pending FROM platform_admin_devices WHERE device_id=?1 AND revoked_at IS NULL AND last_seen_at IS NULL AND recovery_pending=1").bind(body.device_id).first<Device>();
     if (!device || !await verifyDeviceSignature(device, body.challenge_id, nonce, "initial_enrollment", signature)) return json({ error: "invalid_device_proof" }, 401);
-    const challenge = await env.DB.prepare("SELECT challenge_id FROM platform_admin_challenges WHERE challenge_id=?1 AND admin_id=?2 AND device_id=?3 AND purpose='initial_enrollment' AND nonce_hash=?4 AND consumed_at IS NULL AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(body.challenge_id, admin.admin_id, body.device_id, await digest(nonce)).first();
+    const adminId = device.admin_id;
+    const challengeHash = await digest(nonce);
+    const challenge = await env.DB.prepare("SELECT challenge_id FROM platform_admin_challenges WHERE challenge_id=?1 AND admin_id=?2 AND device_id=?3 AND purpose='initial_enrollment' AND nonce_hash=?4 AND consumed_at IS NULL AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(body.challenge_id, adminId, body.device_id, challengeHash).first();
     if (!challenge) return json({ error: "challenge_invalid_or_expired" }, 401);
     const marker = new Date().toISOString();
+    if (device.recovery_pending === 1) {
+      if (typeof body.totp_code !== "string") return json({ error: "mfa_code_required" }, 400);
+      const key = await getMfaKey(env); if (!key) return json({ error: "mfa_unavailable" }, 503);
+      const pendingMfa = await env.DB.prepare("SELECT pending_totp_secret_ciphertext,pending_totp_expires_at FROM platform_admin_mfa WHERE admin_id=?1 AND totp_enabled_at IS NULL").bind(adminId).first<{ pending_totp_secret_ciphertext: Uint8Array | null; pending_totp_expires_at: string | null }>();
+      if (!pendingMfa?.pending_totp_secret_ciphertext || !pendingMfa.pending_totp_expires_at || Date.parse(pendingMfa.pending_totp_expires_at) <= Date.now()) return json({ error: "mfa_setup_expired" }, 400);
+      const pendingSecret = await decryptTotp(pendingMfa.pending_totp_secret_ciphertext, key, adminId);
+      const step = pendingSecret ? await totpStep(pendingSecret, body.totp_code) : null;
+      if (step === null) return json({ error: "invalid_mfa_code" }, 401);
+      const recoveryCodes = Array.from({ length: 10 }, () => b64u(crypto.getRandomValues(new Uint8Array(16))).toUpperCase());
+      const statements = [
+        env.DB.prepare("UPDATE platform_admin_challenges SET consumed_at=?1 WHERE challenge_id=?2 AND admin_id=?3 AND device_id=?4 AND purpose='initial_enrollment' AND nonce_hash=?5 AND consumed_at IS NULL AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(marker, body.challenge_id, adminId, body.device_id, challengeHash),
+        env.DB.prepare("UPDATE platform_admin_mfa SET totp_secret_ciphertext=pending_totp_secret_ciphertext,totp_enabled_at=?1,last_accepted_totp_step=?2,last_accepted_totp_challenge_id=?3,pending_totp_secret_ciphertext=NULL,pending_totp_expires_at=NULL WHERE admin_id=?4 AND totp_enabled_at IS NULL AND pending_totp_expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now') AND EXISTS (SELECT 1 FROM platform_admin_challenges WHERE challenge_id=?5 AND consumed_at=?1)").bind(marker, step, body.challenge_id, adminId, body.challenge_id),
+        env.DB.prepare("UPDATE platform_admin_devices SET last_seen_at=?1,recovery_pending=0 WHERE device_id=?2 AND admin_id=?3 AND recovery_pending=1 AND EXISTS (SELECT 1 FROM platform_admin_mfa WHERE admin_id=?3 AND totp_enabled_at=?1)").bind(marker, body.device_id, adminId),
+        ...await Promise.all(recoveryCodes.map(async code => env.DB.prepare("INSERT INTO platform_admin_recovery_codes (recovery_id,admin_id,code_hash) SELECT ?1,?2,?3 WHERE EXISTS (SELECT 1 FROM platform_admin_devices WHERE device_id=?2 AND recovery_pending=0 AND last_seen_at=?4)").bind(crypto.randomUUID(), adminId, await digest(code), marker))),
+        env.DB.prepare("INSERT INTO platform_audit_events (event_id,actor_admin_id,action,resource_type,resource_id,outcome) SELECT ?1,?2,'admin.recovery.completed','admin_device',?3,'success' WHERE EXISTS (SELECT 1 FROM platform_admin_devices WHERE device_id=?3 AND recovery_pending=0 AND last_seen_at=?4)").bind(crypto.randomUUID(), adminId, body.device_id, marker)
+      ];
+      const results = await env.DB.batch(statements);
+      if ((results[0]?.meta?.changes ?? 0) !== 1 || (results[1]?.meta?.changes ?? 0) !== 1 || (results[2]?.meta?.changes ?? 0) !== 1) return json({ error: "challenge_replayed_or_mfa_invalid" }, 409);
+      return json({ status: "recovered", device_id: body.device_id, recovery_codes: recoveryCodes });
+    }
+    if (!signedInAdmin) return json({ error: "unauthorized" }, 401);
     const results = await env.DB.batch([
-      env.DB.prepare("UPDATE platform_admin_challenges SET consumed_at=?1 WHERE challenge_id=?2 AND admin_id=?3 AND device_id=?4 AND purpose='initial_enrollment' AND nonce_hash=?5 AND consumed_at IS NULL AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(marker, body.challenge_id, admin.admin_id, body.device_id, await digest(nonce)),
-      env.DB.prepare("UPDATE platform_admin_devices SET last_seen_at=?1 WHERE device_id=?2 AND admin_id=?3 AND last_seen_at IS NULL AND EXISTS (SELECT 1 FROM platform_admin_challenges WHERE challenge_id=?4 AND consumed_at=?1)").bind(marker, body.device_id, admin.admin_id, body.challenge_id),
-      env.DB.prepare("INSERT INTO platform_audit_events (event_id,actor_admin_id,action,resource_type,resource_id,outcome) SELECT ?1,?2,'admin.device.enrolled','admin_device',?3,'success' WHERE EXISTS (SELECT 1 FROM platform_admin_devices WHERE device_id=?3 AND last_seen_at=?4)").bind(crypto.randomUUID(), admin.admin_id, body.device_id, marker)
+      env.DB.prepare("UPDATE platform_admin_challenges SET consumed_at=?1 WHERE challenge_id=?2 AND admin_id=?3 AND device_id=?4 AND purpose='initial_enrollment' AND nonce_hash=?5 AND consumed_at IS NULL AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(marker, body.challenge_id, adminId, body.device_id, challengeHash),
+      env.DB.prepare("UPDATE platform_admin_devices SET last_seen_at=?1 WHERE device_id=?2 AND admin_id=?3 AND last_seen_at IS NULL AND recovery_pending=0 AND EXISTS (SELECT 1 FROM platform_admin_challenges WHERE challenge_id=?4 AND consumed_at=?1)").bind(marker, body.device_id, adminId, body.challenge_id),
+      env.DB.prepare("INSERT INTO platform_audit_events (event_id,actor_admin_id,action,resource_type,resource_id,outcome) SELECT ?1,?2,'admin.device.enrolled','admin_device',?3,'success' WHERE EXISTS (SELECT 1 FROM platform_admin_devices WHERE device_id=?3 AND last_seen_at=?4)").bind(crypto.randomUUID(), adminId, body.device_id, marker)
     ]);
     if ((results[0]?.meta?.changes ?? 0) !== 1 || (results[1]?.meta?.changes ?? 0) !== 1) return json({ error: "challenge_replayed" }, 409);
     return json({ status: "trusted", device_id: body.device_id });
