@@ -3,7 +3,7 @@ name: SnapDragon Admin Android CI
 on:
   push:
     branches:
-      - admin/android-foundation
+      - admin/integrated-app-mainline
     paths:
       - "admin-android/**"
       - ".github/workflows/admin-android-ci.yml"
@@ -42,7 +42,7 @@ jobs:
           gradle-version: "8.9"
       - name: Build, test, and lint
         working-directory: admin-android
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
       - name: Upload admin APK
         uses: actions/upload-artifact@v4
         with:
