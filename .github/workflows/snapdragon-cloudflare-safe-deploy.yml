@@ -38,6 +38,22 @@ jobs:
         working-directory: cloudflare/platform
         run: npm install --no-audit --no-fund
 
+      - name: Verify Argon2id WASM compatibility before deployment
+        working-directory: cloudflare/platform
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFile } from "node:fs/promises";
+          import { argon2Verify, loadWasm } from "@taylorzane/hash-wasm";
+          const wasmDir = new URL("./node_modules/@taylorzane/hash-wasm/wasm/", import.meta.url);
+          loadWasm({
+            argon2: await WebAssembly.compile(await readFile(new URL("argon2.wasm", wasmDir))),
+            blake2b: await WebAssembly.compile(await readFile(new URL("blake2b.wasm", wasmDir)))
+          });
+          const hash = "$argon2id$v=19$m=65536,t=3,p=2$U25hcERyYWdvblNhbHQxNg$fdql7OiuzEm/cHAhDbEkIuCC/pJprMJKA6hLjbNgLC4";
+          if (!(await argon2Verify({ password: "SnapDragon CI Argon2id test password", hash }))) throw new Error("Argon2id PHC compatibility failed");
+          if (await argon2Verify({ password: "incorrect password", hash })) throw new Error("Argon2id accepted wrong password");
+          NODE
+
       - name: Type-check before deployment
         working-directory: cloudflare/platform
         run: npm run typecheck
