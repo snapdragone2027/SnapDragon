@@ -149,6 +149,10 @@ async function audit(env: Env, adminId: string, action: string, resourceType: st
   await env.DB.prepare("INSERT INTO platform_audit_events (event_id,actor_admin_id,action,resource_type,resource_id,outcome) VALUES (?1,?2,?3,?4,?5,?6)")
     .bind(crypto.randomUUID(), adminId, action, resourceType, resourceId, outcome).run();
 }
+async function recordLoginFailure(env: Env, throttleKey: string): Promise<void> {
+  await env.DB.prepare("INSERT INTO platform_login_throttles (throttle_key,failure_count,window_started_at,blocked_until) VALUES (?1,1,strftime('%Y-%m-%dT%H:%M:%fZ','now'),NULL) ON CONFLICT(throttle_key) DO UPDATE SET failure_count=CASE WHEN window_started_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now','-15 minutes') THEN 1 ELSE failure_count+1 END,window_started_at=CASE WHEN window_started_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now','-15 minutes') THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE window_started_at END,blocked_until=CASE WHEN failure_count>=4 THEN strftime('%Y-%m-%dT%H:%M:%fZ','now','+15 minutes') ELSE blocked_until END").bind(throttleKey).run();
+}
+
 function freshToken(prefix: string, size: number): string {
   return prefix + b64u(crypto.getRandomValues(new Uint8Array(size)));
 }
@@ -290,6 +294,7 @@ export async function handleAdminSecurity(request: Request, env: Env, pathname: 
     const device = await env.DB.prepare("SELECT device_id,admin_id,public_key,key_algorithm,revoked_at,last_seen_at FROM platform_admin_devices WHERE device_id=?1 AND admin_id=?2 AND revoked_at IS NULL AND last_seen_at IS NOT NULL").bind(body.device_id, admin.admin_id).first<Device>();
     if (!secret || step === null || !nonce || nonce.length !== 32 || !signature || !device ||
         !await verifyDeviceSignature(device, body.challenge_id, nonce, "login", signature)) {
+      await recordLoginFailure(env, throttleKey);
       await audit(env, admin.admin_id, "admin.login.device_denied", "admin_session", body.challenge_id, "denied");
       return json({ error: "invalid_credentials" }, 401);
     }
