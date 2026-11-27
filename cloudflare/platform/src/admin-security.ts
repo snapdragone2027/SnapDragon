@@ -209,11 +209,12 @@ async function issueDeviceCredentials(env: Env, adminId: string, deviceId: strin
   const refreshExpiry = new Date(Date.now() + REFRESH_TTL * 1000).toISOString();
   const accessExpiry = new Date(Date.now() + ACCESS_TTL * 1000).toISOString();
   const results = await env.DB.batch([
+    env.DB.prepare("UPDATE platform_sessions SET revoked_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE admin_id=?1 AND revoked_at IS NULL").bind(adminId),
     env.DB.prepare("INSERT INTO platform_admin_refresh_sessions (session_id,admin_id,device_id,refresh_token_hash,family_id,expires_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE EXISTS (SELECT 1 FROM platform_admins WHERE admin_id=?2 AND status='active') AND EXISTS (SELECT 1 FROM platform_admin_devices WHERE device_id=?3 AND admin_id=?2 AND revoked_at IS NULL AND last_seen_at IS NOT NULL)").bind(sessionId, adminId, deviceId, await digest(refresh), familyId, refreshExpiry),
     env.DB.prepare("INSERT INTO platform_admin_access_tokens (token_id,session_id,token_hash,expires_at) SELECT ?1,?2,?3,?4 WHERE EXISTS (SELECT 1 FROM platform_admin_refresh_sessions WHERE session_id=?2 AND revoked_at IS NULL)").bind(tokenId, sessionId, await digest(access), accessExpiry),
     env.DB.prepare("INSERT INTO platform_audit_events (event_id,actor_admin_id,action,resource_type,resource_id,outcome) SELECT ?1,?2,?3,'admin_session',?4,'success' WHERE EXISTS (SELECT 1 FROM platform_admin_access_tokens WHERE token_id=?5)").bind(crypto.randomUUID(), adminId, action, sessionId, tokenId)
   ]);
-  if ((results[0]?.meta?.changes ?? 0) !== 1 || (results[1]?.meta?.changes ?? 0) !== 1) throw new Error("device_session_issue_failed");
+  if ((results[1]?.meta?.changes ?? 0) !== 1 || (results[2]?.meta?.changes ?? 0) !== 1) throw new Error("device_session_issue_failed");
   return {
     body: { status: "ok", admin: { id: adminId }, access_token: access, access_expires_in: ACCESS_TTL, refresh_token: refresh, refresh_expires_at: refreshExpiry, session_id: sessionId },
     setCookie: cookie(access, ACCESS_TTL)
