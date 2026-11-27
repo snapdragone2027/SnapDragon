@@ -23,6 +23,38 @@ patch --dry-run --batch --forward --fuzz=3 -p1 -d "$WORK_DIR" < "$UPDATE_BUTTON_
 patch --batch --forward --fuzz=3 -p1 -d "$WORK_DIR" < "$UPDATE_BUTTON_PATCH"
 echo "Internal update button patch applied."
 
+# Remove the legacy CheckSelfUpgradeManager only when no external Smali call sites remain.
+# Refuse the build rather than leave dangling invoke-* instructions.
+python3 - "$WORK_DIR" <<'PY'
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+smali = list(root.glob("smali*/**/*.smali"))
+targets = [p for p in smali if re.search(r'^\.class\b.*L[^;]*CheckSelfUpgradeManager;', p.read_text(encoding="utf-8", errors="replace"), re.M)]
+if not targets:
+    raise SystemExit("CheckSelfUpgradeManager class not found; refusing an unverified removal.")
+descriptors = set()
+for p in targets:
+    text = p.read_text(encoding="utf-8", errors="replace")
+    m = re.search(r'^\.class\b.*?(L[^;]*CheckSelfUpgradeManager;)', text, re.M)
+    if m: descriptors.add(m.group(1))
+if len(descriptors) != 1:
+    raise SystemExit(f"Expected exactly one manager descriptor, found: {sorted(descriptors)}")
+descriptor = next(iter(descriptors))
+refs = []
+for p in smali:
+    if p in targets: continue
+    for n, line in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+        if descriptor in line:
+            refs.append(f"{p}:{n}:{line.strip()}")
+if refs:
+    print("Cannot safely delete CheckSelfUpgradeManager; external references remain:")
+    print("\n".join(refs))
+    raise SystemExit(2)
+for p in targets:
+    p.unlink()
+print(f"Removed unreferenced legacy class {descriptor}")
+PY
+
 python3 - "$WORK_DIR" "$NEW_NAME" <<'PY'
 import pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
