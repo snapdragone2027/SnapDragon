@@ -13,7 +13,7 @@ old = "com.snaptube.premium"
 new = "com.snapdragon.customer"
 
 # Change only the manifest package attribute; keep implementation class names intact.
-text, count = re.subn(r'(<manifest\\b[^>]*?\\bpackage=")' + re.escape(old) + r'(")', r'\\g<1>' + new + r'\\2', text, count=1)
+text, count = re.subn(r'(<manifest\b[^>]*?\bpackage=")' + re.escape(old) + r'(")', r'\g<1>' + new + r'\2', text, count=1)
 if count != 1:
     raise SystemExit("Expected exactly one manifest package com.snaptube.premium; refusing unsafe rewrite")
 
