@@ -1,9 +1,6 @@
-import argon2Wasm from "@hallaxius/argon2w/wasm";
-import { configureWasm, verify as verifyArgon2id } from "@hallaxius/argon2w";
 import { readSessionCookie, sessionCookie, clearSessionCookie, sha256Hex, verifyPassword } from "./auth-crypto";
 import type { Env } from "./index";
 
-configureWasm(argon2Wasm);
 
 const enc = new TextEncoder();
 const DEC = new TextDecoder();
