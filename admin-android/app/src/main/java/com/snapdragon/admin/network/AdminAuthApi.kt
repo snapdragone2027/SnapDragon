@@ -30,12 +30,12 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
 
     data class LoginPreparation(
         val email: String, val password: String, val legacyToken: String, val deviceId: String,
-        val mfaEnabled: Boolean, val deviceRegistered: Boolean, val provisioningUri: String?,
+        val mfaEnabled: Boolean, val deviceRegistered: Boolean, val provisioningUri: String?, val provisioningSecret: String?,
     )
 
     data class RecoveryPreparation(
         val email: String, val deviceId: String, val challengeId: String, val nonce: String,
-        val provisioningUri: String,
+        val provisioningUri: String, val provisioningSecret: String,
     )
 
     suspend fun prepareLogin(context: Context, email: String, password: String): LoginPreparation = withContext(Dispatchers.IO) {
@@ -50,8 +50,9 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
         val status = get("/api/admin/security/status?device_id=$deviceId", legacyToken)
         val mfaEnabled = status.optBoolean("mfa_enabled", false)
         val registered = status.optBoolean("device_registered", false)
-        val uri = if (mfaEnabled) null else post("/api/admin/security/mfa/setup", JSONObject(), legacyToken).getString("provisioning_uri")
-        LoginPreparation(normalizedEmail, password, legacyToken, deviceId, mfaEnabled, registered, uri)
+        val setup = if (mfaEnabled) null else post("/api/admin/security/mfa/setup", JSONObject(), legacyToken)
+        val uri = setup?.getString("provisioning_uri")
+        LoginPreparation(normalizedEmail, password, legacyToken, deviceId, mfaEnabled, registered, uri, setup?.optString("secret"))
     }
 
     suspend fun finishLogin(context: Context, pending: LoginPreparation, totpCode: String): Credentials = withContext(Dispatchers.IO) {
@@ -119,7 +120,9 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
                 .put("recovery_code", recoveryCode.trim()).put("device_label", Build.MODEL?.take(120) ?: "Android device")
                 .put("algorithm", "P-256").put("public_key_pem", DeviceKeyManager.publicKeyPem()),
         )
-        RecoveryPreparation(email.trim().lowercase(), response.getString("device_id"), response.getString("challenge_id"), response.getString("nonce"), response.getString("provisioning_uri"))
+        val uri = response.getString("provisioning_uri")
+        val secret = android.net.Uri.parse(uri).getQueryParameter("secret") ?: throw IllegalStateException("Recovery TOTP secret is missing")
+        RecoveryPreparation(email.trim().lowercase(), response.getString("device_id"), response.getString("challenge_id"), response.getString("nonce"), uri, secret)
     }
 
     suspend fun finishRecovery(pending: RecoveryPreparation, totpCode: String): Credentials = withContext(Dispatchers.IO) {
