@@ -42,7 +42,8 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
         require(email.isNotBlank()) { "اكتب البريد الإلكتروني" }
         require(password.isNotEmpty()) { "اكتب كلمة المرور" }
         val normalizedEmail = email.trim().lowercase()
-        val deviceId = DeviceKeyManager.deviceId(context)
+        val storedDeviceId = context.applicationContext.getSharedPreferences("admin_secure_session", Context.MODE_PRIVATE).getString("admin_device_id", null)
+        val deviceId = storedDeviceId ?: DeviceKeyManager.deviceId(context)
         val legacy = post("/api/admin/login", JSONObject().put("email", normalizedEmail).put("password", password))
         val legacyToken = legacy.optString("_legacy_token")
         require(legacyToken.isNotBlank()) { "تعذر إنشاء جلسة التهيئة الآمنة" }
