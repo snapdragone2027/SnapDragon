@@ -115,7 +115,10 @@ if current in (76571501, 76571502):
     ys = ys[:match.start(3)] + "76571506" + ys[match.end(3):]
 elif current != 76571506:
     raise SystemExit(f"Unexpected source versionCode {current}; refusing to build under v76571506")
-ys, vn_count = re.subn(r'(?m)^(\\s*versionName:\\s*).+
+ys, vn_count = re.subn(r'(?m)^([ ]*versionName:).*$', lambda m: m.group(1) + " 7.65.1.76571506", ys, count=1)
+if vn_count != 1:
+    raise SystemExit("Expected one versionName in apktool.yml")
+meta.write_text(ys, encoding="utf-8")
 print("About update now uses the native SnapDragon GitHub updater.")
 PY
 
