@@ -406,6 +406,29 @@ export async function handleAdminSecurity(request: Request, env: Env, pathname: 
     return json({ status: "pending_recovery", device_id: deviceId, challenge_id: challengeId, nonce: b64u(nonce), purpose: "initial_enrollment", expires_at: expiry, provisioning_uri: uri, expires_in_seconds: 600 });
   }
 
+  if (pathname === "/api/admin/security/devices/challenge" && request.method === "POST") {
+    const admin = await currentAdmin(request, env); if (!admin) return json({ error: "unauthorized" }, 401);
+    const body = await readBody(request);
+    if (!body || typeof body.device_id !== "string") return json({ error: "invalid_request" }, 400);
+    const device = await env.DB.prepare("SELECT device_id FROM platform_admin_devices WHERE device_id=?1 AND admin_id=?2 AND revoked_at IS NULL AND last_seen_at IS NULL AND recovery_pending=0").bind(body.device_id, admin.admin_id).first();
+    if (!device) return json({ error: "enrollment_unavailable" }, 401);
+    try {
+      const ch = await issueChallenge(env, admin.admin_id, body.device_id, "initial_enrollment");
+      return json({ challenge_id: ch.id, nonce: b64u(ch.nonce), purpose: "initial_enrollment", expires_at: ch.expires });
+    } catch { return json({ error: "challenge_unavailable" }, 429); }
+  }
+
+  if (pathname === "/api/admin/device/recover/challenge" && request.method === "POST") {
+    const body = await readBody(request);
+    if (!body || typeof body.email !== "string" || typeof body.device_id !== "string") return json({ error: "invalid_request" }, 400);
+    const row = await env.DB.prepare("SELECT a.admin_id,d.device_id FROM platform_admins a JOIN platform_admin_devices d ON d.admin_id=a.admin_id JOIN platform_admin_mfa m ON m.admin_id=a.admin_id WHERE a.email=?1 COLLATE NOCASE AND a.status='active' AND d.device_id=?2 AND d.revoked_at IS NULL AND d.last_seen_at IS NULL AND d.recovery_pending=1 AND m.totp_enabled_at IS NULL AND m.pending_totp_expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(body.email.trim().toLowerCase(), body.device_id).first<{ admin_id: string; device_id: string }>();
+    if (!row) return json({ error: "recovery_challenge_unavailable" }, 401);
+    try {
+      const ch = await issueChallenge(env, row.admin_id, row.device_id, "initial_enrollment");
+      return json({ challenge_id: ch.id, nonce: b64u(ch.nonce), purpose: "initial_enrollment", expires_at: ch.expires });
+    } catch { return json({ error: "challenge_unavailable" }, 429); }
+  }
+
   if (pathname === "/api/admin/device/challenge" && request.method === "POST") {
     const body = await readBody(request);
     if (!body || typeof body.email !== "string" || typeof body.device_id !== "string") return json({ error: "invalid_request" }, 400);
