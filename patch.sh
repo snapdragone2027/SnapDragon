@@ -23,6 +23,12 @@ patch --dry-run --batch --forward --fuzz=3 -p1 -d "$WORK_DIR" < "$UPDATE_BUTTON_
 patch --batch --forward --fuzz=3 -p1 -d "$WORK_DIR" < "$UPDATE_BUTTON_PATCH"
 echo "Internal update button patch applied."
 
+OWNER_AD_ENDPOINTS_PATCH="${OWNER_AD_ENDPOINTS_PATCH:-SNAPDRAGON_OWNER_AD_ENDPOINTS_DISABLE.patch}"
+test -f "$OWNER_AD_ENDPOINTS_PATCH" || { echo "Missing SnapDragon owner ad-endpoint patch: $OWNER_AD_ENDPOINTS_PATCH" >&2; exit 1; }
+patch --dry-run --batch --forward --fuzz=0 -p1 -d "$WORK_DIR" < "$OWNER_AD_ENDPOINTS_PATCH"
+patch --batch --forward --fuzz=0 -p1 -d "$WORK_DIR" < "$OWNER_AD_ENDPOINTS_PATCH"
+echo "Legacy ad service endpoints disabled."
+
 # Guard the ad-removal pass against regressions in ordinary downloads.
 python3 scripts/validate-ad-removal.py "$WORK_DIR"
 
