@@ -65,10 +65,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           REQUESTED_RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || '' }}
+          EVENT_COMMIT_MESSAGE: ${{ github.event.head_commit.message || '' }}
         run: |
           set -euo pipefail
           PUBLISH=false
-          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] || { [ "${GITHUB_EVENT_NAME}" = "push" ] && [[ "${GITHUB_EVENT_HEAD_COMMIT_MESSAGE:-}" == *"[publish]"* ]]; }; then
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] || { [ "${GITHUB_EVENT_NAME}" = "push" ] && [[ "${EVENT_COMMIT_MESSAGE:-}" == *"[publish]"* ]]; }; then
             PUBLISH=true
           fi
 
