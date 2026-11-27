@@ -68,7 +68,7 @@ src = replace_method(src, r'(?ms)^\.method public final Z0\(\)V\n.*?^\.end metho
 src = replace_method(src, r'(?ms)^\.method public final c1\(\)V\n.*?^\.end method',
     ".method public final c1()V\n    .locals 0\n    return-void\n.end method", "vendor manual update check")
 # Do not display a false "up to date" status before the user checks GitHub.
-m1 = re.search(r'(?ms)^\\.method public final m1\\(\\)V\\n.*?^\\.end method', src)
+m1 = re.search(r'(?ms)^\.method public final m1\(\)V\n.*?^\.end method', src)
 if not m1:
     raise SystemExit("About row initializer m1() not found")
 m1_text = m1.group(0)
@@ -92,7 +92,7 @@ about.write_text(src, encoding="utf-8")
 manifest = root / "AndroidManifest.xml"
 xml = manifest.read_text(encoding="utf-8")
 if "android.permission.REQUEST_INSTALL_PACKAGES" not in xml:
-    xml = re.sub(r'(<application\b)', '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n\1', xml, count=1)
+    xml = re.sub(r'(<application\\b)', lambda m: '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\\n' + m.group(1), xml, count=1)
 receiver = '    <receiver android:name="com.snaptube.premium.updater.GitHubUpdater$InstallResultReceiver" android:exported="false" />\n'
 if "GitHubUpdater$InstallResultReceiver" not in xml:
     xml = xml.replace("</application>", receiver + "</application>", 1)
