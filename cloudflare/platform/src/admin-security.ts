@@ -9,6 +9,7 @@ const REFRESH_TTL = 14 * 24 * 60 * 60;
 const MFA_AAD = enc.encode("SnapDragon/admin-mfa/totp/v1\0");
 const DEVICE_DOMAIN = enc.encode("SnapDragon-Admin-Device-Proof-v1\0");
 const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const DUMMY_PASSWORD_HASH = "pbkdf2-sha256$310000$AAECAwQFBgcICQoLDA0ODw$ZoRkR_hHXxmOXYWDOc_fa1CQSZnkzB83wirNi09DGho";
 
 type Admin = { admin_id: string; email: string };
 type Challenge = { challenge_id: string; admin_id: string; device_id: string; nonce_hash: Uint8Array; purpose: string; expires_at: string };
@@ -281,7 +282,7 @@ export async function handleAdminSecurity(request: Request, env: Env, pathname: 
     const throttle = await env.DB.prepare("SELECT failure_count,blocked_until FROM platform_login_throttles WHERE throttle_key=?1").bind(throttleKey).first<{ failure_count: number; blocked_until: string | null }>();
     if (throttle?.blocked_until && Date.parse(throttle.blocked_until) > Date.now()) return json({ error: "login_temporarily_blocked" }, 429, { "Retry-After": "900" });
     const admin = await env.DB.prepare("SELECT admin_id,email,password_hash FROM platform_admins WHERE email=?1 COLLATE NOCASE AND status='active'").bind(email).first<Admin & { password_hash: string }>();
-    const passOk = admin ? await verifyPassword(body.password, admin.password_hash) : await verifyPassword(body.password, "$pbkdf2-sha256$");
+    const passOk = admin ? await verifyPassword(body.password, admin.password_hash) : await verifyPassword(body.password, DUMMY_PASSWORD_HASH);
     if (!admin || !passOk) {
       await env.DB.prepare("INSERT INTO platform_login_throttles (throttle_key,failure_count,window_started_at,blocked_until) VALUES (?1,1,strftime('%Y-%m-%dT%H:%M:%fZ','now'),NULL) ON CONFLICT(throttle_key) DO UPDATE SET failure_count=CASE WHEN window_started_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now','-15 minutes') THEN 1 ELSE failure_count+1 END,window_started_at=CASE WHEN window_started_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now','-15 minutes') THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE window_started_at END,blocked_until=CASE WHEN failure_count>=4 THEN strftime('%Y-%m-%dT%H:%M:%fZ','now','+15 minutes') ELSE blocked_until END").bind(throttleKey).run();
       return json({ error: "invalid_credentials" }, 401);
