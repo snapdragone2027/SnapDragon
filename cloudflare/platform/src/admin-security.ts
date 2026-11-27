@@ -255,13 +255,15 @@ export async function handleAdminSecurity(request: Request, env: Env, pathname: 
   if (pathname === "/api/admin/device/challenge" && request.method === "POST") {
     const body = await readBody(request);
     if (!body || typeof body.email !== "string" || typeof body.device_id !== "string") return json({ error: "invalid_request" }, 400);
+    const purpose = body.purpose === undefined ? "login" : body.purpose;
+    if (purpose !== "login" && purpose !== "refresh") return json({ error: "invalid_request" }, 400);
     const email = body.email.trim().toLowerCase();
     const row = await env.DB.prepare("SELECT a.admin_id,d.device_id FROM platform_admins a JOIN platform_admin_devices d ON d.admin_id=a.admin_id WHERE a.email=?1 COLLATE NOCASE AND a.status='active' AND d.device_id=?2 AND d.revoked_at IS NULL AND d.last_seen_at IS NOT NULL")
       .bind(email, body.device_id).first<{ admin_id: string; device_id: string }>();
     if (!row) return json({ error: "challenge_unavailable" }, 401);
     try {
-      const ch = await issueChallenge(env, row.admin_id, row.device_id, "login");
-      return json({ challenge_id: ch.id, nonce: b64u(ch.nonce), purpose: "login", expires_at: ch.expires });
+      const ch = await issueChallenge(env, row.admin_id, row.device_id, purpose);
+      return json({ challenge_id: ch.id, nonce: b64u(ch.nonce), purpose, expires_at: ch.expires });
     } catch { return json({ error: "challenge_unavailable" }, 429); }
   }
 
