@@ -26,12 +26,12 @@ if len(matches) != 1:
     raise SystemExit(f"Expected one AppCoordinatorUtil.smali; found {len(matches)}")
 p = matches[0]
 s = p.read_text(encoding="utf-8")
-sig = r'(?ms)^\\.method public static final s\\(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lo/z84;\\)Z\\n.*?^\\.end method'
-replacement = (".method public static final s(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lo/z84;)Z\\n"
-               "    .locals 1\\n"
-               "    invoke-interface {p6}, Lo/z84;->invoke()Ljava/lang/Object;\\n"
-               "    const/4 v0, 0x0\\n"
-               "    return v0\\n"
+sig = r'(?ms)^\.method public static final s\(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lo/z84;\)Z\n.*?^\.end method'
+replacement = (".method public static final s(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lo/z84;)Z\n"
+               "    .locals 1\n"
+               "    invoke-interface {p6}, Lo/z84;->invoke()Ljava/lang/Object;\n"
+               "    const/4 v0, 0x0\n"
+               "    return v0\n"
                ".end method")
 s, count = re.subn(sig, replacement, s)
 if count != 1:
