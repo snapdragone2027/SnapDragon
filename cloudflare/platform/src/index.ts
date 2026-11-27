@@ -5,6 +5,9 @@ export interface Env {
   DB: D1Database;
   DASHBOARD_ORIGIN?: string;
   BOOTSTRAP_SECRET?: string;
+  UPDATE_VERSION?: string;
+  UPDATE_APK_URL?: string;
+  UPDATE_NOTES?: string;
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -43,6 +46,27 @@ export default {
         return withHeaders(new Response(null, { status: 403 }));
       }
       return withHeaders(new Response(null, { status: 204 }), origin, allowedOrigin);
+    }
+
+    // Customer app update endpoints. Configure variables only after a signed APK is published.
+    if (url.pathname === "/api/app/update" && request.method === "GET") {
+      const version = env.UPDATE_VERSION?.trim();
+      const apkUrl = env.UPDATE_APK_URL?.trim();
+      if (!version || !apkUrl || !apkUrl.startsWith("https://")) {
+        return withHeaders(Response.json({ error: "updates_not_configured" }, { status: 503 }), origin, allowedOrigin);
+      }
+      return withHeaders(Response.json({ app: "SnapDragon", package: "com.snapdragon.customer", version, apk_url: apkUrl, notes: env.UPDATE_NOTES ?? "" }), origin, allowedOrigin);
+    }
+
+    if (url.pathname === "/update" && request.method === "GET") {
+      const version = env.UPDATE_VERSION?.trim();
+      const apkUrl = env.UPDATE_APK_URL?.trim();
+      if (!version || !apkUrl || !apkUrl.startsWith("https://")) {
+        return withHeaders(new Response("SnapDragon updates are not configured yet.", { status: 503 }), origin, allowedOrigin);
+      }
+      const esc = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SnapDragon Update</title><body style="font:16px system-ui;max-width:560px;margin:48px auto;padding:0 20px"><h1>SnapDragon</h1><p>Available version: <b>${esc(version)}</b></p><p>${esc(env.UPDATE_NOTES ?? "")}</p><p><a href="${esc(apkUrl)}" rel="noopener">Download SnapDragon update</a></p></body></html>`;
+      return withHeaders(new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } }), origin, allowedOrigin);
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
