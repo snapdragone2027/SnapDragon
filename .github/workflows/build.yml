@@ -6,11 +6,11 @@ on:
       release_tag:
         description: 'Release tag to attach the APK to (for example v1.0)'
         required: false
-        default: 'v76571501'
+        default: 'v76571502'
   release:
     types: [published]
   push:
-    branches: [main]
+    branches: [main, work/snapdragon-completion]
   pull_request:
     branches: [main]
 
@@ -63,10 +63,10 @@ jobs:
         run: bash sign.sh unsigned_snapdragon.apk
 
       - name: Publish APK to public releases repository
-        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        if: (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') || github.ref == 'refs/heads/work/snapdragon-completion'
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || 'v76571502' }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
             echo "::error::Add RELEASES_TOKEN in the private SnapDragon repository secrets."
