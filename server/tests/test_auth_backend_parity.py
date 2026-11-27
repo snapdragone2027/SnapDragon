@@ -79,12 +79,12 @@ def test_postgres_and_d1_authorization_decisions_match():
                            (future if access_live else past, token_id))
 
                 d1.execute("UPDATE platform_admins SET status=? WHERE admin_id=?", (admin_status, str(admin_id)))
-                d1.execute("UPDATE platform_admin_refresh_sessions SET revoked_at=?,expires_at=? WHERE session_id=?",
-                           (datetime.now(timezone.utc).isoformat() if revoked else None, future_text if session_live else past_text, str(session_id)))
+                d1.execute("UPDATE platform_admin_refresh_sessions SET revoked_at=?,created_at=?,expires_at=? WHERE session_id=?",
+                           (datetime.now(timezone.utc).isoformat() if revoked else None, "2026-01-01T00:00:00.000Z" if session_live else past_text, future_text if session_live else past_text, str(session_id)))
                 d1.execute("UPDATE platform_admin_devices SET revoked_at=? WHERE device_id=?",
                            (datetime.now(timezone.utc).isoformat() if device_revoked else None, str(device_id)))
-                d1.execute("UPDATE platform_admin_access_tokens SET expires_at=? WHERE token_id=?",
-                           (future_text if access_live else past_text, str(token_id)))
+                d1.execute("UPDATE platform_admin_access_tokens SET created_at=?,expires_at=? WHERE token_id=?",
+                           ("2026-01-01T00:00:00.000Z" if access_live else past_text, future_text if access_live else past_text, str(token_id)))
 
                 pg_allowed = authenticate_access_token(pg, token=token) is not None
                 d1_allowed = d1.execute(d1_query, (token_hash,)).fetchone() is not None
