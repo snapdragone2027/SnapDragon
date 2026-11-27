@@ -338,7 +338,8 @@ export async function handleAdminSecurity(request: Request, env: Env, pathname: 
       ];
       const results = await env.DB.batch(statements);
       if ((results[0]?.meta?.changes ?? 0) !== 1 || (results[1]?.meta?.changes ?? 0) !== 1 || (results[2]?.meta?.changes ?? 0) !== 1) return json({ error: "challenge_replayed_or_mfa_invalid" }, 409);
-      return json({ status: "recovered", device_id: body.device_id, recovery_codes: recoveryCodes });
+      const issued = await issueDeviceCredentials(env, adminId, body.device_id, "admin.recovery.session_created");
+      return json({ ...issued.body, device_id: body.device_id, recovery_codes: recoveryCodes }, 200, { "Set-Cookie": issued.setCookie });
     }
     if (!signedInAdmin) return json({ error: "unauthorized" }, 401);
     const results = await env.DB.batch([
@@ -347,7 +348,8 @@ export async function handleAdminSecurity(request: Request, env: Env, pathname: 
       env.DB.prepare("INSERT INTO platform_audit_events (event_id,actor_admin_id,action,resource_type,resource_id,outcome) SELECT ?1,?2,'admin.device.enrolled','admin_device',?3,'success' WHERE EXISTS (SELECT 1 FROM platform_admin_devices WHERE device_id=?3 AND last_seen_at=?4)").bind(crypto.randomUUID(), adminId, body.device_id, marker)
     ]);
     if ((results[0]?.meta?.changes ?? 0) !== 1 || (results[1]?.meta?.changes ?? 0) !== 1) return json({ error: "challenge_replayed" }, 409);
-    return json({ status: "trusted", device_id: body.device_id });
+    const issued = await issueDeviceCredentials(env, adminId, body.device_id, "admin.device.enrollment_session_created");
+    return json({ ...issued.body, device_id: body.device_id }, 200, { "Set-Cookie": issued.setCookie });
   }
 
   if (pathname === "/api/admin/device/recover" && request.method === "POST") {
