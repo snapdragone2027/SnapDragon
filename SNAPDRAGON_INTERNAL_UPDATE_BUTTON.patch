@@ -72,3 +72,40 @@
      <string name="setting_dialog_content_update">جارٍ التحقق من التحديث…</string>
      <string name="setting_download_data">التنزيل عبر بيانات الهاتف المحمول</string>
      <string name="setting_download_data_desc">سيتم تنزيل الوسائط باستخدام بيانات الجوال</string>
+
+--- a/smali_classes4/com/snaptube/premium/user/activity/MeAboutActivity.smali
++++ b/smali_classes4/com/snaptube/premium/user/activity/MeAboutActivity.smali
+@@ -262,13 +262,25 @@
+ .method public static final n1(Lcom/snaptube/premium/user/activity/MeAboutActivity;Landroid/view/View;)Lo/kib;
+-    .locals 1
++    .locals 3
+
+     .line 1
+     const-string v0, "it"
+
+     .line 2
+     .line 3
+     invoke-static {p1, v0}, Lo/nb5;->g(Ljava/lang/Object;Ljava/lang/String;)V
+
+     .line 4
+     .line 5
+-    invoke-virtual {p0}, Lcom/snaptube/premium/user/activity/MeAboutActivity;->c1()V
++    # Open the SnapDragon-owned update page.
++    new-instance v0, Landroid/content/Intent;
++
++    const-string v1, "android.intent.action.VIEW"
++
++    const-string v2, "https://snapdragon-cloud-platform-2026.bbtt77290.workers.dev/update"
++
++    invoke-static {v2}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;
++
++    move-result-object v2
++
++    invoke-direct {v0, v1, v2}, Landroid/content/Intent;-><init>(Ljava/lang/String;Landroid/net/Uri;)V
++
++    invoke-virtual {p0, v0}, Landroid/app/Activity;->startActivity(Landroid/content/Intent;)V
+
+     .line 7
+     .line 8
+     .line 9
+     sget-object p0, Lo/kib;->a:Lo/kib;
