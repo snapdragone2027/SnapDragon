@@ -17,6 +17,29 @@ patch --dry-run --batch --forward --fuzz=3 -p1 -d "$WORK_DIR" < "$PATCH_FILE"
 patch --batch --forward --fuzz=3 -p1 -d "$WORK_DIR" < "$PATCH_FILE"
 echo "Integrated SnapDragon ad-removal patch applied."
 
+# Prevent legacy migration routing from sending normal downloads to Snaptube installation.
+python3 - "$WORK_DIR" <<'PY'
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+matches = list(root.glob("smali*/com/snaptube/premium/utils/AppCoordinatorUtil.smali"))
+if len(matches) != 1:
+    raise SystemExit(f"Expected one AppCoordinatorUtil.smali; found {len(matches)}")
+p = matches[0]
+s = p.read_text(encoding="utf-8")
+sig = r'(?ms)^\\.method public static final s\\(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lo/z84;\\)Z\\n.*?^\\.end method'
+replacement = (".method public static final s(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lo/z84;)Z\\n"
+               "    .locals 1\\n"
+               "    invoke-interface {p6}, Lo/z84;->invoke()Ljava/lang/Object;\\n"
+               "    const/4 v0, 0x0\\n"
+               "    return v0\\n"
+               ".end method")
+s, count = re.subn(sig, replacement, s)
+if count != 1:
+    raise SystemExit(f"Expected one AppCoordinatorUtil migration method; found {count}")
+p.write_text(s, encoding="utf-8")
+print("Legacy migration redirect disabled; original download callback retained.")
+PY
+
 # Enable the existing About > Update row and expose its localized label.
 INTERNAL_UPDATE_PATCH="${INTERNAL_UPDATE_PATCH:-SNAPDRAGON_INTERNAL_UPDATE_BUTTON.patch}"
 test -f "$INTERNAL_UPDATE_PATCH" || { echo "Missing internal update UI patch: $INTERNAL_UPDATE_PATCH" >&2; exit 1; }
