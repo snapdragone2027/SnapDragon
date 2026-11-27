@@ -44,6 +44,9 @@ jobs:
       - name: Inventory update, billing, and subscription features
         run: bash scripts/inventory-customer-features.sh
 
+      - name: Print customer feature inventory
+        run: cat reports/customer-feature-inventory.txt
+
       - name: Apply customer patches and build unsigned APK
         env:
           APK_PATH: base.apk
