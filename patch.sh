@@ -93,7 +93,7 @@ about.write_text(src, encoding="utf-8")
 # Accept only the known source version or the already-targeted release version.
 manifest = root / "AndroidManifest.xml"
 ms = manifest.read_text(encoding="utf-8")
-matches = list(re.finditer(r'\\bversionCode\\s*=\\s*["\\'](\\d+)["\\']', ms, flags=re.I))
+matches = list(re.finditer(r'\bversionCode\s*=\s*["\'](\d+)["\']', ms, flags=re.I))
 if len(matches) != 1:
     candidates = [line.strip() for line in ms.splitlines() if "versionCode" in line]
     raise SystemExit(f"Expected one numeric versionCode attribute; found {len(matches)}. Candidates: {candidates!r}")
