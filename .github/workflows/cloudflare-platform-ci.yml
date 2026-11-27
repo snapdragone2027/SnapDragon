@@ -3,6 +3,7 @@ name: SnapDragon Cloud CI
 on:
   push:
     branches:
+      - main
       - cloudflare/snapdragon-platform-foundation
     paths:
       - "cloudflare/platform/**"
