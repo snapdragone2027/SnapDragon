@@ -314,6 +314,9 @@ s = re.sub(r'(android:label=")(?!@string/)[^"]*(")',
 manifest.write_text(s, encoding="utf-8")
 PY
 
+# Relocate the app-owned Java namespace only after all original-path patches are complete.
+python3 scripts/relocate-internal-namespace.py "$WORK_DIR"
+
 apktool b "$WORK_DIR" -o "$OUT_APK"
 
 # Compile the small native updater into an additional multidex file.
@@ -324,7 +327,7 @@ UPDATER_DEX="updater_dex"
 rm -rf "$UPDATER_CLASSES" "$UPDATER_DEX"
 mkdir -p "$UPDATER_CLASSES" "$UPDATER_DEX"
 javac -source 8 -target 8 -classpath "$ANDROID_JAR" -d "$UPDATER_CLASSES" updater/GitHubUpdater.java
-d8 --lib "$ANDROID_JAR" --min-api 21 --output "$UPDATER_DEX" "$UPDATER_CLASSES"/com/snaptube/premium/updater/*.class
+d8 --lib "$ANDROID_JAR" --min-api 21 --output "$UPDATER_DEX" "$UPDATER_CLASSES"/com/snapdragon/client/updater/*.class
 DEX_COUNT=$(find "$WORK_DIR" -maxdepth 1 -type d -name 'smali*' | wc -l | tr -d ' ')
 NEXT_DEX=$((DEX_COUNT + 1))
 cp "$UPDATER_DEX/classes.dex" "classes${NEXT_DEX}.dex"
