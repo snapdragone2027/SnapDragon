@@ -115,6 +115,161 @@ if current in (76571501, 76571502):
     ys = ys[:match.start(3)] + "76571506" + ys[match.end(3):]
 elif current != 76571506:
     raise SystemExit(f"Unexpected source versionCode {current}; refusing to build under v76571506")
+ys, vn_count = re.subn(r'(?m)^(\\s*versionName:\\s*).+
+print("About update now uses the native SnapDragon GitHub updater.")
+PY
+
+# Attach the existing About row listener during page creation, independent of update callbacks.
+python3 - "$WORK_DIR" <<'PY'
+import pathlib, re, sys
+p = pathlib.Path(sys.argv[1]) / "smali_classes4/com/snaptube/premium/user/activity/MeAboutActivity.smali"
+src = p.read_text(encoding="utf-8")
+pattern = r'(?ms)^\.method public onCreate\(Landroid/os/Bundle;\)V\n.*?^\.end method'
+m = re.search(pattern, src)
+if not m:
+    raise SystemExit("MeAboutActivity.onCreate not found; refusing to build")
+method = m.group(0)
+if "MeAboutActivity;->m1()V" not in method:
+    lines = method.splitlines()
+    positions = [i for i, line in enumerate(lines) if line.strip() == "return-void"]
+    if len(positions) != 1:
+        raise SystemExit(f"Expected one onCreate return-void; found {len(positions)}")
+    i = positions[0]
+    lines[i:i] = [
+        "    # Attach SnapDragon GitHub update action after view initialization.",
+        "    invoke-virtual {p0}, Lcom/snaptube/premium/user/activity/MeAboutActivity;->m1()V"
+    ]
+    method = "\n".join(lines)
+    src = src[:m.start()] + method + src[m.end():]
+    p.write_text(src, encoding="utf-8")
+print("About update row listener attached without waiting for vendor updater.")
+PY
+
+# Keep the normal video-format/download callback running instead of redirecting
+# DOWNLOAD_CHOOSE_FORMAT into the vendor's cross-package migration/install flow.
+python3 - "$WORK_DIR" <<'PY'
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+path = root / "smali_classes4/com/snaptube/premium/utils/AppCoordinatorUtil.smali"
+if not path.exists():
+    raise SystemExit("AppCoordinatorUtil Smali not found; refusing to build")
+src = path.read_text(encoding="utf-8")
+sig = (r'(?ms)^\.method public static final s\('
+       r'Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;'
+       r'Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lo/z84;\)Z\n'
+       r'.*?^\.end method')
+replacement = (
+    ".method public static final s(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lo/z84;)Z\n"
+    "    .locals 1\n"
+    "    invoke-interface {p6}, Lo/z84;->invoke()Ljava/lang/Object;\n"
+    "    const/4 v0, 0x0\n"
+    "    return v0\n"
+    ".end method"
+)
+src, count = re.subn(sig, replacement, src)
+if count != 1:
+    raise SystemExit(f"Expected exactly one DOWNLOAD_CHOOSE_FORMAT coordinator method, found {count}; refusing to build")
+path.write_text(src, encoding="utf-8")
+print("Disabled vendor package migration for DOWNLOAD_CHOOSE_FORMAT; normal download callback is preserved.")
+PY
+
+
+# Disable app-owned splash ad entry points and cross-promotion guide placements.
+python3 - "$WORK_DIR" <<'PY'
+import json, pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+
+guide = root / "assets/ads_guide.json"
+if not guide.exists():
+    raise SystemExit("ads_guide.json not found; refusing to build")
+data = json.loads(guide.read_text(encoding="utf-8"))
+disabled = 0
+for item in data.get("data", []):
+    value = item.get("value")
+    if isinstance(value, dict) and value.get("enabled") is True:
+        value["enabled"] = False
+        disabled += 1
+if disabled < 1:
+    raise SystemExit("No enabled ad-guide placements found; refusing to build")
+guide.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+
+def replace_method(path, signature, replacement, label):
+    p = root / path
+    if not p.exists():
+        raise SystemExit(f"{label} Smali not found; refusing to build")
+    src = p.read_text(encoding="utf-8")
+    src, count = re.subn(signature, replacement, src)
+    if count != 1:
+        raise SystemExit(f"Expected exactly one {label} method, found {count}; refusing to build")
+    p.write_text(src, encoding="utf-8")
+
+replace_method(
+    "smali_classes4/com/snaptube/premium/ads/splash/HotSplashAdManager.smali",
+    r'(?ms)^\.method public static final p\(\)Z\n.*?^\.end method',
+    ".method public static final p()Z\n    .locals 1\n    const/4 v0, 0x0\n    return v0\n.end method",
+    "hot-splash eligibility"
+)
+replace_method(
+    "smali_classes4/com/snaptube/premium/ads/SplashAdManager.smali",
+    r'(?ms)^\.method public z0\(\)Z\n.*?^\.end method',
+    ".method public z0()Z\n    .locals 1\n    const/4 v0, 0x0\n    return v0\n.end method",
+    "startup-splash eligibility"
+)
+print(f"Disabled {disabled} ad-guide placements and both app-owned splash entry points.")
+PY
+
+
+OWNER_AD_ENDPOINTS_PATCH="${OWNER_AD_ENDPOINTS_PATCH:-SNAPDRAGON_OWNER_AD_ENDPOINTS_DISABLE.patch}"
+test -f "$OWNER_AD_ENDPOINTS_PATCH" || { echo "Missing SnapDragon owner ad-endpoint patch: $OWNER_AD_ENDPOINTS_PATCH" >&2; exit 1; }
+patch --dry-run --batch --forward --fuzz=0 -p1 -d "$WORK_DIR" < "$OWNER_AD_ENDPOINTS_PATCH"
+patch --batch --forward --fuzz=0 -p1 -d "$WORK_DIR" < "$OWNER_AD_ENDPOINTS_PATCH"
+echo "Legacy ad service endpoints disabled."
+
+# Guard the ad-removal pass against regressions in ordinary downloads.
+python3 scripts/validate-ad-removal.py "$WORK_DIR"
+
+python3 - "$WORK_DIR" "$NEW_NAME" <<'PY'
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+label = sys.argv[2]
+for p in root.glob("res/**/strings.xml"):
+    s = p.read_text(encoding="utf-8")
+    for key in ("app_name", "appName", "application_name", "launcher_name", "app_label"):
+        s = re.sub(r'(<string name="' + re.escape(key) + r'"[^>]*>)[^<]*(</string>)',
+                   lambda m: m.group(1) + label + m.group(2), s)
+    p.write_text(s, encoding="utf-8")
+manifest = root / "AndroidManifest.xml"
+s = manifest.read_text(encoding="utf-8")
+s = re.sub(r'(android:label=")(?!@string/)[^"]*(")',
+           lambda m: m.group(1) + label + m.group(2), s)
+manifest.write_text(s, encoding="utf-8")
+PY
+
+apktool b "$WORK_DIR" -o "$OUT_APK"
+
+# Compile the small native updater into an additional multidex file.
+ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+test -f "$ANDROID_JAR" || { echo "Missing Android platform jar: $ANDROID_JAR" >&2; exit 1; }
+UPDATER_CLASSES="updater_classes"
+UPDATER_DEX="updater_dex"
+rm -rf "$UPDATER_CLASSES" "$UPDATER_DEX"
+mkdir -p "$UPDATER_CLASSES" "$UPDATER_DEX"
+javac -source 8 -target 8 -classpath "$ANDROID_JAR" -d "$UPDATER_CLASSES" updater/GitHubUpdater.java
+d8 --lib "$ANDROID_JAR" --min-api 21 --output "$UPDATER_DEX" "$UPDATER_CLASSES"/com/snaptube/premium/updater/*.class
+DEX_COUNT=$(find "$WORK_DIR" -maxdepth 1 -type d -name 'smali*' | wc -l | tr -d ' ')
+NEXT_DEX=$((DEX_COUNT + 1))
+cp "$UPDATER_DEX/classes.dex" "classes${NEXT_DEX}.dex"
+(
+  cd "$(dirname "$OUT_APK")"
+  zip -q "$(basename "$OUT_APK")" "classes${NEXT_DEX}.dex"
+)
+rm -f "classes${NEXT_DEX}.dex"
+echo "Native GitHub updater added as classes${NEXT_DEX}.dex."
+echo "Built $OUT_APK"
+,
+                        lambda m: m.group(1) + "7.65.1.76571506", ys, count=1)
+if vn_count != 1:
+    raise SystemExit("Expected one versionName in apktool.yml")
 meta.write_text(ys, encoding="utf-8")
 print("About update now uses the native SnapDragon GitHub updater.")
 PY
