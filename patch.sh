@@ -61,33 +61,20 @@ if "MeAboutActivity;->Z0()V" not in method:
     raise SystemExit("Expected Z0() initialization not found; refusing to build")
 if "MeAboutActivity;->m1()V" in method:
     raise SystemExit("m1() already exists in onCreate; refusing duplicate insertion")
-if not re.search(r'(?m)^    return-void
-OWNER_AD_ENDPOINTS_PATCH="${OWNER_AD_ENDPOINTS_PATCH:-SNAPDRAGON_OWNER_AD_ENDPOINTS_DISABLE.patch}"
-test -f "$OWNER_AD_ENDPOINTS_PATCH" || { echo "Missing SnapDragon owner ad-endpoint patch: $OWNER_AD_ENDPOINTS_PATCH" >&2; exit 1; }
-patch --dry-run --batch --forward --fuzz=0 -p1 -d "$WORK_DIR" < "$OWNER_AD_ENDPOINTS_PATCH"
-patch --batch --forward --fuzz=0 -p1 -d "$WORK_DIR" < "$OWNER_AD_ENDPOINTS_PATCH"
-echo "Legacy ad service endpoints disabled."
-
-# Guard the ad-removal pass against regressions in ordinary downloads.
-python3 scripts/validate-ad-removal.py "$WORK_DIR"
-
-python3 - "$WORK_DIR" "$NEW_NAME" <<'PY'
-import pathlib, re, sys
-root = pathlib.Path(sys.argv[1])
-label = sys.argv[2]
-for p in root.glob("res/**/strings.xml"):
-    s = p.read_text(encoding="utf-8")
-    for key in ("app_name", "appName", "application_name", "launcher_name", "app_label"):
-        s = re.sub(r'(<string name="' + re.escape(key) + r'"[^>]*>)[^<]*(</string>)',
-                   lambda m: m.group(1) + label + m.group(2), s)
-    p.write_text(s, encoding="utf-8")
-manifest = root / "AndroidManifest.xml"
-s = manifest.read_text(encoding="utf-8")
-s = re.sub(r'(android:label=")(?!@string/)[^"]*(")',
-           lambda m: m.group(1) + label + m.group(2), s)
-manifest.write_text(s, encoding="utf-8")
+lines = method.splitlines()
+positions = [i for i, line in enumerate(lines) if line.strip() == "return-void"]
+if len(positions) != 1:
+    raise SystemExit(f"Expected one onCreate return-void; found {len(positions)}")
+i = positions[0]
+lines[i:i] = [
+    "    # Refresh update row after Z0() has initialized its loading state.",
+    "    invoke-virtual {p0}, Lcom/snaptube/premium/user/activity/MeAboutActivity;->m1()V"
+]
+method = "\n".join(lines)
+src = src[:m.start()] + method + src[m.end():]
+p.write_text(src, encoding="utf-8")
+print("About update row refresh placed after Z0() and onCreate initialization.")
 PY
-
 # Remove the stock self-upgrade entry points without touching download/install flows.
 python3 - "$WORK_DIR" <<'PY'
 import pathlib, re, sys
