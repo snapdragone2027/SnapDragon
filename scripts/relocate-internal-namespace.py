@@ -48,7 +48,6 @@ def merge_tree(source, destination):
         target = destination / child.name
         if child.is_dir():
             merge_tree(child, target)
-            child.rmdir()
         else:
             if target.exists():
                 if target.is_file() and child.is_file() and target.read_bytes() == child.read_bytes():
