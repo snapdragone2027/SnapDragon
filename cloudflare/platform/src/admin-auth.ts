@@ -265,7 +265,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     if (!admin) return json({ error: "unauthorized" }, 401);
     const url = new URL(request.url);
     const rawLimit = url.searchParams.get("limit") ?? "25";
-    if (!/^\\d{1,2}$/.test(rawLimit)) return json({ error: "invalid_pagination" }, 400);
+    if (!/^\d{1,2}$/.test(rawLimit)) return json({ error: "invalid_pagination" }, 400);
     const limit = Number(rawLimit);
     if (limit < 1 || limit > 50) return json({ error: "invalid_pagination" }, 400);
     const result = await env.DB.prepare(
@@ -278,7 +278,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     return json({ status: "ok", deployments: result.results ?? [] });
   }
 
-  const serviceMatch = pathname.match(/^\\/api\\/admin\\/services\\/([0-9a-f-]{36})$/i);
+  const serviceMatch = pathname.match(/^\/api\/admin\/services\/([0-9a-f-]{36})$/i);
   if (serviceMatch && request.method === "PATCH") {
     const admin = await currentAdmin(request, env);
     if (!admin) return json({ error: "unauthorized" }, 401);
@@ -308,7 +308,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
         serviceName.trim().length > 64 || !/^[A-Za-z0-9][A-Za-z0-9 _.-]*$/.test(serviceName.trim()) ||
         typeof serviceStatus !== "string" ||
         !["unconfigured", "configured", "healthy", "degraded", "disabled"].includes(serviceStatus) ||
-        (repository !== null && (typeof repository !== "string" || !/^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$/.test(repository))) ||
+        (repository !== null && (typeof repository !== "string" || !/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(repository))) ||
         (branch !== null && (typeof branch !== "string" || branch.length > 120 || !/^[A-Za-z0-9_./-]+$/.test(branch))) ||
         (publicUrl !== null && (typeof publicUrl !== "string" || (() => {
           try { return new URL(publicUrl).protocol !== "https:"; } catch { return true; }
