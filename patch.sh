@@ -93,7 +93,7 @@ about.write_text(src, encoding="utf-8")
 # Accept only the known source version or the already-targeted release version.
 manifest = root / "AndroidManifest.xml"
 ms = manifest.read_text(encoding="utf-8")
-versions = re.findall(r'android:versionCode="(\\d+)"', ms)
+versions = re.findall(r'android:versionCode="(\d+)"', ms)
 if len(versions) != 1:
     raise SystemExit(f"Expected exactly one numeric versionCode; found {versions!r}")
 current = int(versions[0])
