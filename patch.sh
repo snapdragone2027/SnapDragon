@@ -94,16 +94,16 @@ path = root / "smali_classes4/com/snaptube/premium/utils/AppCoordinatorUtil.smal
 if not path.exists():
     raise SystemExit("AppCoordinatorUtil Smali not found; refusing to build")
 src = path.read_text(encoding="utf-8")
-sig = (r'(?ms)^\\.method public static final s\\('
+sig = (r'(?ms)^\.method public static final s\('
        r'Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;'
-       r'Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lo/z84;\\)Z\\n'
-       r'.*?^\\.end method')
+       r'Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lo/z84;\)Z\n'
+       r'.*?^\.end method')
 replacement = (
-    ".method public static final s(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lo/z84;)Z\\n"
-    "    .locals 1\\n"
-    "    invoke-interface {p6}, Lo/z84;->invoke()Ljava/lang/Object;\\n"
-    "    const/4 v0, 0x0\\n"
-    "    return v0\\n"
+    ".method public static final s(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lo/z84;)Z\n"
+    "    .locals 1\n"
+    "    invoke-interface {p6}, Lo/z84;->invoke()Ljava/lang/Object;\n"
+    "    const/4 v0, 0x0\n"
+    "    return v0\n"
     ".end method"
 )
 src, count = re.subn(sig, replacement, src)
