@@ -65,8 +65,9 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
                 pending.legacyToken,
             )
             val deviceId = enrollment.getString("device_id")
-            val challengeId = enrollment.getString("challenge_id")
-            val nonce = enrollment.getString("nonce")
+            val challenge = post("/api/admin/security/devices/challenge", JSONObject().put("device_id", deviceId), pending.legacyToken)
+            val challengeId = challenge.getString("challenge_id")
+            val nonce = challenge.getString("nonce")
             val signature = DeviceKeyManager.signChallenge(challengeId, decodeBase64Url(nonce), "initial_enrollment")
             val confirmed = post(
                 "/api/admin/security/devices/confirm",
@@ -122,11 +123,14 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
 
     suspend fun finishRecovery(pending: RecoveryPreparation, totpCode: String): Credentials = withContext(Dispatchers.IO) {
         require(totpCode.matches(Regex("^[0-9]{6}$"))) { "أدخل رمز المصادقة المكوّن من 6 أرقام" }
-        val signature = DeviceKeyManager.signChallenge(pending.challengeId, decodeBase64Url(pending.nonce), "initial_enrollment")
+        val challenge = post("/api/admin/device/recover/challenge", JSONObject().put("email", pending.email).put("device_id", pending.deviceId))
+        val challengeId = challenge.getString("challenge_id")
+        val nonce = challenge.getString("nonce")
+        val signature = DeviceKeyManager.signChallenge(challengeId, decodeBase64Url(nonce), "initial_enrollment")
         val response = post(
             "/api/admin/security/devices/confirm",
-            JSONObject().put("device_id", pending.deviceId).put("challenge_id", pending.challengeId)
-                .put("nonce", pending.nonce).put("signature", signature).put("totp_code", totpCode),
+            JSONObject().put("device_id", pending.deviceId).put("challenge_id", challengeId)
+                .put("nonce", nonce).put("signature", signature).put("totp_code", totpCode),
         )
         credentials(response, pending.email, pending.deviceId, jsonStringList(response, "recovery_codes"))
     }
