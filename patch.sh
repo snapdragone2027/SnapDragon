@@ -45,6 +45,7 @@ PY
 python3 scripts/rebrand-customer-visible-strings.py "$WORK_DIR"
 python3 scripts/rename-customer-namespace.py "$WORK_DIR"
 python3 scripts/rename-customer-modules.py "$WORK_DIR"
+python3 scripts/integrate-github-updater.py "$WORK_DIR"
 
 # Keep APK versionCode aligned with the numeric GitHub release tag.
 if [ -n "${SNAPDRAGON_VERSION_CODE:-}" ]; then
@@ -85,6 +86,7 @@ print(f"Pre-build checks passed: {classes} Smali classes scanned across {len(sma
 PY
 
 apktool b "$WORK_DIR" -o "$OUT_APK"
+bash scripts/inject-github-updater-dex.sh "$OUT_APK"
 test -s "$OUT_APK"
 unzip -t "$OUT_APK" >/dev/null
 echo "Built unsigned identity-only customer APK: $OUT_APK"
