@@ -20,6 +20,11 @@ class RefreshTokenStore(context: Context) {
 
     @Synchronized
     fun save(token: String) {
+        save(token, preferences.getString(KEY_EMAIL, null).orEmpty(), preferences.getString(KEY_DEVICE_ID, null).orEmpty())
+    }
+
+    @Synchronized
+    fun save(token: String, email: String, deviceId: String) {
         require(token.startsWith("sd_rt_") && token.length in 60..128) {
             "Invalid refresh credential"
         }
@@ -31,6 +36,8 @@ class RefreshTokenStore(context: Context) {
         check(preferences.edit()
             .putString(KEY_IV, encodedIv)
             .putString(KEY_CIPHERTEXT, encodedCiphertext)
+            .putString(KEY_EMAIL, email)
+            .putString(KEY_DEVICE_ID, deviceId)
             .commit()) { "Unable to persist protected session" }
     }
 
@@ -54,6 +61,10 @@ class RefreshTokenStore(context: Context) {
             null
         }
     }
+
+    fun readEmail(): String? = preferences.getString(KEY_EMAIL, null)
+
+    fun readDeviceId(): String? = preferences.getString(KEY_DEVICE_ID, null)
 
     @Synchronized
     fun clear() {
@@ -85,5 +96,7 @@ class RefreshTokenStore(context: Context) {
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val KEY_IV = "refresh_iv"
         const val KEY_CIPHERTEXT = "refresh_ciphertext"
+        const val KEY_EMAIL = "admin_email"
+        const val KEY_DEVICE_ID = "admin_device_id"
     }
 }
