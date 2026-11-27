@@ -1,4 +1,4 @@
-package com.snaptube.premium.updater;
+package com.snapdragon.client.updater;
 
 import android.app.Activity;
 import android.app.PendingIntent;
