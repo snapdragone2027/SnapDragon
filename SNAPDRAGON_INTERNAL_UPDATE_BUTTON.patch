@@ -110,3 +110,11 @@
      .line 8
      .line 9
      sget-object p0, Lo/kib;->a:Lo/kib;
+
+@@ -285,6 +285,7 @@
+ 
+     invoke-direct {v0, v1, v2}, Landroid/content/Intent;-><init>(Ljava/lang/String;Landroid/net/Uri;)V
+ 
++    invoke-virtual {p0, v0}, Landroid/app/Activity;->startActivity(Landroid/content/Intent;)V
+ 
+     .line 7
