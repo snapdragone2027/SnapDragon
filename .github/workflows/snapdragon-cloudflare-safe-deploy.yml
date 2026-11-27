@@ -1,6 +1,12 @@
 name: SnapDragon Cloudflare Safe Deploy
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - "cloudflare/platform/**"
+      - ".github/workflows/snapdragon-cloudflare-safe-deploy.yml"
   workflow_dispatch:
 
 permissions:
@@ -20,7 +26,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: xo6000/SnapDragon
-          ref: admin/dashboard-update-release
+          ref: main
           persist-credentials: false
 
       - name: Set up Node.js
