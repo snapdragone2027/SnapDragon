@@ -20,12 +20,16 @@
      invoke-static {p0}, Lcom/tencent/matrix/util/DeviceUtil;->f(Landroid/content/Context;)J
  
      .line 30
-@@ -678,7 +682,7 @@
+@@ -678,7 +682,12 @@
      move-result-object v1
  
      .line 49
--    invoke-interface {v0, v3, v4, v1, p0}, Lo/uy7;->b(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)Lretrofit2/Call;
-+    invoke-interface {v0, v3, v4, v1, p0, v5}, Lo/uy7;->b(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;II)Lretrofit2/Call;
++    move-object p1, v3
++    move-object v2, v4
++    move-object v3, v1
++    move-object v1, p1
++    move v4, p0
++    invoke-interface/range {v0 .. v5}, Lo/uy7;->b(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;II)Lretrofit2/Call;
  
      .line 50
      .line 51
