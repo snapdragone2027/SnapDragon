@@ -130,12 +130,12 @@ if len(matches) != 1:
     raise SystemExit(f"Expected one numeric versionCode in apktool.yml; found {len(matches)}. Candidates: {candidates!r}")
 match = matches[0]
 current = int(match.group(3))
-if current == 76571501:
-    ys = ys[:match.start(3)] + "76571502" + ys[match.end(3):]
-elif current != 76571502:
-    raise SystemExit(f"Unexpected source versionCode {current}; refusing to publish under v76571502")
+if current in (76571501, 76571502):
+    ys = ys[:match.start(3)] + "76571503" + ys[match.end(3):]
+elif current != 76571503:
+    raise SystemExit(f"Unexpected source versionCode {current}; refusing to publish under v76571503")
 meta.write_text(ys, encoding="utf-8")
-print(f"About > Update opens the latest public SnapDragon APK; versionCode is {max(current, 76571502)}.")
+print(f"About > Update opens the latest public SnapDragon APK; versionCode is 76571503.")
 PY
 
 
