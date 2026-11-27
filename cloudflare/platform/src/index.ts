@@ -9,6 +9,8 @@ export interface Env {
   UPDATE_VERSION?: string;
   UPDATE_APK_URL?: string;
   UPDATE_NOTES?: string;
+  CUSTOMER_APP_PACKAGE?: string;
+  CUSTOMER_CONFIG_VERSION?: string;
   ADMIN_MFA_ENCRYPTION_KEY?: string;
 }
 
@@ -50,14 +52,57 @@ export default {
       return withHeaders(new Response(null, { status: 204 }), origin, allowedOrigin);
     }
 
-    // Customer app update endpoints. Configure variables only after a signed APK is published.
+    // First-party customer app bootstrap. No Firebase or legacy-provider credentials
+    // are returned to the client; the app talks directly to this SnapDragon API.
+    if (url.pathname === "/api/app/config" && request.method === "GET") {
+      return withHeaders(Response.json({
+        app: "SnapDragon",
+        api_version: "v1",
+        config_version: env.CUSTOMER_CONFIG_VERSION?.trim() || "1",
+        package_name: env.CUSTOMER_APP_PACKAGE?.trim() || null,
+        api_base_url: url.origin,
+        endpoints: {
+          config: "/api/app/config",
+          release: "/api/app/release"
+        },
+        capabilities: {
+          remote_config: true,
+          release_metadata: true,
+          device_registration: false,
+          push_notifications: false
+        }
+      }), origin, allowedOrigin);
+    }
+
+    if (url.pathname === "/api/app/release" && request.method === "GET") {
+      const version = env.UPDATE_VERSION?.trim();
+      const apkUrl = env.UPDATE_APK_URL?.trim();
+      if (!version || !apkUrl || !apkUrl.startsWith("https://")) {
+        return withHeaders(Response.json({ error: "updates_not_configured" }, { status: 503 }), origin, allowedOrigin);
+      }
+      return withHeaders(Response.json({
+        app: "SnapDragon",
+        package_name: env.CUSTOMER_APP_PACKAGE?.trim() || null,
+        version,
+        apk_url: apkUrl,
+        notes: env.UPDATE_NOTES ?? ""
+      }), origin, allowedOrigin);
+    }
+
+    // Backward-compatible route retained while the client is being migrated.
     if (url.pathname === "/api/app/update" && request.method === "GET") {
       const version = env.UPDATE_VERSION?.trim();
       const apkUrl = env.UPDATE_APK_URL?.trim();
       if (!version || !apkUrl || !apkUrl.startsWith("https://")) {
         return withHeaders(Response.json({ error: "updates_not_configured" }, { status: 503 }), origin, allowedOrigin);
       }
-      return withHeaders(Response.json({ app: "SnapDragon", package: "com.snapdragon.customer", version, apk_url: apkUrl, notes: env.UPDATE_NOTES ?? "" }), origin, allowedOrigin);
+      return withHeaders(Response.json({
+        app: "SnapDragon",
+        package: env.CUSTOMER_APP_PACKAGE?.trim() || null,
+        version,
+        apk_url: apkUrl,
+        notes: env.UPDATE_NOTES ?? ""
+      }), origin, allowedOrigin);
     }
 
     if (url.pathname === "/update" && request.method === "GET") {
