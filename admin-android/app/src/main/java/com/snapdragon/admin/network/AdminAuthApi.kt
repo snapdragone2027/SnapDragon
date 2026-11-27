@@ -1,6 +1,10 @@
 package com.snapdragon.admin.network
 
+import android.content.Context
+import android.os.Build
+import android.util.Base64
 import com.snapdragon.admin.BuildConfig
+import com.snapdragon.admin.security.DeviceKeyManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -11,7 +15,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
 
-/** One Cloudflare-backed identity and bearer session for the whole SnapDragon platform. */
+/** Native administrator authentication using Android Keystore device proof and Cloudflare sessions. */
 class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
     data class Credentials(
         val accessToken: String,
@@ -19,71 +23,162 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
         val sessionId: String,
         val accessExpiresAt: String,
         val refreshExpiresAt: String,
+        val email: String,
+        val deviceId: String,
+        val recoveryCodes: List<String> = emptyList(),
     )
 
-    suspend fun login(email: String, password: String): Credentials = withContext(Dispatchers.IO) {
+    data class LoginPreparation(
+        val email: String, val password: String, val legacyToken: String, val deviceId: String,
+        val mfaEnabled: Boolean, val deviceRegistered: Boolean, val provisioningUri: String?,
+    )
+
+    data class RecoveryPreparation(
+        val email: String, val deviceId: String, val challengeId: String, val nonce: String,
+        val provisioningUri: String,
+    )
+
+    suspend fun prepareLogin(context: Context, email: String, password: String): LoginPreparation = withContext(Dispatchers.IO) {
         require(email.isNotBlank()) { "اكتب البريد الإلكتروني" }
         require(password.isNotEmpty()) { "اكتب كلمة المرور" }
-        credentials(post("/api/admin/login", JSONObject()
-            .put("email", email.trim())
-            .put("password", password)))
+        val normalizedEmail = email.trim().lowercase()
+        val deviceId = DeviceKeyManager.deviceId(context)
+        val legacy = post("/api/admin/login", JSONObject().put("email", normalizedEmail).put("password", password))
+        val legacyToken = legacy.optString("_legacy_token")
+        require(legacyToken.isNotBlank()) { "تعذر إنشاء جلسة التهيئة الآمنة" }
+        val status = get("/api/admin/security/status?device_id=$deviceId", legacyToken)
+        val mfaEnabled = status.optBoolean("mfa_enabled", false)
+        val registered = status.optBoolean("device_registered", false)
+        val uri = if (mfaEnabled) null else post("/api/admin/security/mfa/setup", JSONObject(), legacyToken).getString("provisioning_uri")
+        LoginPreparation(normalizedEmail, password, legacyToken, deviceId, mfaEnabled, registered, uri)
     }
 
-    suspend fun bootstrap(email: String, password: String, setupCode: String): Credentials =
-        withContext(Dispatchers.IO) {
-            require(email.isNotBlank()) { "اكتب البريد الإلكتروني" }
-            require(password.length >= 12) { "كلمة المرور لازم تكون 12 حرفًا على الأقل" }
-            require(setupCode.length >= 32) { "أدخل رمز التأسيس" }
-            credentials(post(
-                "/api/admin/bootstrap",
-                JSONObject().put("email", email.trim()).put("password", password),
-                mapOf("X-SnapDragon-Bootstrap" to setupCode.trim()),
-            ))
+    suspend fun finishLogin(context: Context, pending: LoginPreparation, totpCode: String): Credentials = withContext(Dispatchers.IO) {
+        require(totpCode.matches(Regex("^[0-9]{6}$"))) { "أدخل رمز المصادقة المكوّن من 6 أرقام" }
+        val publicKey = DeviceKeyManager.publicKeyPem()
+        val label = Build.MODEL?.take(120)?.ifBlank { "Android device" } ?: "Android device"
+        if (!pending.mfaEnabled) {
+            val enrollment = post(
+                "/api/admin/security/mfa/verify",
+                JSONObject().put("code", totpCode).put("label", label).put("algorithm", "P-256").put("public_key_pem", publicKey),
+                pending.legacyToken,
+            )
+            val deviceId = enrollment.getString("device_id")
+            val challengeId = enrollment.getString("challenge_id")
+            val nonce = enrollment.getString("nonce")
+            val signature = DeviceKeyManager.signChallenge(challengeId, decodeBase64Url(nonce), "initial_enrollment")
+            val confirmed = post(
+                "/api/admin/security/devices/confirm",
+                JSONObject().put("device_id", deviceId).put("challenge_id", challengeId).put("nonce", nonce).put("signature", signature),
+                pending.legacyToken,
+            )
+            return@withContext credentials(confirmed, pending.email, deviceId, jsonStringList(enrollment, "recovery_codes"))
         }
-
-    private fun credentials(response: JSONObject): Credentials {
-        val token = response.getString("access_token")
-        val seconds = response.optLong("expires_in_seconds", 43_200L)
-        val expires = Instant.now().plusSeconds(seconds).toString()
-        return Credentials(
-            accessToken = token,
-            refreshToken = token,
-            sessionId = response.optString("session_id", "active"),
-            accessExpiresAt = expires,
-            refreshExpiresAt = expires,
+        if (!pending.deviceRegistered) {
+            val enrollment = post(
+                "/api/admin/security/devices",
+                JSONObject().put("label", label).put("algorithm", "P-256").put("public_key_pem", publicKey).put("totp_code", totpCode),
+                pending.legacyToken,
+            )
+            val deviceId = enrollment.getString("device_id")
+            val challengeId = enrollment.getString("challenge_id")
+            val nonce = enrollment.getString("nonce")
+            val signature = DeviceKeyManager.signChallenge(challengeId, decodeBase64Url(nonce), "initial_enrollment")
+            val confirmed = post(
+                "/api/admin/security/devices/confirm",
+                JSONObject().put("device_id", deviceId).put("challenge_id", challengeId).put("nonce", nonce).put("signature", signature),
+                pending.legacyToken,
+            )
+            return@withContext credentials(confirmed, pending.email, deviceId)
+        }
+        val challenge = post(
+            "/api/admin/device/challenge",
+            JSONObject().put("email", pending.email).put("device_id", pending.deviceId).put("purpose", "login"),
         )
+        val challengeId = challenge.getString("challenge_id")
+        val nonce = challenge.getString("nonce")
+        val signature = DeviceKeyManager.signChallenge(challengeId, decodeBase64Url(nonce), "login")
+        val response = post(
+            "/api/admin/device/login",
+            JSONObject().put("email", pending.email).put("password", pending.password).put("totp_code", totpCode)
+                .put("device_id", pending.deviceId).put("challenge_id", challengeId)
+                .put("challenge_nonce", nonce).put("device_signature", signature),
+        )
+        credentials(response, pending.email, pending.deviceId)
     }
 
-    private fun post(path: String, body: JSONObject, headers: Map<String, String> = emptyMap()): JSONObject {
+    suspend fun beginRecovery(email: String, password: String, recoveryCode: String, context: Context): RecoveryPreparation = withContext(Dispatchers.IO) {
+        require(email.isNotBlank() && password.isNotEmpty() && recoveryCode.isNotBlank())
+        val deviceId = DeviceKeyManager.deviceId(context)
+        val response = post(
+            "/api/admin/device/recover",
+            JSONObject().put("email", email.trim().lowercase()).put("password", password)
+                .put("recovery_code", recoveryCode.trim()).put("device_label", Build.MODEL?.take(120) ?: "Android device")
+                .put("algorithm", "P-256").put("public_key_pem", DeviceKeyManager.publicKeyPem()),
+        )
+        RecoveryPreparation(email.trim().lowercase(), response.getString("device_id"), response.getString("challenge_id"), response.getString("nonce"), response.getString("provisioning_uri"))
+    }
+
+    suspend fun finishRecovery(pending: RecoveryPreparation, totpCode: String): Credentials = withContext(Dispatchers.IO) {
+        require(totpCode.matches(Regex("^[0-9]{6}$"))) { "أدخل رمز المصادقة المكوّن من 6 أرقام" }
+        val signature = DeviceKeyManager.signChallenge(pending.challengeId, decodeBase64Url(pending.nonce), "initial_enrollment")
+        val response = post(
+            "/api/admin/security/devices/confirm",
+            JSONObject().put("device_id", pending.deviceId).put("challenge_id", pending.challengeId)
+                .put("nonce", pending.nonce).put("signature", signature).put("totp_code", totpCode),
+        )
+        credentials(response, pending.email, pending.deviceId, jsonStringList(response, "recovery_codes"))
+    }
+
+    private fun credentials(response: JSONObject, email: String, deviceId: String, codes: List<String> = emptyList()): Credentials {
+        val access = response.getString("access_token")
+        val accessSeconds = response.optLong("access_expires_in", 300L)
+        val refreshExpiry = response.optString("refresh_expires_at").ifBlank { Instant.now().plusSeconds(14 * 24 * 60 * 60L).toString() }
+        return Credentials(access, response.getString("refresh_token"), response.getString("session_id"),
+            Instant.now().plusSeconds(accessSeconds).toString(), refreshExpiry, email, deviceId, codes)
+    }
+
+    private fun jsonStringList(json: JSONObject, name: String): List<String> {
+        val array = json.optJSONArray(name) ?: return emptyList()
+        return (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
+    }
+
+    private fun post(path: String, body: JSONObject, bearer: String? = null): JSONObject = request(path, "POST", body, bearer)
+    private fun get(path: String, bearer: String): JSONObject = request(path, "GET", null, bearer)
+
+    private fun request(path: String, method: String, body: JSONObject?, bearer: String?): JSONObject {
         val origin = baseUrl.trim().trimEnd('/')
         require(origin.startsWith("https://", ignoreCase = true)) { "عنوان السيرفر الآمن غير مضبوط" }
         val parsed = URL(origin)
         require(parsed.userInfo == null && parsed.query == null && parsed.ref == null)
         require(path.startsWith("/") && !path.contains(".."))
         val connection = (URL(origin + path).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 10_000
-            readTimeout = 15_000
-            doOutput = true
+            requestMethod = method; connectTimeout = 10_000; readTimeout = 20_000
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            headers.forEach { (name, value) -> setRequestProperty(name, value) }
+            if (body != null) { doOutput = true; setRequestProperty("Content-Type", "application/json; charset=utf-8") }
+            if (!bearer.isNullOrBlank()) setRequestProperty("Authorization", "Bearer $bearer")
             useCaches = false
         }
         try {
-            OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { it.write(body.toString()) }
+            if (body != null) OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { it.write(body.toString()) }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val responseText = stream?.let {
-                BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { reader -> reader.readText() }
-            }.orEmpty()
+            val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { reader -> reader.readText() } }.orEmpty()
             if (status !in 200..299) throw AdminApiException(status)
-            return JSONObject(responseText)
-        } finally {
-            connection.disconnect()
-        }
+            val result = JSONObject(text)
+            if (path == "/api/admin/login") {
+                val cookie = connection.getHeaderField("Set-Cookie").orEmpty()
+                val token = Regex("(?:^|;\\s*)sd_admin_session=([A-Za-z0-9_-]{40,64})").find(cookie)?.groupValues?.get(1)
+                if (!token.isNullOrBlank()) result.put("_legacy_token", token)
+            }
+            return result
+        } finally { connection.disconnect() }
+    }
+
+    private fun decodeBase64Url(value: String): ByteArray {
+        val padded = value + "=".repeat((4 - value.length % 4) % 4)
+        return Base64.decode(padded, Base64.URL_SAFE or Base64.NO_WRAP)
     }
 }
 
-class AdminApiException(val httpStatus: Int) :
-    Exception("خدمة الإدارة رجعت HTTP $httpStatus")
+class AdminApiException(val httpStatus: Int) : Exception("خدمة الإدارة رجعت HTTP $httpStatus")
