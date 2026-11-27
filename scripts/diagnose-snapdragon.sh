@@ -14,6 +14,9 @@ apktool d base.apk -o "$OUT/original" -f
   echo "=== Update resource references ==="
   grep -RInE 'check_for_updates|about_update_up_to_date|about_dialog_version' "$OUT/original"/res 2>/dev/null || true
   echo
+  echo "=== Firebase configuration and app-owned initialization ==="
+  grep -RInE 'firebase_database_url|google_app_id|google_api_key|google_storage_bucket|gcm_defaultSenderId|project_id|FirebaseInitHelper|FirebaseApp\\.initializeApp|FirebaseDatabase|FirebaseRemoteConfig|FirebaseMessaging|FirebaseAnalytics' "$OUT/original"/res "$OUT/original"/smali* 2>/dev/null | head -n 2500 || true
+  echo
   echo "=== Download coordinator call sites ==="
   grep -RInF 'AppCoordinatorUtil;->s(' "$OUT/original"/smali* 2>/dev/null || true
   echo
@@ -30,3 +33,7 @@ find "$OUT/original/res" -type f \( -name '*.xml' \) | grep -E 'layout|values' |
 done
 rm -rf "$OUT/original"
 echo "Original APK diagnostics collected."
+
+# Preserve Firebase-specific source files and resource configuration for review.
+find "$OUT/original"/smali* -type f \\( -name '*FirebaseInitHelper*.smali' -o -name '*Firebase*Helper*.smali' \\) -exec cp --parents {} "$OUT" \\;
+cp "$OUT/original/res/values/strings.xml" "$OUT/strings.original.xml"
