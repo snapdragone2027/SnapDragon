@@ -22,7 +22,7 @@ import java.util.concurrent.Executors;
 public final class GitHubUpdater {
   private static final String DOWNLOAD = "https://github.com/xo6000/SnapDragon-Releases/releases/latest/download/snapdragon_signed.apk";
   private static final String APK_NAME = "snapdragon_signed.apk";
-  private static final String PACKAGE = "com.snaptube.premium";
+  private static final String PACKAGE = "com.snapdragon.client";
   private static final ExecutorService EXEC = Executors.newSingleThreadExecutor();
   private GitHubUpdater() {}
 
