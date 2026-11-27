@@ -62,11 +62,11 @@ for tree in smali_trees:
         data = p.read_text(encoding="utf-8")
         if "com/snaptube/premium" in data or "com.snaptube.premium" in data:
             raise SystemExit(f"Legacy namespace remains in {p}")
-        if re.search(r"^\.class\\s", data, re.M):
+        if re.search(r"^\.class\s", data, re.M):
             classes += 1
         if p.parts[-4:-1] == ("com", "snapdragon", "customer"):
             expected = "L" + p.relative_to(tree).with_suffix("").as_posix() + ";"
-            declared = re.search(r"(?m)^\.class\\s+[^\\n]*?\\s(L[^;]+;)", data)
+            declared = re.search(r"(?m)^\.class\s+[^\n]*?\s(L[^;]+;)", data)
             if declared and declared.group(1) != expected:
                 raise SystemExit(f"Class path/descriptor mismatch: {p}")
 if classes == 0:
