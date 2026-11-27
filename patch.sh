@@ -131,7 +131,7 @@ for item in data.get("data", []):
         disabled += 1
 if disabled < 1:
     raise SystemExit("No enabled ad-guide placements found; refusing to build")
-guide.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\\n", encoding="utf-8")
+guide.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
 
 def replace_method(path, signature, replacement, label):
     p = root / path
@@ -145,19 +145,18 @@ def replace_method(path, signature, replacement, label):
 
 replace_method(
     "smali_classes4/com/snaptube/premium/ads/splash/HotSplashAdManager.smali",
-    r'(?ms)^\\.method public static final p\\(\\)Z\\n.*?^\\.end method',
-    ".method public static final p()Z\\n    .locals 1\\n    const/4 v0, 0x0\\n    return v0\\n.end method",
+    r'(?ms)^\.method public static final p\(\)Z\n.*?^\.end method',
+    ".method public static final p()Z\n    .locals 1\n    const/4 v0, 0x0\n    return v0\n.end method",
     "hot-splash eligibility"
 )
 replace_method(
     "smali_classes4/com/snaptube/premium/ads/SplashAdManager.smali",
-    r'(?ms)^\\.method public z0\\(\\)Z\\n.*?^\\.end method',
-    ".method public z0()Z\\n    .locals 1\\n    const/4 v0, 0x0\\n    return v0\\n.end method",
+    r'(?ms)^\.method public z0\(\)Z\n.*?^\.end method',
+    ".method public z0()Z\n    .locals 1\n    const/4 v0, 0x0\n    return v0\n.end method",
     "startup-splash eligibility"
 )
 print(f"Disabled {disabled} ad-guide placements and both app-owned splash entry points.")
 PY
-
 
 apktool b "$WORK_DIR" -o "$OUT_APK"
 echo "Built $OUT_APK"
