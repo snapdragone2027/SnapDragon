@@ -46,6 +46,10 @@ python3 scripts/rebrand-customer-visible-strings.py "$WORK_DIR"
 python3 scripts/rename-customer-namespace.py "$WORK_DIR"
 python3 scripts/rename-customer-modules.py "$WORK_DIR"
 
+# Keep APK versionCode aligned with the numeric GitHub release tag.
+: "${SNAPDRAGON_VERSION_CODE:?SNAPDRAGON_VERSION_CODE must be resolved by the workflow}"
+python3 scripts/set-customer-version.py "$WORK_DIR" "$SNAPDRAGON_VERSION_CODE" "${SNAPDRAGON_VERSION_NAME:-$SNAPDRAGON_VERSION_CODE}"
+
 # Pre-build integrity checks: package metadata and implementation references must agree.
 python3 - "$WORK_DIR" <<'PY'
 from pathlib import Path
