@@ -86,22 +86,38 @@ jobs:
         run: bash sign.sh unsigned_snapdragon.apk
 
       - name: Publish APK to public releases repository
-        if: (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/work/snapdragon-completion'))
+        if: (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') || (github.event_name == 'workflow_dispatch' && inputs.release_tag == '') || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/work/snapdragon-completion'))
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           REQUESTED_RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || '' }}
         run: |
+          set -euo pipefail
           if [ -z "$GH_TOKEN" ]; then
             echo "::error::Add RELEASES_TOKEN in the private SnapDragon repository secrets."
             exit 1
           fi
-          if gh release view "$RELEASE_TAG" --repo xo6000/SnapDragon-Releases >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" snapdragon_signed.apk --repo xo6000/SnapDragon-Releases --clobber
+
+          if [ -n "$REQUESTED_RELEASE_TAG" ]; then
+            RELEASE_TAG="$REQUESTED_RELEASE_TAG"
           else
-            gh release create "$RELEASE_TAG" snapdragon_signed.apk --repo xo6000/SnapDragon-Releases \
-              --title "SnapDragon $RELEASE_TAG" \
-              --notes "SnapDragon customer APK. Built from private repository workflow."
+            LATEST_TAG=$(gh release list --repo xo6000/SnapDragon-Releases --limit 100 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+$' | sort -V | tail -n 1 || true)
+            if [ -z "$LATEST_TAG" ]; then
+              NEXT_NUMBER=1
+            else
+              CURRENT_NUMBER="${LATEST_TAG#v}"
+              NEXT_NUMBER=$((CURRENT_NUMBER + 1))
+            fi
+            RELEASE_TAG="v${NEXT_NUMBER}"
           fi
+
+          if gh release view "$RELEASE_TAG" --repo xo6000/SnapDragon-Releases >/dev/null 2>&1; then
+            echo "::error::Release $RELEASE_TAG already exists; refusing to overwrite an existing release."
+            exit 1
+          fi
+
+          gh release create "$RELEASE_TAG" snapdragon_signed.apk --repo xo6000/SnapDragon-Releases \
+            --title "SnapDragon $RELEASE_TAG" \
+            --notes "SnapDragon customer APK. Built from private repository workflow run $GITHUB_RUN_NUMBER."
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
