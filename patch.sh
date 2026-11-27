@@ -17,7 +17,12 @@ patch --dry-run --batch --forward --fuzz=3 -p1 -d "$WORK_DIR" < "$PATCH_FILE"
 patch --batch --forward --fuzz=3 -p1 -d "$WORK_DIR" < "$PATCH_FILE"
 echo "Integrated SnapDragon ad-removal patch applied."
 
-# Internal update UI patch intentionally omitted: customer build has no external update entry point.
+# Enable the existing About > Update row and expose its localized label.
+INTERNAL_UPDATE_PATCH="${INTERNAL_UPDATE_PATCH:-SNAPDRAGON_INTERNAL_UPDATE_BUTTON.patch}"
+test -f "$INTERNAL_UPDATE_PATCH" || { echo "Missing internal update UI patch: $INTERNAL_UPDATE_PATCH" >&2; exit 1; }
+patch --dry-run --batch --forward --fuzz=0 -p1 -d "$WORK_DIR" < "$INTERNAL_UPDATE_PATCH"
+patch --batch --forward --fuzz=0 -p1 -d "$WORK_DIR" < "$INTERNAL_UPDATE_PATCH"
+echo "Existing About > Update row enabled."
 
 OWNER_AD_ENDPOINTS_PATCH="${OWNER_AD_ENDPOINTS_PATCH:-SNAPDRAGON_OWNER_AD_ENDPOINTS_DISABLE.patch}"
 test -f "$OWNER_AD_ENDPOINTS_PATCH" || { echo "Missing SnapDragon owner ad-endpoint patch: $OWNER_AD_ENDPOINTS_PATCH" >&2; exit 1; }
