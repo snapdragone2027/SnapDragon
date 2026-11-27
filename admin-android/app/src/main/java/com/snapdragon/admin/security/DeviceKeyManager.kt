@@ -1,5 +1,6 @@
 package com.snapdragon.admin.security
 
+import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -22,6 +23,16 @@ object DeviceKeyManager {
     private const val PEM_END = "-----END PUBLIC KEY-----"
     private val allowedPurposes = setOf("login", "refresh", "sensitive_action", "initial_enrollment")
 
+    fun deviceId(context: Context): String {
+        val preferences = context.applicationContext.getSharedPreferences("admin_device_identity", Context.MODE_PRIVATE)
+        preferences.getString("device_id", null)?.let { return it }
+        val created = UUID.randomUUID().toString()
+        synchronized(this) {
+            preferences.getString("device_id", null)?.let { return it }
+            check(preferences.edit().putString("device_id", created).commit()) { "Unable to persist device identity" }
+        }
+        return created
+    }
     @Synchronized
     fun createKeyIfAbsent(): Unit {
         val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
