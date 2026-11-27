@@ -1,4 +1,4 @@
-package com.snaptube.premium.updater;
+package com.snapdragon.customer.updater;
 
 import android.app.Activity;
 import android.app.PendingIntent;
@@ -24,7 +24,7 @@ import java.util.concurrent.Executors;
 public final class GitHubUpdater {
   private static final String API = "https://api.github.com/repos/xo6000/SnapDragon-Releases/releases/latest";
   private static final String APK_NAME = "snapdragon_signed.apk";
-  private static final String PACKAGE = "com.snaptube.premium";
+  private static final String PACKAGE = "com.snapdragon.customer";
   private static final ExecutorService EXEC = Executors.newSingleThreadExecutor();
   private GitHubUpdater() {}
 
