@@ -66,7 +66,16 @@ for path in root.glob("smali*/**/*.smali"):
     if "Lo/pd;->j(" in source:
         raise SystemExit(f"FAIL: active VAST/IMA ad-player call remains: {rel}")
 
+# The former vendor ad service hosts must no longer be contacted.
+domain_keys = (root / "smali_classes5/com/wandoujia/base/config/DomainKey.smali").read_text(encoding="utf-8")
+for host in ("api.ad.snaptube.app", "callback.ad.snaptube.app", "api-event.falconnet.app", "config.ad.falconnet.app", "report.ad.snaptube.app"):
+    if f'"{host}"' in domain_keys:
+        raise SystemExit(f"FAIL: legacy ad endpoint remains active: {host}")
+if domain_keys.count('"127.0.0.1"') < 5:
+    raise SystemExit("FAIL: expected five disabled legacy ad endpoint hosts")
+
 print("PASS: 10 patched Smali files have balanced methods")
+print("PASS: five legacy vendor ad endpoints are disabled")
 print("PASS: downloaded-list ad injection is disabled")
 print("PASS: DownloadService, DownloadRequest, and DownloadInfoSingle are preserved")
 print("PASS: no app ad-placement helper calls remain outside ad helpers")
