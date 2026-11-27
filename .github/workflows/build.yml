@@ -54,6 +54,24 @@ jobs:
           APK_PATH: base.apk
         run: bash patch.sh
 
+      - name: Collect existing internal updater sources
+        run: |
+          mkdir -p updater-inspection
+          find apk_work -type f \( -iname '*upgrade*.smali' -o -iname '*update*.smali' \) -print0 | while IFS= read -r -d '' file; do
+            mkdir -p "updater-inspection/$(dirname "${file#apk_work/}")"
+            cp "$file" "updater-inspection/${file#apk_work/}"
+          done
+          cp apk_work/AndroidManifest.xml updater-inspection/AndroidManifest.xml
+          grep -RniE 'v2/upgrade|CheckSelfUpgrade|LocalUpdateConfig|NormalUpdateActivity|InstallNewPackage|SelfUpgrade' apk_work/smali* > updater-inspection/references.txt || true
+          zip -qr updater-inspection.zip updater-inspection
+
+      - name: Upload updater inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-updater-inspection
+          path: updater-inspection.zip
+          retention-days: 7
+
       - name: Sign APK
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
