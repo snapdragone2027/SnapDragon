@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 changed_files = 0
 changed_values = 0
 patterns = (
-    (re.compile(r"(?i)Snap\\s*Dragon"), "SnapDragon"),
+    (re.compile(r"(?i)Snap\s*Dragon"), "SnapDragon"),
     (re.compile(r"(?i)(?<![A-Za-z0-9_./])SnapTube(?![A-Za-z0-9_./])"), "SnapDragon"),
 )
 
@@ -31,7 +31,7 @@ for path in sorted(root.glob("res/values*/strings.xml")):
             file_changes[0] += count
         return match.group(1) + updated + match.group(3)
 
-    updated = re.sub(r'(<string\\b[^>]*>)(.*?)(</string>)', replace_string, source, flags=re.S)
+    updated = re.sub(r'(<string\b[^>]*>)(.*?)(</string>)', replace_string, source, flags=re.S)
     if updated != source:
         path.write_text(updated, encoding="utf-8")
         changed_files += 1
