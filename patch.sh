@@ -34,5 +34,5 @@ s = re.sub(r'(android:label=")(?!@string/)[^"]*(")',
 manifest.write_text(s, encoding="utf-8")
 PY
 
-apktool b "$WORK_DIR" -o "$OUT_APK" --use-aapt2
+apktool b "$WORK_DIR" -o "$OUT_APK"
 echo "Built $OUT_APK"
