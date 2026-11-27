@@ -107,9 +107,11 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
                 OutlinedTextField(value = recoveryCode, onValueChange = { recoveryCode = it.trim() }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز الاسترداد") }, singleLine = true, enabled = !busy)
             }
             val provisioningUri = recoveryPreparation?.provisioningUri ?: preparation?.provisioningUri
-            if (provisioningUri != null) {
-                Text("أضف هذا العنوان إلى تطبيق المصادقة، ثم أدخل الرمز المكوّن من 6 أرقام:", modifier = Modifier.padding(top = 16.dp), fontWeight = FontWeight.Bold)
-                Text(provisioningUri, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
+            val provisioningSecret = recoveryPreparation?.provisioningSecret ?: preparation?.provisioningSecret
+            if (provisioningUri != null && provisioningSecret != null) {
+                Text("أضف حسابًا يدويًا في تطبيق المصادقة باستخدام المفتاح التالي، ثم أدخل الرمز الحالي:", modifier = Modifier.padding(top = 16.dp), fontWeight = FontWeight.Bold)
+                Text(provisioningSecret, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("الإعداد: SHA1 • 6 أرقام • 30 ثانية", modifier = Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall)
             }
             if ((!recoveryMode && preparation != null) || (recoveryMode && recoveryPreparation != null)) {
                 OutlinedTextField(value = totp, onValueChange = { totp = it.filter(Char::isDigit).take(6) }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), label = { Text("رمز المصادقة (6 أرقام)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), enabled = !busy)
