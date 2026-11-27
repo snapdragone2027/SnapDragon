@@ -100,7 +100,6 @@ if "REQUEST_INSTALL_PACKAGES" not in xml or "GitHubUpdater$InstallResultReceiver
     raise SystemExit("Updater manifest registration failed; refusing to build")
 manifest.write_text(xml, encoding="utf-8")
 print("About > Update now calls the native GitHub updater; vendor updater routes are disabled.")
-PY
 # Keep the package version consistent with the existing release workflow.
 meta = root / "apktool.yml"
 if not meta.exists():
