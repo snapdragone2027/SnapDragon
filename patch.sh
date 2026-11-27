@@ -9,6 +9,41 @@ test -f "$APK" || { echo "Missing APK: $APK"; exit 1; }
 rm -rf "$WORK_DIR"
 apktool d "$APK" -o "$WORK_DIR" -f
 
+# Keep the About screen focused: retain its toolbar and the existing updater row only.
+python3 - "$WORK_DIR" <<'PY'
+import pathlib, sys, xml.etree.ElementTree as ET
+root = pathlib.Path(sys.argv[1])
+p = root / "res/layout/activity_me_about.xml"
+if not p.exists():
+    raise SystemExit("About layout not found; refusing to build")
+ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+ET.register_namespace("app", "http://schemas.android.com/apk/res-auto")
+A = "{http://schemas.android.com/apk/res/android}"
+C = "{http://schemas.android.com/apk/res-auto}"
+tree = ET.parse(str(p))
+layout = tree.getroot()
+def find_id(name):
+    for node in layout.iter():
+        if node.get(A + "id") == "@id/" + name:
+            return node
+    raise SystemExit("Required About view missing: " + name)
+find_id("me_about_top_container").set(A + "visibility", "gone")
+find_id("me_about_feature_group").set(A + "visibility", "gone")
+find_id("me_about_bottom_container").set(A + "visibility", "gone")
+mid = find_id("me_about_mid_container")
+mid.set(C + "layout_constraintTop_toBottomOf", "@id/toolbar")
+mid.attrib.pop(C + "layout_constraintBottom_toTopOf", None)
+mid.attrib.pop(C + "layout_constraintVertical_bias", None)
+mid.set(A + "layout_marginTop", "24dp")
+# Fail closed if any non-updater content container was not hidden.
+for name in ("me_about_top_container", "me_about_feature_group", "me_about_bottom_container"):
+    if find_id(name).get(A + "visibility") != "gone":
+        raise SystemExit("About cleanup verification failed: " + name)
+tree.write(str(p), encoding="utf-8", xml_declaration=True)
+print("About screen reduced to toolbar and the native SnapDragon update row.")
+PY
+
+
 PATCH_FILE="${PATCH_FILE:-SNAPDRAGON_AD_REMOVAL_INTEGRATED.patch}"
 test -f "$PATCH_FILE" || { echo "Missing integrated ad-removal patch: $PATCH_FILE" >&2; exit 1; }
 
@@ -113,8 +148,8 @@ current = int(match.group(3))
 if current in (76571501, 76571502):
     ys = ys[:match.start(3)] + "76571506" + ys[match.end(3):]
 elif current != 76571506:
-    raise SystemExit(f"Unexpected source versionCode {current}; refusing to build under v76571506")
-ys, vn_count = re.subn(r'(?m)^([ ]*versionName:).*$', lambda m: m.group(1) + " 7.65.1.76571506", ys, count=1)
+    raise SystemExit(f"Unexpected source versionCode {current}; refusing to build under v76571507")
+ys, vn_count = re.subn(r'(?m)^([ ]*versionName:).*$', lambda m: m.group(1) + " 7.65.1.76571507", ys, count=1)
 if vn_count != 1:
     raise SystemExit("Expected one versionName in apktool.yml")
 meta.write_text(ys, encoding="utf-8")
