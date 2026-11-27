@@ -11,21 +11,22 @@ The existing `/api/app/update` route remains temporarily for compatibility. It i
 
 ## Current boundary
 
-This change prepares the new backend connection point. It does not claim that the customer APK has been migrated. The repository currently has no customer Android Gradle source project, so its Firebase configuration and old network calls cannot be safely edited or removed from the APK in this commit.
+This change prepares the new backend connection point. It does not claim that the customer APK has been migrated. The repository currently has no customer Android Gradle source project, so its Firebase configuration and old network calls cannot yet be removed from the APK.
 
-The Firebase client configuration supplied for the SnapDragon project must be placed into the actual customer Android source project after its package ID is verified. Do not copy a `google-services.json` file into the repository until the customer package name is confirmed and the Android Gradle Firebase plugin/dependencies are present.
+The latest signed customer build report records application ID `com.snapdragon.customer`. The supplied first-party `google-services.json` registers `com.snapdragon.client` in Firebase project `snapdragon-cf95c`. These package IDs do not match. Do not insert this Firebase config into the current customer APK unchanged: Firebase app registration must match the intended final package ID, or the app package must be deliberately aligned before building.
 
 ## Required next steps
 
-1. Recover or add the customer Android source project and confirm its application ID from `AndroidManifest.xml` / Gradle.
-2. Replace old Firebase project configuration and old service endpoints in that source with the SnapDragon-owned project and the Worker origin.
-3. Add the Android API client for `/api/app/config` and `/api/app/release`, with HTTPS-only networking and bounded timeouts.
-4. Implement server-side device registration, push delivery, and any required account/session APIs before enabling those capabilities. They are explicitly reported as disabled in the bootstrap response.
-5. Build and test a new APK, verify its package/signature/update path, then retire old client integrations after successful staged verification.
+1. Align the final customer application ID with the Firebase Android app registration. Prefer registering `com.snapdragon.customer` in the owned Firebase project if that is the package to keep.
+2. Replace only the old Firebase project configuration values in the decoded customer workspace with the matching first-party Firebase configuration. Do not mass-delete Firebase SDK classes: many are dependencies used by the app and SDKs.
+3. Replace old SnapTube service endpoints in first-party app call sites with the SnapDragon Worker origin only after each endpoint has a corresponding implemented API route.
+4. Add the Android API client for `/api/app/config` and `/api/app/release`, with HTTPS-only networking and bounded timeouts.
+5. Implement server-side device registration, push delivery, and any required account/session APIs before enabling those capabilities. They are explicitly reported as disabled in the bootstrap response.
+6. Build and test a new APK, verify its package/signature/update path, then retire old client integrations after staged verification.
 
 ## Configuration
 
-Set these Worker variables only after verifying the actual customer package ID and publishing a signed customer APK:
+Set these Worker variables only after package alignment and a signed customer APK are confirmed:
 
 - `CUSTOMER_APP_PACKAGE`
 - `CUSTOMER_CONFIG_VERSION`
