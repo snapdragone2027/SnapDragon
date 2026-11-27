@@ -32,7 +32,13 @@ jobs:
       - name: Verify legacy Argon2id PHC compatibility
         run: |
           node --input-type=module <<'NODE'
-          import { argon2Verify } from "@taylorzane/hash-wasm";
+          import { readFile } from "node:fs/promises";
+          import { argon2Verify, loadWasm } from "@taylorzane/hash-wasm";
+          const wasmDir = new URL("./node_modules/@taylorzane/hash-wasm/wasm/", import.meta.url);
+          loadWasm({
+            argon2: await WebAssembly.compile(await readFile(new URL("argon2.wasm", wasmDir))),
+            blake2b: await WebAssembly.compile(await readFile(new URL("blake2b.wasm", wasmDir)))
+          });
           const hash = "$argon2id$v=19$m=65536,t=3,p=2$U25hcERyYWdvblNhbHQxNg$fdql7OiuzEm/cHAhDbEkIuCC/pJprMJKA6hLjbNgLC4";
           if (!(await argon2Verify({ password: "SnapDragon CI Argon2id test password", hash }))) {
             throw new Error("Legacy Argon2id test vector did not verify");
