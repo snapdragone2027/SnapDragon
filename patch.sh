@@ -92,7 +92,7 @@ about.write_text(src, encoding="utf-8")
 manifest = root / "AndroidManifest.xml"
 xml = manifest.read_text(encoding="utf-8")
 if "android.permission.REQUEST_INSTALL_PACKAGES" not in xml:
-    xml = re.sub(r'(<application\\b)', lambda m: '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\\n' + m.group(1), xml, count=1)
+    xml = re.sub(r'(<application\b)', lambda m: '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n' + m.group(1), xml, count=1)
 receiver = '    <receiver android:name="com.snaptube.premium.updater.GitHubUpdater$InstallResultReceiver" android:exported="false" />\n'
 if "GitHubUpdater$InstallResultReceiver" not in xml:
     xml = xml.replace("</application>", receiver + "</application>", 1)
