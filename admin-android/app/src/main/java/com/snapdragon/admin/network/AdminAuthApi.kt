@@ -42,7 +42,9 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
         require(email.isNotBlank()) { "اكتب البريد الإلكتروني" }
         require(password.isNotEmpty()) { "اكتب كلمة المرور" }
         val normalizedEmail = email.trim().lowercase()
-        val storedDeviceId = context.applicationContext.getSharedPreferences("admin_secure_session", Context.MODE_PRIVATE).getString("admin_device_id", null)
+        val identityPreferences = context.applicationContext.getSharedPreferences("admin_secure_session", Context.MODE_PRIVATE)
+        val storedEmail = identityPreferences.getString("admin_email", null)
+        val storedDeviceId = if (storedEmail.equals(normalizedEmail, ignoreCase = true)) identityPreferences.getString("admin_device_id", null) else null
         val deviceId = storedDeviceId ?: DeviceKeyManager.deviceId(context)
         val legacy = post("/api/admin/login", JSONObject().put("email", normalizedEmail).put("password", password))
         val legacyToken = legacy.optString("_legacy_token")
