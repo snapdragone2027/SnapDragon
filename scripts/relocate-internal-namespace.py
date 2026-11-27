@@ -1,12 +1,30 @@
 #!/usr/bin/env python3
-"""Relocate the app-owned Snaptube Premium Java namespace in decoded APK text."""
-import pathlib, sys
+"""Relocate all app-owned com.snaptube namespaces while preserving external URLs."""
+import pathlib
+import re
+import shutil
+import sys
 
 root = pathlib.Path(sys.argv[1])
-old_dot = "com.snaptube.premium"
+old_dot = "com.snaptube"
 new_dot = "com.snapdragon.client"
-old_slash = "com/snaptube/premium"
+old_slash = "com/snaptube"
 new_slash = "com/snapdragon/client"
+url_re = re.compile(r"https?://[^\\s\"'<>]+", re.IGNORECASE)
+
+def rewrite_text(data):
+    # Preserve complete HTTP(S) URLs, including any legacy-looking text in them.
+    pieces = []
+    cursor = 0
+    for match in url_re.finditer(data):
+        before = data[cursor:match.start()]
+        before = before.replace(old_dot, new_dot).replace(old_slash, new_slash)
+        pieces.append(before)
+        pieces.append(match.group(0))
+        cursor = match.end()
+    tail = data[cursor:].replace(old_dot, new_dot).replace(old_slash, new_slash)
+    pieces.append(tail)
+    return "".join(pieces)
 
 changed_files = 0
 for path in sorted(root.rglob("*")):
@@ -16,22 +34,38 @@ for path in sorted(root.rglob("*")):
         data = path.read_text(encoding="utf-8")
     except (UnicodeDecodeError, OSError):
         continue
-    updated = data.replace(old_dot, new_dot).replace(old_slash, new_slash)
+    updated = rewrite_text(data)
     if updated != data:
         path.write_text(updated, encoding="utf-8")
         changed_files += 1
 
-# Move Smali/resource directory trees to match the rewritten class descriptors.
-for old_dir in sorted(root.rglob("com/snaptube/premium"), key=lambda p: len(p.parts), reverse=True):
-    if not old_dir.is_dir():
-        continue
-    new_dir = old_dir.parent.parent / "snapdragon" / "client"
-    new_dir.parent.mkdir(parents=True, exist_ok=True)
-    if new_dir.exists():
-        raise SystemExit(f"Namespace destination already exists: {new_dir}")
-    old_dir.rename(new_dir)
+# Merge every remaining com/snaptube package into com/snapdragon/client.
+# The premium subtree may already have been relocated by an earlier build
+# script revision, so merge rather than assuming the destination is absent.
+def merge_tree(source, destination):
+    destination.mkdir(parents=True, exist_ok=True)
+    for child in list(source.iterdir()):
+        target = destination / child.name
+        if child.is_dir():
+            merge_tree(child, target)
+            child.rmdir()
+        else:
+            if target.exists():
+                if target.is_file() and child.is_file() and target.read_bytes() == child.read_bytes():
+                    child.unlink()
+                else:
+                    raise SystemExit(f"Namespace relocation collision: {child} -> {target}")
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(child), str(target))
+    source.rmdir()
 
-# Fail closed if any old Java namespace survived in decoded text files.
+for old_root in sorted(root.rglob("com/snaptube"), key=lambda p: len(p.parts), reverse=True):
+    if old_root.is_dir():
+        new_root = old_root.parent / "snapdragon" / "client"
+        merge_tree(old_root, new_root)
+
+# Fail closed on leftover package references, but ignore HTTP(S) URLs.
 leftovers = []
 for path in root.rglob("*"):
     if not path.is_file():
@@ -40,10 +74,11 @@ for path in root.rglob("*"):
         data = path.read_text(encoding="utf-8")
     except (UnicodeDecodeError, OSError):
         continue
-    if old_dot in data or old_slash in data:
+    scrubbed = url_re.sub("", data)
+    if old_dot in scrubbed or old_slash in scrubbed:
         leftovers.append(str(path.relative_to(root)))
 if leftovers:
-    raise SystemExit("Old internal namespace remains in: " + ", ".join(leftovers[:20]))
+    raise SystemExit("Old internal namespace remains in: " + ", ".join(leftovers[:30]))
 
 print(f"Relocated app-owned namespace {old_dot} -> {new_dot}; updated {changed_files} decoded text files.")
-print("External service URLs and unrelated SDK namespaces were not rewritten.")
+print("Preserved HTTP(S) URLs and all suffixes such as downloader, player, ads, and multiselect.")
