@@ -67,6 +67,16 @@ src = replace_method(src, r'(?ms)^\.method public final Z0\(\)V\n.*?^\.end metho
     ".method public final Z0()V\n    .locals 0\n    return-void\n.end method", "vendor startup update check")
 src = replace_method(src, r'(?ms)^\.method public final c1\(\)V\n.*?^\.end method',
     ".method public final c1()V\n    .locals 0\n    return-void\n.end method", "vendor manual update check")
+# Do not display a false "up to date" status before the user checks GitHub.
+m1 = re.search(r'(?ms)^\.method public final m1\(\)V\n.*?^\.end method', src)
+if not m1:
+    raise SystemExit("About row initializer m1() not found")
+m1_text = m1.group(0)
+m1_text, changed = re.subn(r'const/4 v3, 0x0(?=\n\s*invoke-virtual \{v0, v3\}, Landroid/view/View;->setVisibility\(I\)V)',
+                           'const/16 v3, 0x8', m1_text, count=1)
+if changed != 1:
+    raise SystemExit("Could not hide initial up-to-date label")
+src = src[:m1.start()] + m1_text + src[m1.end():]
 replacement = (
     ".method public static final n1(Lcom/snaptube/premium/user/activity/MeAboutActivity;Landroid/view/View;)Lo/kib;\n"
     "    .locals 1\n"
