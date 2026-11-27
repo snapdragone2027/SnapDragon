@@ -125,7 +125,7 @@ async function currentAdmin(request: Request, env: Env): Promise<{ admin_id: str
 
 export async function handleAdminAuth(request: Request, env: Env, pathname: string): Promise<Response | null> {
   if (pathname === "/api/admin/bootstrap-invite" && request.method === "POST") {
-    if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
+    if (request.headers.get("Origin") !== null && (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN)) {
       return json({ error: "origin_not_allowed" }, 403);
     }
     if (!env.BOOTSTRAP_SECRET || env.BOOTSTRAP_SECRET.length < 32 ||
