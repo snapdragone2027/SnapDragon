@@ -7,7 +7,15 @@ NEW_NAME="سناب دراغون"
 
 test -f "$APK" || { echo "Missing APK: $APK"; exit 1; }
 rm -rf "$WORK_DIR"
-apktool d "$APK" -o "$WORK_DIR" -f --no-src
+apktool d "$APK" -o "$WORK_DIR" -f
+
+PATCH_FILE="${PATCH_FILE:-SNAPDRAGON_AD_REMOVAL_INTEGRATED.patch}"
+test -f "$PATCH_FILE" || { echo "Missing integrated ad-removal patch: $PATCH_FILE" >&2; exit 1; }
+
+# Validate every Smali hunk before changing the decoded APK.
+patch --dry-run --batch --forward --fuzz=3 -p1 -d "$WORK_DIR" < "$PATCH_FILE"
+patch --batch --forward --fuzz=3 -p1 -d "$WORK_DIR" < "$PATCH_FILE"
+echo "Integrated SnapDragon ad-removal patch applied."
 
 python3 - "$WORK_DIR" "$NEW_NAME" <<'PY'
 import pathlib, re, sys
@@ -26,5 +34,5 @@ s = re.sub(r'(android:label=")(?!@string/)[^"]*(")',
 manifest.write_text(s, encoding="utf-8")
 PY
 
-apktool b "$WORK_DIR" -o "$OUT_APK" --use-aapt2
+apktool b "$WORK_DIR" -o "$OUT_APK"
 echo "Built $OUT_APK"
