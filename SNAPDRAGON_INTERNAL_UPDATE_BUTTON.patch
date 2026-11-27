@@ -1,0 +1,74 @@
+--- a/smali_classes4/com/snaptube/premium/user/activity/MeAboutActivity.smali
++++ b/smali_classes4/com/snaptube/premium/user/activity/MeAboutActivity.smali
+@@ -1222,6 +1222,9 @@
+     .line 28
+     invoke-virtual {p0, p1}, Lcom/snaptube/base/BaseActivity;->setContentView(Landroid/view/View;)V
+
++    # Enable the existing internal update row immediately, before async check completes.
++    invoke-virtual {p0}, Lcom/snaptube/premium/user/activity/MeAboutActivity;->m1()V
++
+     .line 29
+     .line 30
+     .line 31
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -40,7 +40,7 @@
+     <string name="about_dialog_declaration">©%1$s Snap Dragon</string>
+     <string name="about_dialog_version">Version:</string>
+     <string name="about_new_features">New features</string>
+-    <string name="about_update_up_to_date">Up to date</string>
++    <string name="about_update_up_to_date">App is up to date</string>
+     <string name="access_auth_hint1">Please allow Snap Dragon to access media and files so that you can clean up more space.</string>
+     <string name="access_pupup_files">Allow all file access</string>
+     <string name="account_login_youtube">Sign in with YouTube</string>
+@@ -223,7 +223,7 @@
+     <string name="chat_comment_notification">Messages and comments</string>
+     <string name="check">Check</string>
+     <string name="check_download_history">Check deleted download history to find more.</string>
+-    <string name="check_for_updates">Check for updates</string>
++    <string name="check_for_updates">Update app</string>
+     <string name="check_the_content">Check the content</string>
+     <string name="check_video">Check video</string>
+     <string name="checkbox_add_to_homepage">Add to speed dial as well</string>
+@@ -1797,8 +1797,8 @@
+     <string name="setting_category_download">Download settings</string>
+     <string name="setting_category_feedback">Feedback</string>
+     <string name="setting_category_others">Others</string>
+-    <string name="setting_dialog_already_new_version">This is the newest version</string>
+-    <string name="setting_dialog_checking_update">Checking for update…</string>
++    <string name="setting_dialog_already_new_version">You already have the latest version</string>
++    <string name="setting_dialog_checking_update">Checking for updates…</string>
+     <string name="setting_dialog_content_update">Checking for update…</string>
+     <string name="setting_download_data">Download via mobile data</string>
+     <string name="setting_download_data_desc">Media will be downloaded using cellular data</string>
+--- a/res/values-ar/strings.xml
++++ b/res/values-ar/strings.xml
+@@ -33,7 +33,7 @@
+     <string name="abc_toolbar_collapse_description">تصغير</string>
+     <string name="about_dialog_version">الإصدار:</string>
+     <string name="about_new_features">ميزات جديدة</string>
+-    <string name="about_update_up_to_date">محدّث</string>
++    <string name="about_update_up_to_date">التطبيق محدث</string>
+     <string name="access_auth_hint1">يرجى السماح لـ Snap Dragon بالوصول إلى الوسائط والملفات حتى تتمكن من تنظيف المزيد من المساحة.</string>
+     <string name="access_pupup_files">السماح بالوصول إلى جميع الملفات</string>
+     <string name="account_login_youtube">تسجيل الدخول باستخدام YouTube</string>
+@@ -188,7 +188,7 @@
+     <string name="chat_comment_notification">الرسائل والتعليقات</string>
+     <string name="check">تحقق</string>
+     <string name="check_download_history">تحقق من سجل التنزيلات المحذوفة للعثور على المزيد.</string>
+-    <string name="check_for_updates">التحقق من وجود تحديثات</string>
++    <string name="check_for_updates">تحديث التطبيق</string>
+     <string name="check_the_content">تحقق من المحتوى</string>
+     <string name="check_video">تحقق من الفيديو</string>
+     <string name="checkbox_add_to_homepage">أضف أيضًا إلى الاتصال السريع</string>
+@@ -1263,8 +1263,8 @@
+     <string name="setting_category_download">إعدادات التنزيل</string>
+     <string name="setting_category_feedback">ملاحظات</string>
+     <string name="setting_category_others">أخرى</string>
+-    <string name="setting_dialog_already_new_version">هذا هو أحدث إصدار</string>
+-    <string name="setting_dialog_checking_update">جارٍ التحقق من التحديث…</string>
++    <string name="setting_dialog_already_new_version">أنت تستخدم أحدث إصدار</string>
++    <string name="setting_dialog_checking_update">جارٍ التحقق من وجود تحديث…</string>
+     <string name="setting_dialog_content_update">جارٍ التحقق من التحديث…</string>
+     <string name="setting_download_data">التنزيل عبر بيانات الهاتف المحمول</string>
+     <string name="setting_download_data_desc">سيتم تنزيل الوسائط باستخدام بيانات الجوال</string>
