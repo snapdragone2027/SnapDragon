@@ -268,8 +268,6 @@ cp "$UPDATER_DEX/classes.dex" "classes${NEXT_DEX}.dex"
 rm -f "classes${NEXT_DEX}.dex"
 echo "Native GitHub updater added as classes${NEXT_DEX}.dex."
 echo "Built $OUT_APK"
-,
-                        lambda m: m.group(1) + "7.65.1.76571506", ys, count=1)
 if vn_count != 1:
     raise SystemExit("Expected one versionName in apktool.yml")
 meta.write_text(ys, encoding="utf-8")
