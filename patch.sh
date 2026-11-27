@@ -146,9 +146,9 @@ if len(matches) != 1:
 match = matches[0]
 current = int(match.group(3))
 if current not in (76571501, 76571502, 76571506):
-    raise SystemExit(f"Unexpected source versionCode {current}; refusing to build under v76571508")
-ys = ys[:match.start(3)] + "76571508" + ys[match.end(3):]
-ys, vn_count = re.subn(r"(?m)^([ ]*versionName:).*$", lambda m: m.group(1) + " 7.65.1.76571508", ys, count=1)
+    raise SystemExit(f"Unexpected source versionCode {current}; refusing to build under v76571509")
+ys = ys[:match.start(3)] + "76571509" + ys[match.end(3):]
+ys, vn_count = re.subn(r"(?m)^([ ]*versionName:).*$", lambda m: m.group(1) + " 7.65.1.76571509", ys, count=1)
 if vn_count != 1:
     raise SystemExit("Expected one versionName in apktool.yml")
 meta.write_text(ys, encoding="utf-8")
