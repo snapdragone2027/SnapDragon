@@ -1,15 +1,17 @@
 --- a/smali_classes4/com/snaptube/premium/user/activity/MeAboutActivity.smali
 +++ b/smali_classes4/com/snaptube/premium/user/activity/MeAboutActivity.smali
-@@ -1222,6 +1222,9 @@
-     .line 28
-     invoke-virtual {p0, p1}, Lcom/snaptube/base/BaseActivity;->setContentView(Landroid/view/View;)V
+@@ -1,6 +1,9 @@
+     invoke-virtual {p1, v1}, Landroid/view/View;->setOnClickListener(Landroid/view/View$OnClickListener;)V
 
-+    # Enable the existing internal update row immediately, before async check completes.
+     .line 208
+     .line 209
+     .line 210
++    # Run after Z0() so the async self-upgrade loading state cannot hide the row.
 +    invoke-virtual {p0}, Lcom/snaptube/premium/user/activity/MeAboutActivity;->m1()V
 +
-     .line 29
-     .line 30
-     .line 31
+     return-void
+ .end method
+
 --- a/res/values/strings.xml
 +++ b/res/values/strings.xml
 @@ -40,7 +40,7 @@
