@@ -6,11 +6,11 @@ on:
       release_tag:
         description: 'Release tag to attach the APK to (for example v1.0)'
         required: false
-        default: 'v1.0'
+        default: 'v76571506'
   release:
     types: [published]
   push:
-    branches: [main]
+    branches: [main, work/snapdragon-completion]
   pull_request:
     branches: [main]
 
@@ -36,7 +36,7 @@ jobs:
         run: |
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0" "platforms;android-35"
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
 
       - name: Install apktool
@@ -48,6 +48,17 @@ jobs:
 
       - name: Reassemble original APK
         run: bash assemble-apk.sh
+
+      - name: Diagnose original About and download routing
+        run: bash scripts/diagnose-snapdragon.sh
+
+      - name: Upload original APK diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-original-diagnostics
+          path: diagnostics/
+          retention-days: 7
 
       - name: Patch APK
         env:
@@ -62,12 +73,23 @@ jobs:
           KEY_PASS: ${{ secrets.KEY_PASS }}
         run: bash sign.sh unsigned_snapdragon.apk
 
-      - name: Attach APK to GitHub Release
-        if: github.event_name == 'release' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+      - name: Publish APK to public releases repository
+        if: (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release_tag || 'v1.0' }}
-        run: gh release upload "$RELEASE_TAG" snapdragon_signed.apk --clobber
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || 'v76571506' }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Add RELEASES_TOKEN in the private SnapDragon repository secrets."
+            exit 1
+          fi
+          if gh release view "$RELEASE_TAG" --repo xo6000/SnapDragon-Releases >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" snapdragon_signed.apk --repo xo6000/SnapDragon-Releases --clobber
+          else
+            gh release create "$RELEASE_TAG" snapdragon_signed.apk --repo xo6000/SnapDragon-Releases \
+              --title "SnapDragon $RELEASE_TAG" \
+              --notes "SnapDragon customer APK. Built from private repository workflow."
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

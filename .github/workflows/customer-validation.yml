@@ -1,0 +1,72 @@
+name: Validate SnapDragon customer APK
+
+on:
+  push:
+    branches:
+      - work/snapdragon-completion
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  customer-apk:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+    steps:
+      - name: Checkout customer work branch
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android build tools
+        run: |
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0" "platforms;android-35"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+
+      - name: Install apktool
+        run: |
+          wget -q https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -O apktool.jar
+          printf '#!/bin/sh\nexec java -jar "$GITHUB_WORKSPACE/apktool.jar" "$@"\n' > apktool
+          chmod +x apktool
+          sudo mv apktool /usr/local/bin/apktool
+
+      - name: Reassemble and verify original APK
+        run: bash assemble-apk.sh
+
+      - name: Inventory update, billing, and subscription features
+        run: bash scripts/inventory-customer-features.sh
+
+      - name: Print customer feature inventory
+        run: cat reports/customer-feature-inventory.txt
+
+      - name: Apply customer patches and build unsigned APK
+        env:
+          APK_PATH: base.apk
+        run: bash patch.sh
+
+      - name: Verify APK structure and package metadata
+        run: |
+          unzip -t unsigned_snapdragon.apk
+          zipalign -f -p 4 unsigned_snapdragon.apk aligned_snapdragon.apk
+          zipalign -c -p 4 aligned_snapdragon.apk
+          aapt dump badging aligned_snapdragon.apk | tee apk-badging.txt
+          grep -q "^package: name=" apk-badging.txt
+          grep -q "application-label:" apk-badging.txt
+
+      - name: Upload unsigned customer APK for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-customer-unsigned-validation
+          path: |
+            aligned_snapdragon.apk
+            apk-badging.txt
+            reports/customer-feature-inventory.txt
+          retention-days: 14
