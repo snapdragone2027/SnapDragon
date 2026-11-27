@@ -59,7 +59,7 @@ public final class GitHubUpdater {
           show(activity, "تم العثور على تحديث، جارٍ تنزيله...");
           File apk = new File(activity.getCacheDir(), APK_NAME);
           download(download, apk);
-          verifyApk(activity, apk);
+          verifyApk(activity, apk, remoteVersion);
           show(activity, "اكتمل التنزيل. جارٍ تجهيز التثبيت...");
           install(activity, apk);
         } catch (final Exception e) {
@@ -105,7 +105,7 @@ public final class GitHubUpdater {
     if (!target.isFile() || target.length() < 1024 * 1024) throw new IOException("ملف APK غير مكتمل");
   }
 
-  private static void verifyApk(Context c, File apk) throws Exception {
+  private static void verifyApk(Context c, File apk, long expectedVersion) throws Exception {
     PackageManager pm = c.getPackageManager();
     PackageInfo current = pm.getPackageInfo(PACKAGE, Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES);
     PackageInfo candidate = pm.getPackageArchiveInfo(apk.getAbsolutePath(), Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES);
@@ -115,6 +115,7 @@ public final class GitHubUpdater {
       throw new SecurityException("توقيع APK لا يطابق التطبيق المثبت؛ أُوقف التثبيت للحماية");
     long newCode = Build.VERSION.SDK_INT >= 28 ? candidate.getLongVersionCode() : candidate.versionCode;
     if (newCode <= installedVersion(c)) throw new IOException("نسخة APK ليست أحدث من النسخة المثبتة");
+    if (newCode != expectedVersion) throw new IOException("رقم إصدار APK لا يطابق إصدار GitHub");
   }
 
   private static Signature[] signatures(PackageInfo p) {
