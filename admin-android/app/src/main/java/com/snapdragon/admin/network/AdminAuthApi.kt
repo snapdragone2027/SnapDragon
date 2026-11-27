@@ -45,7 +45,7 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
         val identityPreferences = context.applicationContext.getSharedPreferences("admin_secure_session", Context.MODE_PRIVATE)
         val storedEmail = identityPreferences.getString("admin_email", null)
         val storedDeviceId = if (storedEmail.equals(normalizedEmail, ignoreCase = true)) identityPreferences.getString("admin_device_id", null) else null
-        val deviceId = storedDeviceId ?: DeviceKeyManager.deviceId(context)
+        val deviceId = storedDeviceId ?: DeviceKeyManager.deviceId(context, normalizedEmail)
         val legacy = post("/api/admin/login", JSONObject().put("email", normalizedEmail).put("password", password))
         val legacyToken = legacy.optString("_legacy_token")
         require(legacyToken.isNotBlank()) { "تعذر إنشاء جلسة التهيئة الآمنة" }
@@ -115,7 +115,6 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
 
     suspend fun beginRecovery(email: String, password: String, recoveryCode: String, context: Context): RecoveryPreparation = withContext(Dispatchers.IO) {
         require(email.isNotBlank() && password.isNotEmpty() && recoveryCode.isNotBlank())
-        val deviceId = DeviceKeyManager.deviceId(context)
         val response = post(
             "/api/admin/device/recover",
             JSONObject().put("email", email.trim().lowercase()).put("password", password)
