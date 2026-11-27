@@ -33,7 +33,7 @@ for rel in changed:
 # The downloaded-list method now only refreshes no ad positions. The underlying
 # list and download-task data sources remain untouched.
 vm = (root / changed[1]).read_text(encoding="utf-8")
-match = re.search(r"(?ms)^\\.method public final Z0\\(\\)V\\s*(.*?)^\\.end method", vm)
+match = re.search(r"(?ms)^\.method public final Z0\(\)V\s*(.*?)^\.end method", vm)
 if not match:
     raise SystemExit("FAIL: DownloadedTaskViewModel.Z0()V is missing")
 body = match.group(1)
@@ -61,7 +61,7 @@ for path in root.glob("smali*/**/*.smali"):
     if rel.endswith("/o/h9.smali") or "/AdPlayerContainer" in rel:
         continue
     source = path.read_text(encoding="utf-8", errors="ignore")
-    if re.search(r"Lo/h9;->(?:h|i|j)\\(", source):
+    if re.search(r"Lo/h9;->(?:h|i|j)\(", source):
         raise SystemExit(f"FAIL: active ad-placement helper call remains: {rel}")
     if "Lo/pd;->j(" in source:
         raise SystemExit(f"FAIL: active VAST/IMA ad-player call remains: {rel}")
