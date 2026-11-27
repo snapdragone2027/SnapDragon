@@ -64,7 +64,7 @@ if "com.snaptube.premium.selfupgrade." in s:
     raise SystemExit("Self-upgrade manifest component remains; refusing to build")
 manifest.write_text(s, encoding="utf-8")
 
-# Disable the About-screen updater callback without affecting other About actions.
+# Route the existing About > Update callback to the public SnapDragon APK.
 about = root / "smali_classes4/com/snaptube/premium/user/activity/MeAboutActivity.smali"
 if not about.exists():
     raise SystemExit("MeAboutActivity Smali not found; refusing to build")
@@ -72,7 +72,15 @@ src = about.read_text(encoding="utf-8")
 sig = r'(?ms)^\.method public static final n1\(Lcom/snaptube/premium/user/activity/MeAboutActivity;Landroid/view/View;\)Lo/kib;\n.*?^\.end method'
 replacement = (
     ".method public static final n1(Lcom/snaptube/premium/user/activity/MeAboutActivity;Landroid/view/View;)Lo/kib;\n"
-    "    .locals 1\n"
+    "    .locals 2\n"
+    "    new-instance v0, Landroid/content/Intent;\n"
+    "    const-string v1, \"android.intent.action.VIEW\"\n"
+    "    invoke-direct {v0, v1}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V\n"
+    "    const-string v1, \"https://github.com/xo6000/SnapDragon-Releases/releases/latest/download/snapdragon_signed.apk\"\n"
+    "    invoke-static {v1}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;\n"
+    "    move-result-object v1\n"
+    "    invoke-virtual {v0, v1}, Landroid/content/Intent;->setData(Landroid/net/Uri;)Landroid/content/Intent;\n"
+    "    invoke-virtual {p0, v0}, Landroid/app/Activity;->startActivity(Landroid/content/Intent;)V\n"
     "    sget-object v0, Lo/kib;->a:Lo/kib;\n"
     "    return-object v0\n"
     ".end method"
@@ -81,7 +89,15 @@ src, count = re.subn(sig, replacement, src)
 if count != 1:
     raise SystemExit(f"Expected one About update callback, found {count}; refusing to build")
 about.write_text(src, encoding="utf-8")
-print("Removed stock updater components and disabled the About update callback.")
+
+# The source APK is currently versionCode 76571501. Refuse unexpected input.
+manifest = root / "AndroidManifest.xml"
+ms = manifest.read_text(encoding="utf-8")
+ms, changed = re.subn(r'android:versionCode="76571501"', 'android:versionCode="76571502"', ms, count=1)
+if changed != 1:
+    raise SystemExit("Expected original versionCode 76571501 exactly once; refusing to change version")
+manifest.write_text(ms, encoding="utf-8")
+print("About > Update now opens the latest public SnapDragon APK; versionCode set to 76571502.")
 PY
 
 
