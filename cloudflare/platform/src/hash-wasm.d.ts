@@ -4,4 +4,10 @@ declare module "@taylorzane/hash-wasm" {
     hash: string;
     secret?: string | Uint8Array;
   }): Promise<boolean>;
+  export function loadWasm(modules: Record<string, WebAssembly.Module>): void;
+}
+
+declare module "@taylorzane/hash-wasm/wasm/*.wasm" {
+  const module: WebAssembly.Module;
+  export default module;
 }
