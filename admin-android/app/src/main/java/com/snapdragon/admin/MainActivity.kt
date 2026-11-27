@@ -46,49 +46,37 @@ class MainActivity : ComponentActivity() {
                 val tokenStore = remember { RefreshTokenStore(context) }
                 var credentials by remember { mutableStateOf<AdminAuthApi.Credentials?>(null) }
                 var restoring by remember { mutableStateOf(true) }
-
                 LaunchedEffect(Unit) {
                     val savedToken = tokenStore.read()
-                    if (!savedToken.isNullOrBlank()) {
+                    val savedEmail = tokenStore.readEmail()
+                    val savedDeviceId = tokenStore.readDeviceId()
+                    if (!savedToken.isNullOrBlank() && !savedEmail.isNullOrBlank() && !savedDeviceId.isNullOrBlank()) {
                         try {
-                            val active = AdminSessionApi().refresh(savedToken)
-                            tokenStore.save(active.refreshToken)
-                            credentials = AdminAuthApi.Credentials(
-                                active.accessToken, active.refreshToken, active.sessionId,
-                                active.accessExpiresAt, active.refreshExpiresAt,
-                            )
-                        } catch (_: Exception) {
-                            tokenStore.clear()
-                        }
-                    }
+                            val active = AdminSessionApi().refresh(savedToken, savedEmail, savedDeviceId)
+                            tokenStore.save(active.refreshToken, savedEmail, savedDeviceId)
+                            credentials = AdminAuthApi.Credentials(active.accessToken, active.refreshToken, active.sessionId, active.accessExpiresAt, active.refreshExpiresAt, savedEmail, savedDeviceId)
+                        } catch (_: Exception) { tokenStore.clear() }
+                    } else if (!savedToken.isNullOrBlank()) tokenStore.clear()
                     restoring = false
                 }
-
                 when {
                     restoring -> Surface(Modifier.fillMaxSize()) {
                         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-                            CircularProgressIndicator()
-                            Text("جارٍ التحقق من جلسة الإدارة")
+                            CircularProgressIndicator(); Text("جارٍ التحقق من جلسة الإدارة")
                         }
                     }
                     credentials != null -> AdminSessionScreen(
-                        sessionId = credentials!!.sessionId,
-                        accessToken = credentials!!.accessToken,
+                        sessionId = credentials!!.sessionId, accessToken = credentials!!.accessToken,
+                        recoveryCodes = credentials!!.recoveryCodes,
                         onLogout = {
-                            try {
-                                AdminSessionApi().logout(credentials!!.accessToken)
-                            } finally {
-                                tokenStore.clear()
-                                credentials = null
-                            }
+                            try { AdminSessionApi().logout(credentials!!.accessToken) }
+                            finally { tokenStore.clear(); credentials = null }
                         },
                     )
-                    else -> AdminLoginScreen(
-                        onAuthenticated = {
-                            tokenStore.save(it.refreshToken)
-                            credentials = it
-                        },
-                    )
+                    else -> AdminLoginScreen(onAuthenticated = {
+                        tokenStore.save(it.refreshToken, it.email, it.deviceId)
+                        credentials = it
+                    })
                 }
             }
         }
@@ -97,130 +85,105 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit) {
+    val context = LocalContext.current
+    val api = remember { AdminAuthApi() }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var totp by remember { mutableStateOf("") }
+    var recoveryCode by remember { mutableStateOf("") }
+    var preparation by remember { mutableStateOf<AdminAuthApi.LoginPreparation?>(null) }
+    var recoveryPreparation by remember { mutableStateOf<AdminAuthApi.RecoveryPreparation?>(null) }
+    var recoveryMode by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.Center,
-        ) {
+        Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
             Text("SnapDragon Admin", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text(
-                "سجّل الدخول إلى لوحة إدارة SnapDragon",
-                modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            OutlinedTextField(
-                value = email, onValueChange = { email = it.trim() },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("البريد الإلكتروني") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), enabled = !busy,
-            )
-            OutlinedTextField(
-                value = password, onValueChange = { password = it },
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                label = { Text("كلمة المرور") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation(), enabled = !busy,
-            )
-            Button(
-                onClick = {
-                    busy = true
-                    message = null
-                    scope.launch {
-                        try {
-                            onAuthenticated(AdminAuthApi().login(email, password))
-                            password = ""
-                        } catch (error: Exception) {
-                            message = error.message ?: "راجع بيانات الدخول ثم حاول مرة أخرى."
-                        } finally { busy = false }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
-                enabled = !busy && email.contains("@") && password.isNotEmpty(),
-            ) { if (busy) CircularProgressIndicator() else Text("تسجيل الدخول") }
-
-            message?.let {
-                Text(it, modifier = Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.error)
+            Text(if (recoveryMode) "استرداد حساب الأدمن بجهاز جديد" else "تسجيل الدخول الآمن إلى منصة SnapDragon", modifier = Modifier.padding(top = 8.dp, bottom = 20.dp), style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(value = email, onValueChange = { email = it.trim() }, modifier = Modifier.fillMaxWidth(), label = { Text("البريد الإلكتروني") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), enabled = !busy)
+            OutlinedTextField(value = password, onValueChange = { password = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
+            if (recoveryMode && recoveryPreparation == null) {
+                OutlinedTextField(value = recoveryCode, onValueChange = { recoveryCode = it.trim() }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز الاسترداد") }, singleLine = true, enabled = !busy)
             }
-            Text(
-                "إنشاء حساب الأدمن الأول اكتمل. استخدم البريد وكلمة المرور المسجلين للدخول.",
-                modifier = Modifier.padding(top = 22.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary,
-            )
+            val provisioningUri = recoveryPreparation?.provisioningUri ?: preparation?.provisioningUri
+            if (provisioningUri != null) {
+                Text("أضف هذا العنوان إلى تطبيق المصادقة، ثم أدخل الرمز المكوّن من 6 أرقام:", modifier = Modifier.padding(top = 16.dp), fontWeight = FontWeight.Bold)
+                Text(provisioningUri, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
+            }
+            if ((!recoveryMode && preparation != null) || (recoveryMode && recoveryPreparation != null)) {
+                OutlinedTextField(value = totp, onValueChange = { totp = it.filter(Char::isDigit).take(6) }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), label = { Text("رمز المصادقة (6 أرقام)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), enabled = !busy)
+            }
+            Button(onClick = {
+                busy = true; message = null
+                scope.launch {
+                    try {
+                        if (recoveryMode) {
+                            if (recoveryPreparation == null) {
+                                recoveryPreparation = api.beginRecovery(email, password, recoveryCode, context)
+                                message = "تم قبول رمز الاسترداد. أضف وسيلة المصادقة الجديدة ثم أدخل الرمز الحالي."
+                            } else {
+                                onAuthenticated(api.finishRecovery(recoveryPreparation!!, totp))
+                            }
+                        } else {
+                            if (preparation == null) {
+                                preparation = api.prepareLogin(context, email, password)
+                                message = if (preparation!!.provisioningUri != null) "تم تجهيز المصادقة لأول مرة. أضفها إلى تطبيق المصادقة ثم أدخل الرمز." else "أدخل رمز المصادقة لإكمال التحقق من الجهاز."
+                            } else {
+                                onAuthenticated(api.finishLogin(context, preparation!!, totp))
+                            }
+                        }
+                    } catch (error: Exception) { message = error.message ?: "تعذر إكمال التحقق. راجع البيانات وحاول مرة أخرى." }
+                    finally { busy = false }
+                }
+            }, modifier = Modifier.fillMaxWidth().padding(top = 18.dp), enabled = !busy && email.contains("@") && password.isNotEmpty() && (!recoveryMode || recoveryPreparation != null || recoveryCode.isNotBlank()) && ((recoveryMode && recoveryPreparation == null) || (!recoveryMode && preparation == null) || totp.length == 6)) {
+                if (busy) CircularProgressIndicator() else Text(when { recoveryMode && recoveryPreparation != null -> "تأكيد الاسترداد"; recoveryMode -> "التحقق من رمز الاسترداد"; preparation != null -> "تأكيد الدخول"; else -> "بدء تسجيل الدخول" })
+            }
+            Button(onClick = {
+                recoveryMode = !recoveryMode; preparation = null; recoveryPreparation = null; totp = ""; recoveryCode = ""; message = null
+            }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !busy) {
+                Text(if (recoveryMode) "العودة إلى تسجيل الدخول" else "استرداد الحساب بجهاز جديد")
+            }
+            if (preparation != null || recoveryPreparation != null) {
+                Button(onClick = { preparation = null; recoveryPreparation = null; totp = ""; message = "أعد بدء التحقق من الحساب." }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), enabled = !busy) { Text("إعادة بدء التحقق") }
+            }
+            message?.let { Text(it, modifier = Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.secondary) }
         }
     }
 }
 
 @Composable
-private fun AdminSessionScreen(
-    sessionId: String,
-    accessToken: String,
-    onLogout: suspend () -> Unit,
-) {
+private fun AdminSessionScreen(sessionId: String, accessToken: String, recoveryCodes: List<String>, onLogout: suspend () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var auditBusy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var auditEvents by remember { mutableStateOf<List<AdminAuditApi.AuditEvent>>(emptyList()) }
     var auditHasMore by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-
     Surface(Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.Center,
-        ) {
+        Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
             Text("SnapDragon Admin", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text("تم تسجيل الدخول إلى منصة SnapDragon", modifier = Modifier.padding(top = 12.dp))
             Text("الجلسة: $sessionId", modifier = Modifier.padding(top = 6.dp))
+            if (recoveryCodes.isNotEmpty()) {
+                Text("رموز الاسترداد الجديدة — احفظها خارج الهاتف؛ لن تظهر مرة أخرى:", modifier = Modifier.padding(top = 18.dp), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                recoveryCodes.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
             Text("سجل العمليات الإدارية", modifier = Modifier.padding(top = 26.dp), style = MaterialTheme.typography.titleLarge)
-            Button(
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                enabled = !auditBusy && (auditEvents.isEmpty() || auditHasMore),
-                onClick = {
-                    auditBusy = true
-                    message = null
-                    scope.launch {
-                        try {
-                            val page = AdminAuditApi().listEvents(accessToken, 50, auditEvents.size)
-                            auditEvents = auditEvents + page.events
-                            auditHasMore = page.events.size == page.limit
-                        } catch (error: Exception) {
-                            message = if (error is AdminApiException && error.httpStatus == 401)
-                                "انتهت الجلسة. سجّل الدخول مرة أخرى."
-                            else "تعذر تحميل سجل العمليات."
-                        } finally { auditBusy = false }
-                    }
-                },
-            ) { if (auditBusy) CircularProgressIndicator() else Text(if (auditEvents.isEmpty()) "تحميل السجل" else "تحميل المزيد") }
-            auditEvents.forEach { event ->
-                Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                    Text(event.action, fontWeight = FontWeight.Bold)
-                    Text("${event.resourceType} • ${event.outcome}")
-                    Text(event.occurredAt, style = MaterialTheme.typography.bodySmall)
+            Button(modifier = Modifier.fillMaxWidth().padding(top = 12.dp), enabled = !auditBusy && (auditEvents.isEmpty() || auditHasMore), onClick = {
+                auditBusy = true; message = null
+                scope.launch {
+                    try { val page = AdminAuditApi().listEvents(accessToken, 50, auditEvents.size); auditEvents = auditEvents + page.events; auditHasMore = page.events.size == page.limit }
+                    catch (error: Exception) { message = if (error is AdminApiException && error.httpStatus == 401) "انتهت الجلسة. سجّل الدخول مرة أخرى." else "تعذر تحميل سجل العمليات." }
+                    finally { auditBusy = false }
                 }
-            }
-            if (auditEvents.isNotEmpty() && !auditHasMore && !auditBusy) {
-                Text("وصلت إلى نهاية السجل.", modifier = Modifier.padding(top = 10.dp))
-            }
-            Button(
-                modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
-                enabled = !busy,
-                onClick = {
-                    busy = true
-                    scope.launch {
-                        try {
-                            onLogout()
-                        } catch (_: Exception) {
-                            message = "تم حذف الجلسة من الجهاز."
-                        } finally { busy = false }
-                    }
-                },
-            ) { if (busy) CircularProgressIndicator() else Text("تسجيل الخروج") }
+            }) { if (auditBusy) CircularProgressIndicator() else Text(if (auditEvents.isEmpty()) "تحميل السجل" else "تحميل المزيد") }
+            auditEvents.forEach { event -> Column(Modifier.fillMaxWidth().padding(top = 12.dp)) { Text(event.action, fontWeight = FontWeight.Bold); Text("${event.resourceType} • ${event.outcome}"); Text(event.occurredAt, style = MaterialTheme.typography.bodySmall) } }
+            if (auditEvents.isNotEmpty() && !auditHasMore && !auditBusy) Text("وصلت إلى نهاية السجل.", modifier = Modifier.padding(top = 10.dp))
+            Button(modifier = Modifier.fillMaxWidth().padding(top = 24.dp), enabled = !busy, onClick = {
+                busy = true
+                scope.launch { try { onLogout() } catch (_: Exception) { message = "تم حذف الجلسة من الجهاز." } finally { busy = false } }
+            }) { if (busy) CircularProgressIndicator() else Text("تسجيل الخروج") }
             message?.let { Text(it, modifier = Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.error) }
         }
     }
