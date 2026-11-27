@@ -3,7 +3,7 @@ set -euo pipefail
 APK="${APK_PATH:-base.apk}"
 WORK_DIR="apk_work"
 OUT_APK="unsigned_snapdragon.apk"
-NEW_NAME="سناب دراغون"
+NEW_NAME="SnapDragon Customer"
 
 test -f "$APK" || { echo "Missing APK: $APK"; exit 1; }
 rm -rf "$WORK_DIR"
