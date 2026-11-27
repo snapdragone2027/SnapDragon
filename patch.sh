@@ -23,6 +23,9 @@ patch --dry-run --batch --forward --fuzz=3 -p1 -d "$WORK_DIR" < "$UPDATE_BUTTON_
 patch --batch --forward --fuzz=3 -p1 -d "$WORK_DIR" < "$UPDATE_BUTTON_PATCH"
 echo "Internal update button patch applied."
 
+# Guard the ad-removal pass against regressions in ordinary downloads.
+python3 scripts/validate-ad-removal.py "$WORK_DIR"
+
 python3 - "$WORK_DIR" "$NEW_NAME" <<'PY'
 import pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
