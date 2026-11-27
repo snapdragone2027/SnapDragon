@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to attach the APK to (for example v1.0)'
+        description: 'Release tag to attach the APK to (for example v76571511)'
         required: false
         default: ''
   release:
@@ -25,33 +25,27 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
       - name: Install Android build tools
         run: |
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0" "platforms;android-35"
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
-
       - name: Install apktool
         run: |
           wget -q https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -O apktool.jar
           printf '#!/bin/sh\nexec java -jar "$GITHUB_WORKSPACE/apktool.jar" "$@"\n' > apktool
           chmod +x apktool
           sudo mv apktool /usr/local/bin/apktool
-
       - name: Reassemble original APK
         run: bash assemble-apk.sh
-
       - name: Diagnose original About and download routing
         run: bash scripts/diagnose-snapdragon.sh
-
       - name: Upload original APK diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -59,7 +53,6 @@ jobs:
           name: snapdragon-original-diagnostics
           path: diagnostics/
           retention-days: 7
-
       - name: Resolve APK version from GitHub Releases
         id: release_version
         env:
@@ -69,68 +62,24 @@ jobs:
         run: |
           set -euo pipefail
           PUBLISH=false
-          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] || { [ "${GITHUB_EVENT_NAME}" = "push" ] && [[ "${EVENT_COMMIT_MESSAGE:-}" == *"[publish]"* ]]; }; then
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || { [ "$GITHUB_EVENT_NAME" = "push" ] && [[ "$EVENT_COMMIT_MESSAGE" == *"[publish]"* ]]; }; then
             PUBLISH=true
           fi
-
           if [ "$PUBLISH" = true ]; then
-            if [ -z "${GH_TOKEN:-}" ]; then
+            if [ -z "$GH_TOKEN" ]; then
               echo "::error::Add RELEASES_TOKEN in the private SnapDragon repository secrets."
               exit 1
             fi
             if [ -n "$REQUESTED_RELEASE_TAG" ]; then
               RELEASE_TAG="$REQUESTED_RELEASE_TAG"
             else
-              LATEST_TAG=$(GH_TOKEN="$GH_TOKEN" gh release list --repo xo6000/SnapDragon-Releases --limit 100 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+
-      - name: Audit legacy customer branding
-        run: |
-          mkdir -p reports
-          python3 scripts/audit-customer-branding.py apk_work reports/customer-brand-audit.txt
-
-      - name: Upload customer branding audit
-        uses: actions/upload-artifact@v4
-        with:
-          name: snapdragon-customer-brand-audit
-          path: reports/customer-brand-audit.txt
-          retention-days: 14
-
-      - name: Sign APK
-        env:
-          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
-          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.KEY_PASS }}
-        run: bash sign.sh unsigned_snapdragon.apk
-
-      - name: Verify APK versionCode matches release tag
-        run: |
-          set -euo pipefail
-          EXPECTED="${{ steps.release_version.outputs.version_code }}"
-          ACTUAL=$(aapt dump badging snapdragon_signed.apk | sed -n "s/.*versionCode='\\([0-9]*\\)'.*/\\1/p" | head -n 1)
-          test -n "$ACTUAL"
-          test "$ACTUAL" = "$EXPECTED" || { echo "::error::APK versionCode $ACTUAL does not match release $EXPECTED"; exit 1; }
-          echo "Verified signed APK versionCode=$ACTUAL"
-
-      - name: Publish APK to public releases repository
-        if: steps.release_version.outputs.publish == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-          RELEASE_TAG: ${{ steps.release_version.outputs.release_tag }}
-        run: |
-          set -euo pipefail
-          gh release create "$RELEASE_TAG" snapdragon_signed.apk --repo xo6000/SnapDragon-Releases \
-            --title "SnapDragon $RELEASE_TAG" \
-            --notes "SnapDragon customer APK. APK versionCode matches release tag. Built from private repository workflow run $GITHUB_RUN_NUMBER."
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: snapdragon-signed-apk
-          path: snapdragon_signed.apk
-          retention-days: 30
- | sort -V | tail -n 1 || true)
-              if [ -z "$LATEST_TAG" ]; then NEXT_NUMBER=1; else NEXT_NUMBER=$((${LATEST_TAG#v} + 1)); fi
-              RELEASE_TAG="v${NEXT_NUMBER}"
+              LATEST_TAG=$(GH_TOKEN="$GH_TOKEN" gh release list --repo xo6000/SnapDragon-Releases --limit 100 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+$' | sort -V | tail -n 1 || true)
+              if [ -z "$LATEST_TAG" ]; then
+                NEXT_NUMBER=1
+              else
+                NEXT_NUMBER=$(($\{LATEST_TAG#v} + 1))
+              fi
+              RELEASE_TAG="v$\{NEXT_NUMBER}"
             fi
             if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+$ ]]; then
               echo "::error::Release tag must be v followed by digits."
@@ -147,32 +96,27 @@ jobs:
               exit 1
             fi
           fi
-
-          VERSION_CODE="${RELEASE_TAG#v}"
+          VERSION_CODE="$\{RELEASE_TAG#v}"
           echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
           echo "Resolved APK versionCode=$VERSION_CODE from $RELEASE_TAG"
-
       - name: Patch APK
         env:
           APK_PATH: base.apk
           SNAPDRAGON_VERSION_CODE: ${{ steps.release_version.outputs.version_code }}
           SNAPDRAGON_VERSION_NAME: ${{ steps.release_version.outputs.release_tag }}
         run: bash patch.sh
-
       - name: Audit legacy customer branding
         run: |
           mkdir -p reports
           python3 scripts/audit-customer-branding.py apk_work reports/customer-brand-audit.txt
-
       - name: Upload customer branding audit
         uses: actions/upload-artifact@v4
         with:
           name: snapdragon-customer-brand-audit
           path: reports/customer-brand-audit.txt
           retention-days: 14
-
       - name: Sign APK
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
@@ -180,41 +124,24 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASS: ${{ secrets.KEY_PASS }}
         run: bash sign.sh unsigned_snapdragon.apk
-
-      - name: Publish APK to public releases repository
-        if: (github.event_name == 'workflow_dispatch') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[publish]'))
-        env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-          REQUESTED_RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || '' }}
+      - name: Verify APK versionCode matches release tag
         run: |
           set -euo pipefail
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::error::Add RELEASES_TOKEN in the private SnapDragon repository secrets."
-            exit 1
-          fi
-
-          if [ -n "$REQUESTED_RELEASE_TAG" ]; then
-            RELEASE_TAG="$REQUESTED_RELEASE_TAG"
-          else
-            LATEST_TAG=$(gh release list --repo xo6000/SnapDragon-Releases --limit 100 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+$' | sort -V | tail -n 1 || true)
-            if [ -z "$LATEST_TAG" ]; then
-              NEXT_NUMBER=1
-            else
-              CURRENT_NUMBER="${LATEST_TAG#v}"
-              NEXT_NUMBER=$((CURRENT_NUMBER + 1))
-            fi
-            RELEASE_TAG="v${NEXT_NUMBER}"
-          fi
-
-          if gh release view "$RELEASE_TAG" --repo xo6000/SnapDragon-Releases >/dev/null 2>&1; then
-            echo "::error::Release $RELEASE_TAG already exists; refusing to overwrite an existing release."
-            exit 1
-          fi
-
+          EXPECTED="${{ steps.release_version.outputs.version_code }}"
+          ACTUAL=$(aapt dump badging snapdragon_signed.apk | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -n 1)
+          test -n "$ACTUAL"
+          test "$ACTUAL" = "$EXPECTED" || { echo "::error::APK versionCode $ACTUAL does not match release $EXPECTED"; exit 1; }
+          echo "Verified signed APK versionCode=$ACTUAL"
+      - name: Publish APK to public releases repository
+        if: steps.release_version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          RELEASE_TAG: ${{ steps.release_version.outputs.release_tag }}
+        run: |
+          set -euo pipefail
           gh release create "$RELEASE_TAG" snapdragon_signed.apk --repo xo6000/SnapDragon-Releases \
             --title "SnapDragon $RELEASE_TAG" \
-            --notes "SnapDragon customer APK. Built from private repository workflow run $GITHUB_RUN_NUMBER."
-
+            --notes "SnapDragon customer APK. APK versionCode matches release tag. Built from private repository workflow run $GITHUB_RUN_NUMBER."
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
