@@ -257,6 +257,108 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     return json({ status: "ok", service: { service_id: serviceId, service_name: serviceName, service_kind: kind, repository, branch_name: branch, public_url: publicUrl, status: "configured" } }, 201);
   }
 
+
+  // Authenticated service-control API. These routes manage SnapDragon's own
+  // control-plane registry; they never proxy or alter customer download traffic.
+  if (pathname === "/api/admin/deployments" && request.method === "GET") {
+    const admin = await currentAdmin(request, env);
+    if (!admin) return json({ error: "unauthorized" }, 401);
+    const url = new URL(request.url);
+    const rawLimit = url.searchParams.get("limit") ?? "25";
+    if (!/^\\d{1,2}$/.test(rawLimit)) return json({ error: "invalid_pagination" }, 400);
+    const limit = Number(rawLimit);
+    if (limit < 1 || limit > 50) return json({ error: "invalid_pagination" }, 400);
+    const result = await env.DB.prepare(
+      `SELECT d.deployment_id, d.service_id, s.service_name, d.source_revision,
+              d.status, d.initiated_by, d.started_at, d.finished_at, d.created_at
+       FROM platform_deployments d
+       JOIN platform_services s ON s.service_id = d.service_id
+       ORDER BY d.created_at DESC LIMIT ?1`
+    ).bind(limit).all();
+    return json({ status: "ok", deployments: result.results ?? [] });
+  }
+
+  const serviceMatch = pathname.match(/^\\/api\\/admin\\/services\\/([0-9a-f-]{36})$/i);
+  if (serviceMatch && request.method === "PATCH") {
+    const admin = await currentAdmin(request, env);
+    if (!admin) return json({ error: "unauthorized" }, 401);
+    if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
+      return json({ error: "origin_not_allowed" }, 403);
+    }
+    const serviceId = serviceMatch[1];
+    const body = await readJsonObject(request);
+    if (!body) return json({ error: "invalid_request" }, 400);
+    const allowed = new Set(["service_name", "status", "repository", "branch_name", "public_url"]);
+    if (Object.keys(body).length === 0 || Object.keys(body).some((key) => !allowed.has(key))) {
+      return json({ error: "invalid_request" }, 400);
+    }
+    const current = await env.DB.prepare(
+      "SELECT service_id, service_name, service_kind, repository, branch_name, public_url, status FROM platform_services WHERE service_id = ?1"
+    ).bind(serviceId).first<{
+      service_id: string; service_name: string; service_kind: string;
+      repository: string | null; branch_name: string | null; public_url: string | null; status: string;
+    }>();
+    if (!current) return json({ error: "service_not_found" }, 404);
+    const serviceName = body.service_name === undefined ? current.service_name : body.service_name;
+    const serviceStatus = body.status === undefined ? current.status : body.status;
+    const repository = body.repository === undefined ? current.repository : body.repository;
+    const branch = body.branch_name === undefined ? current.branch_name : body.branch_name;
+    const publicUrl = body.public_url === undefined ? current.public_url : body.public_url;
+    if (typeof serviceName !== "string" || serviceName.trim().length < 2 ||
+        serviceName.trim().length > 64 || !/^[A-Za-z0-9][A-Za-z0-9 _.-]*$/.test(serviceName.trim()) ||
+        typeof serviceStatus !== "string" ||
+        !["unconfigured", "configured", "healthy", "degraded", "disabled"].includes(serviceStatus) ||
+        (repository !== null && (typeof repository !== "string" || !/^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$/.test(repository))) ||
+        (branch !== null && (typeof branch !== "string" || branch.length > 120 || !/^[A-Za-z0-9_./-]+$/.test(branch))) ||
+        (publicUrl !== null && (typeof publicUrl !== "string" || (() => {
+          try { return new URL(publicUrl).protocol !== "https:"; } catch { return true; }
+        })()))) {
+      return json({ error: "invalid_service_configuration" }, 400);
+    }
+    try {
+      await env.DB.batch([
+        env.DB.prepare(
+          "UPDATE platform_services SET service_name = ?1, repository = ?2, branch_name = ?3, public_url = ?4, status = ?5, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE service_id = ?6"
+        ).bind(serviceName.trim(), repository, branch, publicUrl, serviceStatus, serviceId),
+        env.DB.prepare(
+          "INSERT INTO platform_audit_events (event_id, actor_admin_id, action, resource_type, resource_id, outcome) VALUES (?1, ?2, 'service.update', 'service', ?3, 'success')"
+        ).bind(crypto.randomUUID(), admin.admin_id, serviceId)
+      ]);
+    } catch {
+      return json({ error: "service_conflict" }, 409);
+    }
+    return json({ status: "ok", service: {
+      service_id: serviceId, service_name: serviceName.trim(), service_kind: current.service_kind,
+      repository, branch_name: branch, public_url: publicUrl, status: serviceStatus
+    } });
+  }
+
+  if (serviceMatch && request.method === "DELETE") {
+    const admin = await currentAdmin(request, env);
+    if (!admin) return json({ error: "unauthorized" }, 401);
+    if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
+      return json({ error: "origin_not_allowed" }, 403);
+    }
+    const serviceId = serviceMatch[1];
+    const service = await env.DB.prepare(
+      "SELECT service_id FROM platform_services WHERE service_id = ?1"
+    ).bind(serviceId).first<{ service_id: string }>();
+    if (!service) return json({ error: "service_not_found" }, 404);
+    const deployments = await env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM platform_deployments WHERE service_id = ?1"
+    ).bind(serviceId).first<{ count: number }>();
+    if ((deployments?.count ?? 0) > 0) {
+      return json({ error: "service_has_deployment_history" }, 409);
+    }
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM platform_services WHERE service_id = ?1").bind(serviceId),
+      env.DB.prepare(
+        "INSERT INTO platform_audit_events (event_id, actor_admin_id, action, resource_type, resource_id, outcome) VALUES (?1, ?2, 'service.delete', 'service', ?3, 'success')"
+      ).bind(crypto.randomUUID(), admin.admin_id, serviceId)
+    ]);
+    return json({ status: "ok", deleted: true });
+  }
+
   if (pathname === "/api/admin/login" && request.method === "POST") {
     if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
       return json({ error: "origin_not_allowed" }, 403);
