@@ -359,16 +359,16 @@ export async function handleAdminSecurity(request: Request, env: Env, pathname: 
     const pendingExpiry = new Date(Date.now() + 600_000).toISOString();
     const statements = [
       env.DB.prepare("UPDATE platform_admin_recovery_codes SET used_at=?1 WHERE recovery_id=?2 AND admin_id=?3 AND used_at IS NULL").bind(marker, recovery.recovery_id, admin.admin_id),
-      env.DB.prepare("UPDATE platform_admin_devices SET revoked_at=COALESCE(revoked_at,?1) WHERE admin_id=?2").bind(marker, admin.admin_id),
-      env.DB.prepare("UPDATE platform_admin_refresh_sessions SET revoked_at=COALESCE(revoked_at,?1) WHERE admin_id=?2").bind(marker, admin.admin_id),
-      env.DB.prepare("UPDATE platform_sessions SET revoked_at=COALESCE(revoked_at,?1) WHERE admin_id=?2").bind(marker, admin.admin_id),
-      env.DB.prepare("UPDATE platform_admin_challenges SET consumed_at=COALESCE(consumed_at,?1) WHERE admin_id=?2").bind(marker, admin.admin_id),
-      env.DB.prepare("UPDATE platform_admin_recovery_codes SET used_at=COALESCE(used_at,?1) WHERE admin_id=?2").bind(marker, admin.admin_id),
+      env.DB.prepare("UPDATE platform_admin_devices SET revoked_at=COALESCE(revoked_at,?1) WHERE admin_id=?2 AND EXISTS (SELECT 1 FROM platform_admin_recovery_codes WHERE recovery_id=?3 AND used_at=?1)").bind(marker, admin.admin_id, recovery.recovery_id),
+      env.DB.prepare("UPDATE platform_admin_refresh_sessions SET revoked_at=COALESCE(revoked_at,?1) WHERE admin_id=?2 AND EXISTS (SELECT 1 FROM platform_admin_recovery_codes WHERE recovery_id=?3 AND used_at=?1)").bind(marker, admin.admin_id, recovery.recovery_id),
+      env.DB.prepare("UPDATE platform_sessions SET revoked_at=COALESCE(revoked_at,?1) WHERE admin_id=?2 AND EXISTS (SELECT 1 FROM platform_admin_recovery_codes WHERE recovery_id=?3 AND used_at=?1)").bind(marker, admin.admin_id, recovery.recovery_id),
+      env.DB.prepare("UPDATE platform_admin_challenges SET consumed_at=COALESCE(consumed_at,?1) WHERE admin_id=?2 AND EXISTS (SELECT 1 FROM platform_admin_recovery_codes WHERE recovery_id=?3 AND used_at=?1)").bind(marker, admin.admin_id, recovery.recovery_id),
+      env.DB.prepare("UPDATE platform_admin_recovery_codes SET used_at=COALESCE(used_at,?1) WHERE admin_id=?2 AND EXISTS (SELECT 1 FROM platform_admin_recovery_codes WHERE recovery_id=?3 AND used_at=?1)").bind(marker, admin.admin_id, recovery.recovery_id),
       env.DB.prepare("INSERT INTO platform_admin_mfa (admin_id,pending_totp_secret_ciphertext,pending_totp_expires_at) SELECT ?1,?2,?3 WHERE EXISTS (SELECT 1 FROM platform_admin_recovery_codes WHERE recovery_id=?4 AND used_at=?5) ON CONFLICT(admin_id) DO UPDATE SET totp_secret_ciphertext=NULL,totp_enabled_at=NULL,last_accepted_totp_step=NULL,last_accepted_totp_challenge_id=NULL,pending_totp_secret_ciphertext=excluded.pending_totp_secret_ciphertext,pending_totp_expires_at=excluded.pending_totp_expires_at").bind(admin.admin_id, encryptedSecret, pendingExpiry, recovery.recovery_id, marker),
       env.DB.prepare("INSERT INTO platform_admin_devices (device_id,admin_id,device_label,public_key,key_algorithm,recovery_pending) SELECT ?1,?2,?3,?4,'P-256',1 WHERE EXISTS (SELECT 1 FROM platform_admin_mfa WHERE admin_id=?2 AND pending_totp_secret_ciphertext IS NOT NULL AND totp_enabled_at IS NULL)").bind(deviceId, admin.admin_id, label, enc.encode(body.public_key_pem)),
       env.DB.prepare("INSERT INTO platform_admin_challenges (challenge_id,admin_id,device_id,nonce_hash,purpose,expires_at) SELECT ?1,?2,?3,?4,'initial_enrollment',?5 WHERE EXISTS (SELECT 1 FROM platform_admin_devices WHERE device_id=?3 AND recovery_pending=1)").bind(challengeId, admin.admin_id, deviceId, await digest(nonce), expiry),
       env.DB.prepare("INSERT INTO platform_audit_events (event_id,actor_admin_id,action,resource_type,resource_id,outcome) SELECT ?1,?2,'admin.recovery.started','admin_device',?3,'success' WHERE EXISTS (SELECT 1 FROM platform_admin_challenges WHERE challenge_id=?3)").bind(crypto.randomUUID(), admin.admin_id, deviceId),
-      env.DB.prepare("DELETE FROM platform_login_throttles WHERE throttle_key=?1").bind(throttleKey)
+      env.DB.prepare("DELETE FROM platform_login_throttles WHERE throttle_key=?1 AND EXISTS (SELECT 1 FROM platform_admin_recovery_codes WHERE recovery_id=?2 AND used_at=?3)").bind(throttleKey, recovery.recovery_id, marker)
     ];
     const results = await env.DB.batch(statements);
     if ((results[0]?.meta?.changes ?? 0) !== 1 || (results[6]?.meta?.changes ?? 0) !== 1 ||
