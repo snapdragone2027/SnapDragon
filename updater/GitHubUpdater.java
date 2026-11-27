@@ -149,8 +149,10 @@ public final class GitHubUpdater {
       try { copy(in, out); session.fsync(out); } finally { in.close(); out.close(); }
       Intent result = new Intent(activity, InstallResultReceiver.class);
       result.setAction(activity.getPackageName() + ".SNAPDRAGON_INSTALL_RESULT");
-      PendingIntent pi = PendingIntent.getBroadcast(activity, id, result,
-          PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
+      int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+      if (Build.VERSION.SDK_INT >= 31) pendingFlags |= PendingIntent.FLAG_MUTABLE;
+      else if (Build.VERSION.SDK_INT >= 23) pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
+      PendingIntent pi = PendingIntent.getBroadcast(activity, id, result, pendingFlags);
       session.commit(pi.getIntentSender());
     } catch (Exception e) { session.abandon(); throw e; }
   }
