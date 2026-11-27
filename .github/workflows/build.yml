@@ -49,6 +49,12 @@ jobs:
       - name: Reassemble original APK
         run: bash assemble-apk.sh
 
+      - name: Set SnapDragon release version
+        run: |
+          VERSION_CODE=$((76571501 + GITHUB_RUN_NUMBER))
+          VERSION_NAME="7.65.1.${VERSION_CODE}"
+          echo "APP_VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
+          echo "APP_VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
       - name: Patch APK
         env:
           APK_PATH: base.apk
@@ -62,6 +68,60 @@ jobs:
           KEY_PASS: ${{ secrets.KEY_PASS }}
         run: bash sign.sh unsigned_snapdragon.apk
 
+      - name: Set up Node.js for internal update Worker
+        if: github.event_name != 'pull_request'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Package signed APK for internal updates
+        if: github.event_name != 'pull_request'
+        run: |
+          mkdir -p cloudflare/updates/assets/releases
+          rm -f cloudflare/updates/assets/releases/snapdragon.apk.part*
+          split -b 12000000 -d -a 3 snapdragon_signed.apk cloudflare/updates/assets/releases/snapdragon.apk.part
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          apk = Path('snapdragon_signed.apk')
+          parts = sorted(p.name for p in Path('cloudflare/updates/assets/releases').glob('snapdragon.apk.part*'))
+          if not parts:
+              raise SystemExit('No APK release chunks were created')
+          release = {
+              'version': os.environ['APP_VERSION_NAME'],
+              'versionCode': int(os.environ['APP_VERSION_CODE']),
+              'md5': hashlib.md5(apk.read_bytes()).hexdigest(),
+              'size': apk.stat().st_size,
+              'parts': parts,
+              'changelog': 'SnapDragon internal updater, update button, and stability improvements.'
+          }
+          Path('cloudflare/updates/assets/release.json').write_text(json.dumps(release, separators=(',', ':')), encoding='utf-8')
+          print(f"Prepared {len(parts)} APK chunks; version={release['version']}; size={release['size']}")
+          PY
+
+      - name: Deploy SnapDragon internal update service
+        if: github.event_name != 'pull_request'
+        working-directory: cloudflare/updates
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: cef651ec4e60b143acc3066a3ffdb7af
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Missing CLOUDFLARE_API_TOKEN; internal update service was not deployed."
+            exit 1
+          fi
+          npx --yes wrangler@4 deploy
+
+      - name: Verify internal update API and APK endpoint
+        if: github.event_name != 'pull_request'
+        env:
+          UPDATE_WORKER_URL: https://snapdragon-updates.bbtt77290.workers.dev
+          APP_VERSION_CODE: ${{ env.APP_VERSION_CODE }}
+        run: |
+          curl --fail --silent --show-error "$UPDATE_WORKER_URL/health"
+          curl --fail --silent --show-error "$UPDATE_WORKER_URL/v2/upgrade?versionCode=0" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["update"] is True and d["fullInfo"]["packageInfo"]["url"].startswith("https://snapdragon-updates.")'
+          curl --fail --silent --show-error "$UPDATE_WORKER_URL/v2/upgrade?versionCode=$APP_VERSION_CODE" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["update"] is False'
+          curl --fail --silent --show-error --head "$UPDATE_WORKER_URL/download/snapdragon.apk" | grep -i '^content-length:'
       - name: Attach APK to GitHub Release
         if: github.event_name == 'release' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
         env:
