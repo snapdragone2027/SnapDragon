@@ -29,6 +29,19 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
+      - name: Verify legacy Argon2id PHC compatibility
+        run: |
+          node --input-type=module <<'NODE'
+          import { argon2Verify } from "@taylorzane/hash-wasm";
+          const hash = "$argon2id$v=19$m=65536,t=3,p=2$U25hcERyYWdvblNhbHQxNg$fdql7OiuzEm/cHAhDbEkIuCC/pJprMJKA6hLjbNgLC4";
+          if (!(await argon2Verify({ password: "SnapDragon CI Argon2id test password", hash }))) {
+            throw new Error("Legacy Argon2id test vector did not verify");
+          }
+          if (await argon2Verify({ password: "incorrect password", hash })) {
+            throw new Error("Argon2id verifier accepted an incorrect password");
+          }
+          console.log("Argon2id PHC compatibility and wrong-password rejection passed");
+          NODE
       - run: npm run typecheck
       - name: Validate D1 migration SQL
         run: |
@@ -55,6 +68,9 @@ jobs:
           missing = required - names
           if missing:
               raise SystemExit(f"Missing schema objects: {sorted(missing)}")
+          mfa_columns = {row[1] for row in db.execute("PRAGMA table_info(platform_admin_mfa)")}
+          if "last_accepted_totp_challenge_id" not in mfa_columns:
+              raise SystemExit("Missing TOTP challenge replay binding column")
           db.execute("INSERT INTO platform_audit_events (event_id, action, resource_type, outcome) VALUES ('evt-test', 'test', 'schema', 'success')")
           for statement in (
               "UPDATE platform_audit_events SET action='tampered' WHERE event_id='evt-test'",
@@ -90,5 +106,13 @@ jobs:
               raise SystemExit("Malformed refresh-token digest unexpectedly accepted")
           except sqlite3.IntegrityError:
               pass
-          print(f"Validated {len(migrations)} migrations, device/MFA/session constraints, one-use challenges, and immutable audit triggers")
+          db.execute("INSERT INTO platform_admin_mfa (admin_id, totp_secret_ciphertext, totp_enabled_at, last_accepted_totp_step, last_accepted_totp_challenge_id) VALUES ('admin-test', zeroblob(40), '2026-11-27T00:00:00Z', 100, 'first-challenge')")
+          replay = db.execute("UPDATE platform_admin_mfa SET last_accepted_totp_step=100, last_accepted_totp_challenge_id='replay-challenge' WHERE admin_id='admin-test' AND last_accepted_totp_step < 100").rowcount
+          if replay != 0:
+              raise SystemExit("A previously accepted TOTP step was accepted again")
+          accepted = db.execute("UPDATE platform_admin_mfa SET last_accepted_totp_step=101, last_accepted_totp_challenge_id='next-challenge' WHERE admin_id='admin-test' AND last_accepted_totp_step < 101").rowcount
+          replay_next = db.execute("UPDATE platform_admin_mfa SET last_accepted_totp_step=101, last_accepted_totp_challenge_id='replay-next' WHERE admin_id='admin-test' AND last_accepted_totp_step < 101").rowcount
+          if accepted != 1 or replay_next != 0:
+              raise SystemExit("TOTP step replay protection failed")
+          print(f"Validated {len(migrations)} migrations, device/MFA/session constraints, one-use challenges, TOTP replay binding, and immutable audit triggers")
           PY
