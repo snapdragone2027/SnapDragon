@@ -298,6 +298,60 @@ export async function handleAdminSecurity(request: Request, env: Env, pathname: 
     return json({ status: "trusted", device_id: body.device_id });
   }
 
+  if (pathname === "/api/admin/device/recover" && request.method === "POST") {
+    const body = await readBody(request);
+    if (!body || typeof body.email !== "string" || typeof body.password !== "string" ||
+        typeof body.recovery_code !== "string" || typeof body.device_label !== "string" ||
+        body.algorithm !== "P-256" || typeof body.public_key_pem !== "string") return json({ error: "invalid_request" }, 400);
+    const email = body.email.trim().toLowerCase(), code = body.recovery_code.trim().toUpperCase();
+    const label = body.device_label.trim();
+    if (email.length < 3 || email.length > 254 || body.password.length < 1 || body.password.length > 1024 ||
+        !/^[A-Z0-9_-]{20,64}$/.test(code) || label.length < 1 || label.length > 120 ||
+        !parsePem(body.public_key_pem)) return json({ error: "invalid_request" }, 400);
+    const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+    const throttleKey = await sha256Hex(email + "|" + ip);
+    const throttle = await env.DB.prepare("SELECT blocked_until FROM platform_login_throttles WHERE throttle_key=?1").bind(throttleKey).first<{ blocked_until: string | null }>();
+    if (throttle?.blocked_until && Date.parse(throttle.blocked_until) > Date.now()) return json({ error: "login_temporarily_blocked" }, 429, { "Retry-After": "900" });
+    const admin = await env.DB.prepare("SELECT admin_id,email,password_hash FROM platform_admins WHERE email=?1 COLLATE NOCASE AND status='active'").bind(email).first<Admin & { password_hash: string }>();
+    const passOk = admin ? await verifyPassword(body.password, admin.password_hash) : await verifyPassword(body.password, DUMMY_PASSWORD_HASH);
+    if (!admin || !passOk) {
+      await recordLoginFailure(env, throttleKey);
+      return json({ error: "recovery_rejected" }, 401);
+    }
+    const codeHash = await digest(code);
+    const recovery = await env.DB.prepare("SELECT recovery_id FROM platform_admin_recovery_codes WHERE admin_id=?1 AND code_hash=?2 AND used_at IS NULL").bind(admin.admin_id, codeHash).first<{ recovery_id: string }>();
+    if (!recovery) {
+      await recordLoginFailure(env, throttleKey);
+      await audit(env, admin.admin_id, "admin.recovery.denied", "admin", admin.admin_id, "denied");
+      return json({ error: "recovery_rejected" }, 401);
+    }
+    const key = await getMfaKey(env); if (!key) return json({ error: "mfa_unavailable" }, 503);
+    const newSecret = base32Encode(crypto.getRandomValues(new Uint8Array(20)));
+    const encryptedSecret = await encryptTotp(newSecret, key, admin.admin_id);
+    const deviceId = crypto.randomUUID(), challengeId = crypto.randomUUID();
+    const nonce = crypto.getRandomValues(new Uint8Array(32));
+    const marker = new Date().toISOString(), expiry = new Date(Date.now() + 120_000).toISOString();
+    const pendingExpiry = new Date(Date.now() + 600_000).toISOString();
+    const statements = [
+      env.DB.prepare("UPDATE platform_admin_recovery_codes SET used_at=?1 WHERE recovery_id=?2 AND admin_id=?3 AND used_at IS NULL").bind(marker, recovery.recovery_id, admin.admin_id),
+      env.DB.prepare("UPDATE platform_admin_devices SET revoked_at=COALESCE(revoked_at,?1) WHERE admin_id=?2").bind(marker, admin.admin_id),
+      env.DB.prepare("UPDATE platform_admin_refresh_sessions SET revoked_at=COALESCE(revoked_at,?1) WHERE admin_id=?2").bind(marker, admin.admin_id),
+      env.DB.prepare("UPDATE platform_sessions SET revoked_at=COALESCE(revoked_at,?1) WHERE admin_id=?2").bind(marker, admin.admin_id),
+      env.DB.prepare("UPDATE platform_admin_challenges SET consumed_at=COALESCE(consumed_at,?1) WHERE admin_id=?2").bind(marker, admin.admin_id),
+      env.DB.prepare("UPDATE platform_admin_recovery_codes SET used_at=COALESCE(used_at,?1) WHERE admin_id=?2").bind(marker, admin.admin_id),
+      env.DB.prepare("INSERT INTO platform_admin_mfa (admin_id,pending_totp_secret_ciphertext,pending_totp_expires_at) SELECT ?1,?2,?3 WHERE EXISTS (SELECT 1 FROM platform_admin_recovery_codes WHERE recovery_id=?4 AND used_at=?5) ON CONFLICT(admin_id) DO UPDATE SET totp_secret_ciphertext=NULL,totp_enabled_at=NULL,last_accepted_totp_step=NULL,last_accepted_totp_challenge_id=NULL,pending_totp_secret_ciphertext=excluded.pending_totp_secret_ciphertext,pending_totp_expires_at=excluded.pending_totp_expires_at").bind(admin.admin_id, encryptedSecret, pendingExpiry, recovery.recovery_id, marker),
+      env.DB.prepare("INSERT INTO platform_admin_devices (device_id,admin_id,device_label,public_key,key_algorithm,recovery_pending) SELECT ?1,?2,?3,?4,'P-256',1 WHERE EXISTS (SELECT 1 FROM platform_admin_mfa WHERE admin_id=?2 AND pending_totp_secret_ciphertext IS NOT NULL AND totp_enabled_at IS NULL)").bind(deviceId, admin.admin_id, label, enc.encode(body.public_key_pem)),
+      env.DB.prepare("INSERT INTO platform_admin_challenges (challenge_id,admin_id,device_id,nonce_hash,purpose,expires_at) SELECT ?1,?2,?3,?4,'initial_enrollment',?5 WHERE EXISTS (SELECT 1 FROM platform_admin_devices WHERE device_id=?3 AND recovery_pending=1)").bind(challengeId, admin.admin_id, deviceId, await digest(nonce), expiry),
+      env.DB.prepare("INSERT INTO platform_audit_events (event_id,actor_admin_id,action,resource_type,resource_id,outcome) SELECT ?1,?2,'admin.recovery.started','admin_device',?3,'success' WHERE EXISTS (SELECT 1 FROM platform_admin_challenges WHERE challenge_id=?3)").bind(crypto.randomUUID(), admin.admin_id, deviceId),
+      env.DB.prepare("DELETE FROM platform_login_throttles WHERE throttle_key=?1").bind(throttleKey)
+    ];
+    const results = await env.DB.batch(statements);
+    if ((results[0]?.meta?.changes ?? 0) !== 1 || (results[6]?.meta?.changes ?? 0) !== 1 ||
+        (results[7]?.meta?.changes ?? 0) !== 1 || (results[8]?.meta?.changes ?? 0) !== 1) return json({ error: "recovery_conflict" }, 409);
+    const uri = "otpauth://totp/" + encodeURIComponent("SnapDragon:" + admin.email) + "?secret=" + newSecret + "&issuer=SnapDragon&algorithm=SHA1&digits=6&period=30";
+    return json({ status: "pending_recovery", device_id: deviceId, challenge_id: challengeId, nonce: b64u(nonce), purpose: "initial_enrollment", expires_at: expiry, provisioning_uri: uri, expires_in_seconds: 600 });
+  }
+
   if (pathname === "/api/admin/device/challenge" && request.method === "POST") {
     const body = await readBody(request);
     if (!body || typeof body.email !== "string" || typeof body.device_id !== "string") return json({ error: "invalid_request" }, 400);
