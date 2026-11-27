@@ -44,6 +44,7 @@ PY
 
 python3 scripts/rebrand-customer-visible-strings.py "$WORK_DIR"
 python3 scripts/rename-customer-namespace.py "$WORK_DIR"
+python3 scripts/rename-customer-modules.py "$WORK_DIR"
 
 # Pre-build integrity checks: package metadata and implementation references must agree.
 python3 - "$WORK_DIR" <<'PY'
