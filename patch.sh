@@ -113,10 +113,10 @@ match = matches[0]
 current = int(match.group(3))
 if current in (76571501, 76571502):
     ys = ys[:match.start(3)] + "76571506" + ys[match.end(3):]
-elif current != 76571505:
-    raise SystemExit(f"Unexpected source versionCode {current}; refusing to build under v76571505")
+elif current != 76571506:
+    raise SystemExit(f"Unexpected source versionCode {current}; refusing to build under v76571506")
 meta.write_text(ys, encoding="utf-8")
-print("About update now bypasses the vendor updater and opens the SnapDragon GitHub APK.")
+print("About update now uses the native SnapDragon GitHub updater.")
 PY
 
 # Attach the existing About row listener during page creation, independent of update callbacks.
