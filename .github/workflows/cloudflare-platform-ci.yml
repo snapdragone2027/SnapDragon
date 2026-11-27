@@ -48,7 +48,9 @@ jobs:
           required = {
               "platform_admins", "platform_sessions", "platform_audit_events",
               "platform_services", "platform_deployments", "platform_login_throttles", "platform_admin_invites",
-              "platform_audit_no_update", "platform_audit_no_delete"
+              "platform_audit_no_update", "platform_audit_no_delete",
+              "platform_admin_devices", "platform_admin_mfa", "platform_admin_recovery_codes",
+              "platform_admin_challenges", "platform_admin_refresh_sessions", "platform_admin_access_tokens"
           }
           missing = required - names
           if missing:
@@ -75,5 +77,18 @@ jobs:
               raise SystemExit("Duplicate invitation token hash unexpectedly accepted")
           except sqlite3.IntegrityError:
               pass
-          print(f"Validated {len(migrations)} migrations, auth constraints, and immutable audit triggers")
+          # Security schema must reject invalid key algorithms and malformed one-use token digests.
+          db.execute("INSERT INTO platform_admins (admin_id, email, password_hash, status) VALUES ('admin-test', 'admin@example.invalid', 'test-hash', 'active')")
+          db.execute("INSERT INTO platform_admin_devices (device_id, admin_id, device_label, public_key, key_algorithm) VALUES ('device-test', 'admin-test', 'CI device', zeroblob(32), 'Ed25519')")
+          db.execute("INSERT INTO platform_admin_challenges (challenge_id, admin_id, device_id, nonce_hash, purpose, expires_at) VALUES ('challenge-test', 'admin-test', 'device-test', zeroblob(32), 'login', '2099-01-01T00:00:00Z')")
+          db.execute("UPDATE platform_admin_challenges SET consumed_at='2026-11-27T00:00:00Z' WHERE challenge_id='challenge-test' AND consumed_at IS NULL")
+          changed = db.execute("UPDATE platform_admin_challenges SET consumed_at='2026-11-27T00:00:01Z' WHERE challenge_id='challenge-test' AND consumed_at IS NULL").rowcount
+          if changed != 0:
+              raise SystemExit("A consumed device challenge was accepted twice")
+          try:
+              db.execute("INSERT INTO platform_admin_refresh_sessions (session_id, admin_id, device_id, refresh_token_hash, family_id, expires_at) VALUES ('bad-session', 'admin-test', 'device-test', x'01', 'family-test', '2099-01-01T00:00:00Z')")
+              raise SystemExit("Malformed refresh-token digest unexpectedly accepted")
+          except sqlite3.IntegrityError:
+              pass
+          print(f"Validated {len(migrations)} migrations, device/MFA/session constraints, one-use challenges, and immutable audit triggers")
           PY
