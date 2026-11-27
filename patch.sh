@@ -90,20 +90,23 @@ if count != 1:
     raise SystemExit(f"Expected one About update callback, found {count}; refusing to build")
 about.write_text(src, encoding="utf-8")
 
-# Accept only the known source version or the already-targeted release version.
-manifest = root / "AndroidManifest.xml"
-ms = manifest.read_text(encoding="utf-8")
-matches = list(re.finditer(r'\bversionCode\s*=\s*["\'](\d+)["\']', ms, flags=re.I))
+# Apktool stores the decoded package version in apktool.yml, not AndroidManifest.xml.
+# Update only the known source version; accept the target version for repeatable builds.
+meta = root / "apktool.yml"
+if not meta.exists():
+    raise SystemExit("apktool.yml not found; refusing to build")
+ys = meta.read_text(encoding="utf-8")
+matches = list(re.finditer(r"(?m)^(\s*versionCode:\s*)(['\"]?)(\d+)(['\"]?)\s*$", ys))
 if len(matches) != 1:
-    candidates = [line.strip() for line in ms.splitlines() if "versionCode" in line]
-    raise SystemExit(f"Expected one numeric versionCode attribute; found {len(matches)}. Candidates: {candidates!r}")
+    candidates = [line.strip() for line in ys.splitlines() if "versionCode" in line]
+    raise SystemExit(f"Expected one numeric versionCode in apktool.yml; found {len(matches)}. Candidates: {candidates!r}")
 match = matches[0]
-current = int(match.group(1))
+current = int(match.group(3))
 if current == 76571501:
-    ms = ms[:match.start(1)] + "76571502" + ms[match.end(1):]
+    ys = ys[:match.start(3)] + "76571502" + ys[match.end(3):]
 elif current != 76571502:
     raise SystemExit(f"Unexpected source versionCode {current}; refusing to publish under v76571502")
-manifest.write_text(ms, encoding="utf-8")
+meta.write_text(ys, encoding="utf-8")
 print(f"About > Update opens the latest public SnapDragon APK; versionCode is {max(current, 76571502)}.")
 PY
 
