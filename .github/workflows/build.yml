@@ -65,6 +65,18 @@ jobs:
           APK_PATH: base.apk
         run: bash patch.sh
 
+      - name: Audit legacy customer branding
+        run: |
+          mkdir -p reports
+          python3 scripts/audit-customer-branding.py apk_work reports/customer-brand-audit.txt
+
+      - name: Upload customer branding audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-customer-brand-audit
+          path: reports/customer-brand-audit.txt
+          retention-days: 14
+
       - name: Sign APK
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
