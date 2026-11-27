@@ -28,4 +28,5 @@ find "$OUT/original/res" -type f \( -name '*.xml' \) | grep -E 'layout|values' |
     cp --parents "$f" "$OUT"
   fi
 done
+rm -rf "$OUT/original"
 echo "Original APK diagnostics collected."
