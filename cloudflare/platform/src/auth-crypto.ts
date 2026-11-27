@@ -1,4 +1,8 @@
-import { argon2Verify } from "@taylorzane/hash-wasm";
+import { argon2Verify, loadWasm } from "@taylorzane/hash-wasm";
+import argon2Wasm from "@taylorzane/hash-wasm/wasm/argon2.wasm";
+import blake2bWasm from "@taylorzane/hash-wasm/wasm/blake2b.wasm";
+
+loadWasm({ argon2: argon2Wasm, blake2b: blake2bWasm });
 
 const PBKDF2_ITERATIONS = 310_000;
 const SALT_BYTES = 16;
