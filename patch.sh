@@ -7,7 +7,7 @@ NEW_NAME="سناب دراغون"
 
 test -f "$APK" || { echo "Missing APK: $APK"; exit 1; }
 rm -rf "$WORK_DIR"
-apktool d "$APK" -o "$WORK_DIR" -f --no-src
+apktool d "$APK" -o "$WORK_DIR" -f
 
 PATCH_FILE="${PATCH_FILE:-SNAPDRAGON_AD_REMOVAL_INTEGRATED.patch}"
 test -f "$PATCH_FILE" || { echo "Missing integrated ad-removal patch: $PATCH_FILE" >&2; exit 1; }
