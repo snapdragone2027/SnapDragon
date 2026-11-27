@@ -506,7 +506,10 @@ export async function handleAdminSecurity(request: Request, env: Env, pathname: 
 
   if (pathname === "/api/admin/device/logout" && request.method === "POST") {
     const admin = await currentAdmin(request, env); if (!admin) return json({ error: "unauthorized" }, 401);
-    const token = readSessionCookie(request); if (!token) return json({ error: "unauthorized" }, 401);
+    const authorization = request.headers.get("Authorization") ?? "";
+    const bearer = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+    const token = readSessionCookie(request) ?? (/^[A-Za-z0-9_-]{40,96}$/.test(bearer) ? bearer : null);
+    if (!token) return json({ error: "unauthorized" }, 401);
     const hash = await digest(token);
     const session = await env.DB.prepare("SELECT s.session_id FROM platform_admin_access_tokens t JOIN platform_admin_refresh_sessions s ON s.session_id=t.session_id WHERE t.token_hash=?1 AND s.admin_id=?2 AND s.revoked_at IS NULL").bind(hash, admin.admin_id).first<{ session_id: string }>();
     if (session) {
