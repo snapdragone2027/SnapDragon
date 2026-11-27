@@ -68,50 +68,50 @@ def replace_method(source, signature, replacement, label):
         raise SystemExit(f"Expected exactly one {label} method, found {count}; refusing to build")
     return source
 
-# Stop the About page from making the old vendor update check.
+# Disable both old update-check entry points on the About screen.
 src = replace_method(
     src,
-    r'(?ms)^\\.method public final Z0\\(\\)V\\n.*?^\\.end method',
-    ".method public final Z0()V\\n    .locals 0\\n    return-void\\n.end method",
+    r'(?ms)^\.method public final Z0\(\)V\n.*?^\.end method',
+    ".method public final Z0()V\n    .locals 0\n    return-void\n.end method",
     "About startup update check"
 )
-# Stop the About row from entering the old CheckSelfUpgradeManager flow.
 src = replace_method(
     src,
-    r'(?ms)^\\.method public final c1\\(\\)V\\n.*?^\\.end method',
-    ".method public final c1()V\\n    .locals 0\\n    return-void\\n.end method",
+    r'(?ms)^\.method public final c1\(\)V\n.*?^\.end method',
+    ".method public final c1()V\n    .locals 0\n    return-void\n.end method",
     "About manual vendor update check"
 )
-# The existing click listener reaches this callback; send it to our GitHub release.
+
+# Replace the existing row click callback with the SnapDragon GitHub release URL.
 replacement = (
-    ".method public static final n1(Lcom/snaptube/premium/user/activity/MeAboutActivity;Landroid/view/View;)Lo/kib;\\n"
-    "    .locals 2\\n"
-    "    new-instance v0, Landroid/content/Intent;\\n"
-    "    const-string v1, \\"android.intent.action.VIEW\\"\\n"
-    "    invoke-direct {v0, v1}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V\\n"
-    "    const-string v1, \\"https://github.com/xo6000/SnapDragon-Releases/releases/latest/download/snapdragon_signed.apk\\"\\n"
-    "    invoke-static {v1}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;\\n"
-    "    move-result-object v1\\n"
-    "    invoke-virtual {v0, v1}, Landroid/content/Intent;->setData(Landroid/net/Uri;)Landroid/content/Intent;\\n"
-    "    invoke-virtual {p0, v0}, Landroid/app/Activity;->startActivity(Landroid/content/Intent;)V\\n"
-    "    sget-object v0, Lo/kib;->a:Lo/kib;\\n"
-    "    return-object v0\\n"
+    ".method public static final n1(Lcom/snaptube/premium/user/activity/MeAboutActivity;Landroid/view/View;)Lo/kib;\n"
+    "    .locals 2\n"
+    "    new-instance v0, Landroid/content/Intent;\n"
+    "    const-string v1, \"android.intent.action.VIEW\"\n"
+    "    invoke-direct {v0, v1}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V\n"
+    "    const-string v1, \"https://github.com/xo6000/SnapDragon-Releases/releases/latest/download/snapdragon_signed.apk\"\n"
+    "    invoke-static {v1}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;\n"
+    "    move-result-object v1\n"
+    "    invoke-virtual {v0, v1}, Landroid/content/Intent;->setData(Landroid/net/Uri;)Landroid/content/Intent;\n"
+    "    invoke-virtual {p0, v0}, Landroid/app/Activity;->startActivity(Landroid/content/Intent;)V\n"
+    "    sget-object v0, Lo/kib;->a:Lo/kib;\n"
+    "    return-object v0\n"
     ".end method"
 )
 src = replace_method(
     src,
-    r'(?ms)^\\.method public static final n1\\(Lcom/snaptube/premium/user/activity/MeAboutActivity;Landroid/view/View;\\)Lo/kib;\\n.*?^\\.end method',
+    r'(?ms)^\.method public static final n1\(Lcom/snaptube/premium/user/activity/MeAboutActivity;Landroid/view/View;\)Lo/kib;\n.*?^\.end method',
     replacement,
     "About update button click"
 )
 about.write_text(src, encoding="utf-8")
 
-# apktool stores the decoded package version in apktool.yml.
+# Keep the package version consistent with the existing release workflow.
 meta = root / "apktool.yml"
 if not meta.exists():
     raise SystemExit("apktool.yml not found; refusing to build")
 ys = meta.read_text(encoding="utf-8")
-matches = list(re.finditer(r"(?m)^(\\s*versionCode:\\s*)(['\\"]?)(\\d+)(['\\"]?)\\s*$", ys))
+matches = list(re.finditer(r"(?m)^(\s*versionCode:\s*)(['\"]?)(\d+)(['\"]?)\s*$", ys))
 if len(matches) != 1:
     raise SystemExit(f"Expected one numeric versionCode in apktool.yml; found {len(matches)}")
 match = matches[0]
@@ -119,17 +119,17 @@ current = int(match.group(3))
 if current in (76571501, 76571502):
     ys = ys[:match.start(3)] + "76571505" + ys[match.end(3):]
 elif current != 76571505:
-    raise SystemExit(f"Unexpected source versionCode {current}; refusing to publish under v76571505")
+    raise SystemExit(f"Unexpected source versionCode {current}; refusing to build under v76571505")
 meta.write_text(ys, encoding="utf-8")
-print("About > Update now bypasses the vendor update checker and opens the SnapDragon GitHub APK.")
+print("About update now bypasses the vendor updater and opens the SnapDragon GitHub APK.")
 PY
 
-# Install our own click listener at page creation; do not wait for the vendor update callback.
+# Attach the existing About row listener during page creation, independent of update callbacks.
 python3 - "$WORK_DIR" <<'PY'
 import pathlib, re, sys
 p = pathlib.Path(sys.argv[1]) / "smali_classes4/com/snaptube/premium/user/activity/MeAboutActivity.smali"
 src = p.read_text(encoding="utf-8")
-pattern = r'(?ms)^\\.method public onCreate\\(Landroid/os/Bundle;\\)V\\n.*?^\\.end method'
+pattern = r'(?ms)^\.method public onCreate\(Landroid/os/Bundle;\)V\n.*?^\.end method'
 m = re.search(pattern, src)
 if not m:
     raise SystemExit("MeAboutActivity.onCreate not found; refusing to build")
@@ -141,13 +141,13 @@ if "MeAboutActivity;->m1()V" not in method:
         raise SystemExit(f"Expected one onCreate return-void; found {len(positions)}")
     i = positions[0]
     lines[i:i] = [
-        "    # Attach the SnapDragon GitHub update action after view initialization.",
+        "    # Attach SnapDragon GitHub update action after view initialization.",
         "    invoke-virtual {p0}, Lcom/snaptube/premium/user/activity/MeAboutActivity;->m1()V"
     ]
-    method = "\\n".join(lines)
+    method = "\n".join(lines)
     src = src[:m.start()] + method + src[m.end():]
     p.write_text(src, encoding="utf-8")
-print("About update button listener attached independently of the vendor update service.")
+print("About update row listener attached without waiting for vendor updater.")
 PY
 
 # Keep the normal video-format/download callback running instead of redirecting
