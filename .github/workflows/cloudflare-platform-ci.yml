@@ -77,6 +77,9 @@ jobs:
           mfa_columns = {row[1] for row in db.execute("PRAGMA table_info(platform_admin_mfa)")}
           if "last_accepted_totp_challenge_id" not in mfa_columns:
               raise SystemExit("Missing TOTP challenge replay binding column")
+          device_columns = {row[1] for row in db.execute("PRAGMA table_info(platform_admin_devices)")}
+          if "recovery_pending" not in device_columns:
+              raise SystemExit("Missing recovery-pending device state")
           db.execute("INSERT INTO platform_audit_events (event_id, action, resource_type, outcome) VALUES ('evt-test', 'test', 'schema', 'success')")
           for statement in (
               "UPDATE platform_audit_events SET action='tampered' WHERE event_id='evt-test'",
@@ -101,7 +104,9 @@ jobs:
               pass
           # Security schema must reject invalid key algorithms and malformed one-use token digests.
           db.execute("INSERT INTO platform_admins (admin_id, email, password_hash, status) VALUES ('admin-test', 'admin@example.invalid', 'test-hash', 'active')")
-          db.execute("INSERT INTO platform_admin_devices (device_id, admin_id, device_label, public_key, key_algorithm) VALUES ('device-test', 'admin-test', 'CI device', zeroblob(32), 'Ed25519')")
+          db.execute("INSERT INTO platform_admin_devices (device_id, admin_id, device_label, public_key, key_algorithm, recovery_pending) VALUES ('device-test', 'admin-test', 'CI device', zeroblob(32), 'Ed25519', 1)")
+          if db.execute("SELECT recovery_pending FROM platform_admin_devices WHERE device_id='device-test'").fetchone()[0] != 1:
+              raise SystemExit("Recovery-pending device state did not persist")
           db.execute("INSERT INTO platform_admin_challenges (challenge_id, admin_id, device_id, nonce_hash, purpose, expires_at) VALUES ('challenge-test', 'admin-test', 'device-test', zeroblob(32), 'login', '2099-01-01T00:00:00Z')")
           db.execute("UPDATE platform_admin_challenges SET consumed_at='2026-11-27T00:00:00Z' WHERE challenge_id='challenge-test' AND consumed_at IS NULL")
           changed = db.execute("UPDATE platform_admin_challenges SET consumed_at='2026-11-27T00:00:01Z' WHERE challenge_id='challenge-test' AND consumed_at IS NULL").rowcount
@@ -120,5 +125,5 @@ jobs:
           replay_next = db.execute("UPDATE platform_admin_mfa SET last_accepted_totp_step=101, last_accepted_totp_challenge_id='replay-next' WHERE admin_id='admin-test' AND last_accepted_totp_step < 101").rowcount
           if accepted != 1 or replay_next != 0:
               raise SystemExit("TOTP step replay protection failed")
-          print(f"Validated {len(migrations)} migrations, device/MFA/session constraints, one-use challenges, TOTP replay binding, and immutable audit triggers")
+          print(f"Validated {len(migrations)} migrations, device/MFA/session constraints, one-use challenges, TOTP replay binding, recovery-pending state, and immutable audit triggers")
           PY
