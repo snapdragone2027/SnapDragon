@@ -62,6 +62,10 @@ jobs:
             cp "$file" "updater-inspection/${file#apk_work/}"
           done
           cp apk_work/AndroidManifest.xml updater-inspection/AndroidManifest.xml
+          for file in apk_work/smali_classes3/o/g7.smali apk_work/smali_classes4/o/gc6.smali apk_work/smali_classes4/com/snaptube/premium/user/activity/MeAboutActivity\$a.smali; do
+            if [ -f "$file" ]; then mkdir -p "updater-inspection/$(dirname "${file#apk_work/}")"; cp "$file" "updater-inspection/${file#apk_work/}"; fi
+          done
+          find apk_work/res -type f -path '*/layout*/*.xml' -print0 | while IFS= read -r -d '' file; do mkdir -p "updater-inspection/$(dirname "${file#apk_work/}")"; cp "$file" "updater-inspection/${file#apk_work/}"; done
           grep -RniE 'v2/upgrade|CheckSelfUpgrade|LocalUpdateConfig|NormalUpdateActivity|InstallNewPackage|SelfUpgrade' apk_work/smali* > updater-inspection/references.txt || true
           zip -qr updater-inspection.zip updater-inspection
 
