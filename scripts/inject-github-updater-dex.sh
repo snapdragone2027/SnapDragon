@@ -24,7 +24,7 @@ apk, dex = map(Path, sys.argv[1:])
 with ZipFile(apk, "a") as z:
     names = set(z.namelist())
     indexes = [1 if n == "classes.dex" else int(m.group(1))
-               for n in names if (m := re.fullmatch(r"classes(\\d+)\\.dex", n)) or n == "classes.dex"]
+               for n in names if (m := re.fullmatch(r"classes(\d+)\.dex", n)) or n == "classes.dex"]
     target = f"classes{max(indexes or [1]) + 1}.dex"
     if target in names:
         raise SystemExit(f"Refusing to overwrite existing dex: {target}")
