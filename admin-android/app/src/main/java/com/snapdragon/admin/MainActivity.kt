@@ -158,7 +158,7 @@ private fun AdminSessionScreen(sessionId: String, accessToken: String, recoveryC
     var auditBusy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var auditEvents by remember { mutableStateOf<List<AdminAuditApi.AuditEvent>>(emptyList()) }
-    var auditHasMore by remember { mutableStateOf(false) }
+    var auditCursor by remember { mutableStateOf<AdminAuditApi.AuditCursor?>(null) }
     val scope = rememberCoroutineScope()
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
@@ -170,16 +170,16 @@ private fun AdminSessionScreen(sessionId: String, accessToken: String, recoveryC
                 recoveryCodes.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
             Text("سجل العمليات الإدارية", modifier = Modifier.padding(top = 26.dp), style = MaterialTheme.typography.titleLarge)
-            Button(modifier = Modifier.fillMaxWidth().padding(top = 12.dp), enabled = !auditBusy && (auditEvents.isEmpty() || auditHasMore), onClick = {
+            Button(modifier = Modifier.fillMaxWidth().padding(top = 12.dp), enabled = !auditBusy && (auditEvents.isEmpty() || auditCursor != null), onClick = {
                 auditBusy = true; message = null
                 scope.launch {
-                    try { val page = AdminAuditApi().listEvents(accessToken, 50, auditEvents.size); auditEvents = auditEvents + page.events; auditHasMore = page.events.size == page.limit }
+                    try { val page = AdminAuditApi().listEvents(accessToken, 50, auditCursor); auditEvents = auditEvents + page.events; auditCursor = page.nextCursor }
                     catch (error: Exception) { message = if (error is AdminApiException && error.httpStatus == 401) "انتهت الجلسة. سجّل الدخول مرة أخرى." else "تعذر تحميل سجل العمليات." }
                     finally { auditBusy = false }
                 }
             }) { if (auditBusy) CircularProgressIndicator() else Text(if (auditEvents.isEmpty()) "تحميل السجل" else "تحميل المزيد") }
             auditEvents.forEach { event -> Column(Modifier.fillMaxWidth().padding(top = 12.dp)) { Text(event.action, fontWeight = FontWeight.Bold); Text("${event.resourceType} • ${event.outcome}"); Text(event.occurredAt, style = MaterialTheme.typography.bodySmall) } }
-            if (auditEvents.isNotEmpty() && !auditHasMore && !auditBusy) Text("وصلت إلى نهاية السجل.", modifier = Modifier.padding(top = 10.dp))
+            if (auditEvents.isNotEmpty() && auditCursor == null && !auditBusy) Text("وصلت إلى نهاية السجل.", modifier = Modifier.padding(top = 10.dp))
             Button(modifier = Modifier.fillMaxWidth().padding(top = 24.dp), enabled = !busy, onClick = {
                 busy = true
                 scope.launch { try { onLogout() } catch (_: Exception) { message = "تم حذف الجلسة من الجهاز." } finally { busy = false } }
