@@ -13,7 +13,7 @@ const DUMMY_PASSWORD_HASH = "pbkdf2-sha256$310000$AAECAwQFBgcICQoLDA0ODw$ZoRkR_h
 
 type Admin = { admin_id: string; email: string };
 type Challenge = { challenge_id: string; admin_id: string; device_id: string; nonce_hash: Uint8Array; purpose: string; expires_at: string };
-type Device = { device_id: string; admin_id: string; public_key: Uint8Array; key_algorithm: string; revoked_at: string | null; last_seen_at: string | null };
+type Device = { device_id: string; admin_id: string; public_key: Uint8Array; key_algorithm: string; revoked_at: string | null; last_seen_at: string | null; recovery_pending?: number };
 
 function json(body: unknown, status = 200, headers?: HeadersInit): Response {
   return Response.json(body, { status, headers });
@@ -160,7 +160,10 @@ async function readBody(request: Request): Promise<Record<string, unknown> | nul
 }
 
 async function currentAdmin(request: Request, env: Env): Promise<Admin | null> {
-  const token = readSessionCookie(request); if (!token) return null;
+  const authorization = request.headers.get("Authorization") ?? "";
+  const bearer = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+  const token = readSessionCookie(request) ?? (/^[A-Za-z0-9_-]{40,96}$/.test(bearer) ? bearer : null);
+  if (!token) return null;
   const hash = await sha256Hex(token);
   const legacy = await env.DB.prepare(
     "SELECT a.admin_id, a.email FROM platform_sessions s JOIN platform_admins a ON a.admin_id=s.admin_id WHERE s.token_hash=?1 AND s.revoked_at IS NULL AND s.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now') AND a.status='active'"
@@ -173,7 +176,8 @@ async function currentAdmin(request: Request, env: Env): Promise<Admin | null> {
   ).bind(tokenHash).first<Admin>();
 }
 function originAllowed(request: Request, env: Env): boolean {
-  return !!env.DASHBOARD_ORIGIN && request.headers.get("Origin") === env.DASHBOARD_ORIGIN;
+  const origin = request.headers.get("Origin");
+  return origin === null || (!!env.DASHBOARD_ORIGIN && origin === env.DASHBOARD_ORIGIN);
 }
 async function audit(env: Env, adminId: string, action: string, resourceType: string, resourceId: string, outcome: "success" | "denied" | "failure" = "success"): Promise<void> {
   await env.DB.prepare("INSERT INTO platform_audit_events (event_id,actor_admin_id,action,resource_type,resource_id,outcome) VALUES (?1,?2,?3,?4,?5,?6)")
@@ -203,6 +207,14 @@ function cookie(token: string, seconds: number): string {
 export async function handleAdminSecurity(request: Request, env: Env, pathname: string): Promise<Response | null> {
   if (!pathname.startsWith("/api/admin/security/") && !pathname.startsWith("/api/admin/device/")) return null;
   if (!originAllowed(request, env)) return json({ error: "origin_not_allowed" }, 403);
+
+  if (pathname === "/api/admin/security/status" && request.method === "GET") {
+    const admin = await currentAdmin(request, env); if (!admin) return json({ error: "unauthorized" }, 401);
+    const deviceId = new URL(request.url).searchParams.get("device_id");
+    const mfa = await env.DB.prepare("SELECT totp_enabled_at FROM platform_admin_mfa WHERE admin_id=?1").bind(admin.admin_id).first<{ totp_enabled_at: string | null }>();
+    const device = deviceId ? await env.DB.prepare("SELECT device_id FROM platform_admin_devices WHERE device_id=?1 AND admin_id=?2 AND revoked_at IS NULL AND last_seen_at IS NOT NULL").bind(deviceId, admin.admin_id).first() : null;
+    return json({ status: "ok", mfa_enabled: !!mfa?.totp_enabled_at, device_registered: !!device });
+  }
 
   if (pathname === "/api/admin/security/mfa/setup" && request.method === "POST") {
     const admin = await currentAdmin(request, env); if (!admin) return json({ error: "unauthorized" }, 401);
