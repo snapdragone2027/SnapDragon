@@ -23,16 +23,24 @@ object DeviceKeyManager {
     private const val PEM_END = "-----END PUBLIC KEY-----"
     private val allowedPurposes = setOf("login", "refresh", "sensitive_action", "initial_enrollment")
 
-    fun deviceId(context: Context): String {
+    fun deviceId(context: Context): String = deviceId(context, "default")
+
+    fun deviceId(context: Context, accountEmail: String): String {
+        val suffix = Base64.encodeToString(
+            MessageDigest.getInstance("SHA-256").digest(accountEmail.trim().lowercase().toByteArray(Charsets.UTF_8)).copyOf(9),
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
+        )
+        val key = "device_id_$suffix"
         val preferences = context.applicationContext.getSharedPreferences("admin_device_identity", Context.MODE_PRIVATE)
-        preferences.getString("device_id", null)?.let { return it }
+        preferences.getString(key, null)?.let { return it }
         val created = UUID.randomUUID().toString()
         synchronized(this) {
-            preferences.getString("device_id", null)?.let { return it }
-            check(preferences.edit().putString("device_id", created).commit()) { "Unable to persist device identity" }
+            preferences.getString(key, null)?.let { return it }
+            check(preferences.edit().putString(key, created).commit()) { "Unable to persist device identity" }
         }
         return created
     }
+
     @Synchronized
     fun createKeyIfAbsent(): Unit {
         val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
