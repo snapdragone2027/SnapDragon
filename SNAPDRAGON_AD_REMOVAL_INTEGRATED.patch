@@ -997,7 +997,8 @@
 -    .line 264
 -    .line 265
 -    .line 266
--    move-result v2-
+-    move-result v2
+-
 -    .line 267
 -    iput v2, p0, Lcom/snaptube/premium/files/downloaded/DownloadedTaskViewModel;->f:I
 -
@@ -1996,7 +1997,8 @@
 -
 -    .line 89
 -    .line 90
--    iget-object v1, p0, Lcom/snaptube/premium/fragment/VideoWebViewFragment;->c0:Lcom/snaptube/ads/nativead/AdView;-
+-    iget-object v1, p0, Lcom/snaptube/premium/fragment/VideoWebViewFragment;->c0:Lcom/snaptube/ads/nativead/AdView;
+-
 -    .line 91
 -    .line 92
 -    invoke-virtual {v0, v1}, Landroid/view/ViewGroup;->removeView(Landroid/view/View;)V
