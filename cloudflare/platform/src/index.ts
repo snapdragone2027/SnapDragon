@@ -1,4 +1,5 @@
 import { handleAdminAuth } from "./admin-auth";
+import { handleAdminSecurity } from "./admin-security";
 
 export interface Env {
   ASSETS: Fetcher;
@@ -8,6 +9,7 @@ export interface Env {
   UPDATE_VERSION?: string;
   UPDATE_APK_URL?: string;
   UPDATE_NOTES?: string;
+  ADMIN_MFA_ENCRYPTION_KEY?: string;
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -25,7 +27,7 @@ function withHeaders(response: Response, origin?: string, allowedOrigin?: string
   if (origin && allowedOrigin && origin === allowedOrigin) {
     headers.set("Access-Control-Allow-Origin", allowedOrigin);
     headers.set("Vary", "Origin");
-    headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    headers.set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
     headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
   }
   return new Response(response.body, {
@@ -110,6 +112,9 @@ export default {
         return withHeaders(Response.json({ status: "unavailable" }, { status: 503 }), origin, allowedOrigin);
       }
     }
+
+    const securityResponse = await handleAdminSecurity(request, env, url.pathname);
+    if (securityResponse) return withHeaders(securityResponse, origin, allowedOrigin);
 
     const authResponse = await handleAdminAuth(request, env, url.pathname);
     if (authResponse) return withHeaders(authResponse, origin, allowedOrigin);
