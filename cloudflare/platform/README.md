@@ -11,7 +11,8 @@ This directory contains a separate Cloudflare Workers + Static Assets starter fo
 - Implemented admin endpoints: `POST /api/admin/bootstrap-invite` (requires the private `BOOTSTRAP_SECRET` and only works before the first admin exists), `POST /api/admin/enroll` (single-use 30-minute invitation), `POST /api/admin/login`, `GET /api/admin/me`, `POST /api/admin/logout`, authenticated `GET/POST /api/admin/services` for the control-plane service registry, and authenticated `GET /api/admin/audit` with bounded cursor pagination (up to 50 events per page).
 - Login uses PBKDF2-SHA256 password verification, an opaque HttpOnly/Secure/SameSite session cookie, hashed session tokens, and per-email/IP throttling. Login/logout enforce the configured dashboard Origin.
 - Audit events are append-only at the database layer.
-- **Not yet implemented:** MFA challenge verification, service/deployment management, and app/backend integration. The bootstrap secret must be configured privately before first-admin enrollment; never place it in GitHub source or the browser dashboard. No admin account exists until the invitation flow is deliberately run. Do not expose this as a production admin panel.
+- Service-control API: authenticated `GET /api/admin/services`, `POST /api/admin/services`, `PATCH /api/admin/services/{service_id}`, and `DELETE /api/admin/services/{service_id}`. Service deletion is blocked when deployment history exists. Authenticated `GET /api/admin/deployments` reads the deployment history. Every service mutation writes an immutable audit event.
+- **Not yet implemented:** MFA challenge verification, execution of real deployments, and customer app/backend integration. The bootstrap secret must be configured privately before first-admin enrollment; never place it in GitHub source or the browser dashboard. No admin account exists until the invitation flow is deliberately run. Do not expose this as a production admin panel.
 
 ## Local development
 
