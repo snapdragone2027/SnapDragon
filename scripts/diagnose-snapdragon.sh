@@ -20,11 +20,11 @@ apktool d base.apk -o "$OUT/original" -f
   echo "=== Migration and install references ==="
   grep -RInE 'AppCoordinatorUtil|DOWNLOAD_CHOOSE_FORMAT|InstallNewPackageActivity|selfupgrade|market://' "$OUT/original"/smali* 2>/dev/null | head -n 1500 || true
 } > "$OUT/REPORT.txt"
-find "$OUT/original" -path '*/MeAboutActivity*.smali' -exec cp --parents {} "$OUT" \\\;
-find "$OUT/original" -path '*/CheckSelfUpgradeManager*.smali' -exec cp --parents {} "$OUT" \\\;
-find "$OUT/original" -path '*/UpgradeConfig*.smali' -exec cp --parents {} "$OUT" \\\;
-find "$OUT/original" -path '*/selfupgrade/*.smali' -exec cp --parents {} "$OUT" \\\;
-find "$OUT/original" -name 'gc6.smali' -exec cp --parents {} "$OUT" \\\;
+find "$OUT/original" -path '*/MeAboutActivity*.smali' -exec cp --parents {} "$OUT" \;
+find "$OUT/original" -path '*/CheckSelfUpgradeManager*.smali' -exec cp --parents {} "$OUT" \;
+find "$OUT/original" -path '*/UpgradeConfig*.smali' -exec cp --parents {} "$OUT" \;
+find "$OUT/original" -path '*/selfupgrade/*.smali' -exec cp --parents {} "$OUT" \;
+find "$OUT/original" -name 'gc6.smali' -exec cp --parents {} "$OUT" \;
 find "$OUT/original" -path '*/AppCoordinatorUtil.smali' -exec cp --parents {} "$OUT" \;
 find "$OUT/original" -path '*/AndroidManifest.xml' -exec cp {} "$OUT/AndroidManifest.original.xml" \;
 find "$OUT/original/res" -type f \( -name '*.xml' \) | grep -E 'layout|values' | while read -r f; do
