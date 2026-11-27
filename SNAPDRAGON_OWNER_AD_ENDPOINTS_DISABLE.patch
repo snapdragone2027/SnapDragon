@@ -1,0 +1,47 @@
+--- a/smali_classes5/com/wandoujia/base/config/DomainKey.smali
++++ b/smali_classes5/com/wandoujia/base/config/DomainKey.smali
+@@ -149,7 +149,7 @@
+ 
+     .line 30
+     .line 31
+-    const-string v1, "api.ad.snaptube.app"
++    const-string v1, "127.0.0.1"
+ 
+     .line 32
+     .line 33
+@@ -177,7 +177,7 @@
+ 
+     .line 44
+     .line 45
+-    const-string v1, "callback.ad.snaptube.app"
++    const-string v1, "127.0.0.1"
+ 
+     .line 46
+     .line 47
+@@ -205,7 +205,7 @@
+ 
+     .line 58
+     .line 59
+-    const-string v1, "api-event.falconnet.app"
++    const-string v1, "127.0.0.1"
+ 
+     .line 60
+     .line 61
+@@ -233,7 +233,7 @@
+ 
+     .line 72
+     .line 73
+-    const-string v1, "config.ad.falconnet.app"
++    const-string v1, "127.0.0.1"
+ 
+     .line 74
+     .line 75
+@@ -261,7 +261,7 @@
+ 
+     .line 86
+     .line 87
+-    const-string v1, "report.ad.snaptube.app"
++    const-string v1, "127.0.0.1"
+ 
+     .line 88
+     .line 89
