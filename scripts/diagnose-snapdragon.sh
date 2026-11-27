@@ -14,6 +14,15 @@ apktool d base.apk -o "$OUT/original" -f
   echo "=== Update resource references ==="
   grep -RInE 'check_for_updates|about_update_up_to_date|about_dialog_version' "$OUT/original"/res 2>/dev/null || true
   echo
+  echo "=== Complete legacy updater reference map ==="
+  grep -RInE 'CheckSelfUpgradeManager|UpgradeConfig|selfupgrade|NormalUpdateActivity|ForceUpdateActivity|BaseUpgradeActivity|InstallNewPackageActivity|CheckSelfUpgradeReceiver|L[o]/u;|Lo/u;|->f\(Lcom/snaptube/premium/selfupgrade' "$OUT/original"/smali* "$OUT/original"/AndroidManifest.xml "$OUT/original"/res 2>/dev/null || true
+  echo
+  echo "=== About activity update call graph ==="
+  ABOUT=$(find "$OUT/original"/smali* -path '*/com/snaptube/premium/user/activity/MeAboutActivity.smali' -print -quit)
+  if [ -n "$ABOUT" ]; then
+    grep -nE '^\.method|CheckSelfUpgradeManager|UpgradeConfig|->m1\(|->c1\(|->Z0\(|->p1\(|GitHubUpdater|setOnClickListener|invoke-' "$ABOUT" || true
+  fi
+  echo
   echo "=== Download coordinator call sites ==="
   grep -RInF 'AppCoordinatorUtil;->s(' "$OUT/original"/smali* 2>/dev/null || true
   echo
