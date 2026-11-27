@@ -18,16 +18,16 @@ old = "com.snaptube.premium"
 new = "com.snapdragon.client"
 manifest = root / "AndroidManifest.xml"
 text = manifest.read_text(encoding="utf-8")
-match = re.search(r'(<manifest\\b[^>]*\\bpackage=")' + re.escape(old) + r'(")', text)
+match = re.search(r'(<manifest\b[^>]*\bpackage=")' + re.escape(old) + r'(")', text)
 if not match:
     raise SystemExit("Expected original Android package com.snaptube.premium was not found; refusing to build")
 text = text[:match.start()] + match.group(1) + new + match.group(2) + text[match.end():]
 # Update only manifest-level authorities and package-qualified app identifiers.
 text = text.replace(old, new)
 manifest.write_text(text, encoding="utf-8")
-if re.search(r'<manifest\\b[^>]*\\bpackage="' + re.escape(old) + r'"', text):
+if re.search(r'<manifest\b[^>]*\bpackage="' + re.escape(old) + r'"', text):
     raise SystemExit("Original package identifier remains in manifest")
-if not re.search(r'<manifest\\b[^>]*\\bpackage="' + re.escape(new) + r'"', text):
+if not re.search(r'<manifest\b[^>]*\bpackage="' + re.escape(new) + r'"', text):
     raise SystemExit("New package identifier was not applied")
 print("Android application ID changed to com.snapdragon.client; internal code namespaces preserved.")
 PY
