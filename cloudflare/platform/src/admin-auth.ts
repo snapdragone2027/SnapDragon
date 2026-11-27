@@ -93,7 +93,9 @@ function safeEqual(left: string, right: string): boolean {
 }
 
 async function currentAdmin(request: Request, env: Env): Promise<{ admin_id: string; email: string } | null> {
-  const token = readSessionCookie(request);
+  const authorization = request.headers.get("Authorization") ?? "";
+  const bearer = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+  const token = readSessionCookie(request) ?? (/^[A-Za-z0-9_-]{40,96}$/.test(bearer) ? bearer : null);
   if (!token) return null;
   const tokenHash = await sha256Hex(token);
   const legacy = await env.DB.prepare(
