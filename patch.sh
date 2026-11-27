@@ -29,13 +29,13 @@ python3 - "$WORK_DIR" <<'PY'
 import pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
 smali = list(root.glob("smali*/**/*.smali"))
-targets = [p for p in smali if re.search(r'^\\.class\\b.*L[^;]*CheckSelfUpgradeManager;', p.read_text(encoding="utf-8", errors="replace"), re.M)]
+targets = [p for p in smali if re.search(r'^\.class\b.*L[^;]*CheckSelfUpgradeManager;', p.read_text(encoding="utf-8", errors="replace"), re.M)]
 if not targets:
     raise SystemExit("CheckSelfUpgradeManager class not found; refusing an unverified removal.")
 descriptors = set()
 for p in targets:
     text = p.read_text(encoding="utf-8", errors="replace")
-    m = re.search(r'^\\.class\\b.*?(L[^;]*CheckSelfUpgradeManager;)', text, re.M)
+    m = re.search(r'^\.class\b.*?(L[^;]*CheckSelfUpgradeManager;)', text, re.M)
     if m: descriptors.add(m.group(1))
 if len(descriptors) != 1:
     raise SystemExit(f"Expected exactly one manager descriptor, found: {sorted(descriptors)}")
@@ -48,7 +48,7 @@ for p in smali:
             refs.append(f"{p}:{n}:{line.strip()}")
 if refs:
     print("Cannot safely delete CheckSelfUpgradeManager; external references remain:")
-    print("\\n".join(refs))
+    print("\n".join(refs))
     raise SystemExit(2)
 for p in targets:
     p.unlink()
