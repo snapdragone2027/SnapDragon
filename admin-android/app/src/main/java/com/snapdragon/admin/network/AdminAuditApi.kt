@@ -9,49 +9,26 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** HTTPS-only, bounded reader for the administrator audit history contract. */
-class AdminAuditApi(
-    private val baseUrl: String = BuildConfig.API_BASE_URL,
-) {
-    data class AuditEvent(
-        val eventId: String,
-        val actorAdminUserId: String?,
-        val action: String,
-        val resourceType: String,
-        val resourceId: String?,
-        val outcome: String,
-        val occurredAt: String,
-    )
+/** HTTPS-only audit reader using the Worker keyset-pagination contract. */
+class AdminAuditApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
+    data class AuditEvent(val eventId: String, val actorAdminUserId: String?, val action: String, val resourceType: String, val resourceId: String?, val outcome: String, val occurredAt: String)
+    data class AuditCursor(val beforeTime: String, val beforeId: String)
+    data class AuditPage(val events: List<AuditEvent>, val limit: Int, val nextCursor: AuditCursor?)
 
-    data class AuditPage(
-        val events: List<AuditEvent>,
-        val limit: Int,
-        val offset: Int,
-    )
-
-    suspend fun listEvents(
-        accessToken: String,
-        limit: Int = 50,
-        offset: Int = 0,
-    ): AuditPage = withContext(Dispatchers.IO) {
-        require(accessToken.isNotBlank()) { "Administrator session is required" }
-        require(limit in 1..100) { "Audit page size must be between 1 and 100" }
-        require(offset in 0..10_000) { "Audit offset is out of range" }
-
+    suspend fun listEvents(accessToken: String, limit: Int = 50, cursor: AuditCursor? = null): AuditPage = withContext(Dispatchers.IO) {
+        require(accessToken.isNotBlank())
+        require(limit in 1..50)
         val origin = baseUrl.trim().trimEnd('/')
-        require(origin.startsWith("https://", ignoreCase = true)) {
-            "Secure API address is not configured"
-        }
+        require(origin.startsWith("https://", ignoreCase = true))
         val parsed = URL(origin)
-        require(parsed.userInfo == null && parsed.query == null && parsed.ref == null) {
-            "Invalid API address"
+        require(parsed.userInfo == null && parsed.query == null && parsed.ref == null)
+        val query = buildString {
+            append("limit=").append(limit)
+            if (cursor != null) append("&before_time=").append(java.net.URLEncoder.encode(cursor.beforeTime, "UTF-8"))
+                .append("&before_id=").append(java.net.URLEncoder.encode(cursor.beforeId, "UTF-8"))
         }
-
-        val url = URL("$origin/api/admin/audit?limit=$limit&offset=$offset")
-        val connection = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 10_000
-            readTimeout = 15_000
+        val connection = (URL("$origin/api/admin/audit?$query").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"; connectTimeout = 10_000; readTimeout = 15_000
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Authorization", "Bearer $accessToken")
             useCaches = false
@@ -59,32 +36,18 @@ class AdminAuditApi(
         try {
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val responseText = stream?.let { input ->
-                BufferedReader(InputStreamReader(input, Charsets.UTF_8)).use { it.readText() }
-            }.orEmpty()
+            val responseText = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { reader -> reader.readText() } }.orEmpty()
             if (status !in 200..299) throw AdminApiException(status)
-
             val body = org.json.JSONObject(responseText)
             val rows: JSONArray = body.getJSONArray("events")
             val events = (0 until rows.length()).map { index ->
                 val item = rows.getJSONObject(index)
-                AuditEvent(
-                    eventId = item.getString("event_id"),
-                    actorAdminUserId = item.optString("actor_admin_id").takeUnless { it == "null" || it.isBlank() },
-                    action = item.getString("action"),
-                    resourceType = item.getString("resource_type"),
-                    resourceId = item.optString("resource_id").takeUnless { it == "null" || it.isBlank() },
-                    outcome = item.getString("outcome"),
-                    occurredAt = item.getString("occurred_at"),
-                )
+                AuditEvent(item.getString("event_id"), item.optString("actor_admin_id").takeUnless { it == "null" || it.isBlank() },
+                    item.getString("action"), item.getString("resource_type"), item.optString("resource_id").takeUnless { it == "null" || it.isBlank() },
+                    item.getString("outcome"), item.getString("occurred_at"))
             }
-            AuditPage(
-                events = events,
-                limit = body.getInt("limit"),
-                offset = body.getInt("offset"),
-            )
-        } finally {
-            connection.disconnect()
-        }
+            val next = body.optJSONObject("next_cursor")?.let { AuditCursor(it.getString("before_time"), it.getString("before_id")) }
+            AuditPage(events, body.optInt("limit", limit), next)
+        } finally { connection.disconnect() }
     }
 }
