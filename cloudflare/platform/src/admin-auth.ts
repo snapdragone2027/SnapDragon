@@ -96,7 +96,7 @@ async function currentAdmin(request: Request, env: Env): Promise<{ admin_id: str
   const token = readSessionCookie(request);
   if (!token) return null;
   const tokenHash = await sha256Hex(token);
-  const row = await env.DB.prepare(
+  const legacy = await env.DB.prepare(
     `SELECT a.admin_id, a.email
      FROM platform_sessions s
      JOIN platform_admins a ON a.admin_id = s.admin_id
@@ -104,7 +104,23 @@ async function currentAdmin(request: Request, env: Env): Promise<{ admin_id: str
        AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
        AND a.status = 'active'`
   ).bind(tokenHash).first<{ admin_id: string; email: string }>();
-  return row ?? null;
+  if (legacy) return legacy;
+  if (!token.startsWith("sd_at_")) return null;
+  const tokenDigest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
+  const deviceSession = await env.DB.prepare(
+    `SELECT a.admin_id, a.email
+     FROM platform_admin_access_tokens t
+     JOIN platform_admin_refresh_sessions s ON s.session_id = t.session_id
+     JOIN platform_admins a ON a.admin_id = s.admin_id
+     JOIN platform_admin_devices d ON d.device_id = s.device_id
+     WHERE t.token_hash = ?1
+       AND t.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       AND s.revoked_at IS NULL
+       AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       AND d.revoked_at IS NULL
+       AND a.status = 'active'`
+  ).bind(tokenDigest).first<{ admin_id: string; email: string }>();
+  return deviceSession ?? null;
 }
 
 export async function handleAdminAuth(request: Request, env: Env, pathname: string): Promise<Response | null> {
