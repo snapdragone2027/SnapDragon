@@ -52,60 +52,46 @@ src = src[:m.start()] + method + src[m.end():]
 p.write_text(src, encoding="utf-8")
 print("About update row refresh placed after Z0() and onCreate initialization.")
 PY
-# Disconnect only the About > Update row from the vendor self-upgrade system.
-# Keep the existing row/layout, but replace its action with our public GitHub APK.
+# Remove the vendor updater from About and route the existing row to our native updater.
 python3 - "$WORK_DIR" <<'PY'
 import pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
 about = root / "smali_classes4/com/snaptube/premium/user/activity/MeAboutActivity.smali"
-if not about.exists():
-    raise SystemExit("MeAboutActivity Smali not found; refusing to build")
 src = about.read_text(encoding="utf-8")
-
 def replace_method(source, signature, replacement, label):
     source, count = re.subn(signature, replacement, source)
     if count != 1:
-        raise SystemExit(f"Expected exactly one {label} method, found {count}; refusing to build")
+        raise SystemExit(f"Expected exactly one {label}, found {count}; refusing to build")
     return source
-
-# Disable both old update-check entry points on the About screen.
-src = replace_method(
-    src,
-    r'(?ms)^\.method public final Z0\(\)V\n.*?^\.end method',
-    ".method public final Z0()V\n    .locals 0\n    return-void\n.end method",
-    "About startup update check"
-)
-src = replace_method(
-    src,
-    r'(?ms)^\.method public final c1\(\)V\n.*?^\.end method',
-    ".method public final c1()V\n    .locals 0\n    return-void\n.end method",
-    "About manual vendor update check"
-)
-
-# Replace the existing row click callback with the SnapDragon GitHub release URL.
+src = replace_method(src, r'(?ms)^\.method public final Z0\(\)V\n.*?^\.end method',
+    ".method public final Z0()V\n    .locals 0\n    return-void\n.end method", "vendor startup update check")
+src = replace_method(src, r'(?ms)^\.method public final c1\(\)V\n.*?^\.end method',
+    ".method public final c1()V\n    .locals 0\n    return-void\n.end method", "vendor manual update check")
 replacement = (
     ".method public static final n1(Lcom/snaptube/premium/user/activity/MeAboutActivity;Landroid/view/View;)Lo/kib;\n"
-    "    .locals 2\n"
-    "    new-instance v0, Landroid/content/Intent;\n"
-    "    const-string v1, \"android.intent.action.VIEW\"\n"
-    "    invoke-direct {v0, v1}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V\n"
-    "    const-string v1, \"https://github.com/xo6000/SnapDragon-Releases/releases/latest/download/snapdragon_signed.apk\"\n"
-    "    invoke-static {v1}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;\n"
-    "    move-result-object v1\n"
-    "    invoke-virtual {v0, v1}, Landroid/content/Intent;->setData(Landroid/net/Uri;)Landroid/content/Intent;\n"
-    "    invoke-virtual {p0, v0}, Landroid/app/Activity;->startActivity(Landroid/content/Intent;)V\n"
+    "    .locals 1\n"
+    "    invoke-static {p0}, Lcom/snaptube/premium/updater/GitHubUpdater;->start(Landroid/app/Activity;)V\n"
     "    sget-object v0, Lo/kib;->a:Lo/kib;\n"
     "    return-object v0\n"
     ".end method"
 )
-src = replace_method(
-    src,
-    r'(?ms)^\.method public static final n1\(Lcom/snaptube/premium/user/activity/MeAboutActivity;Landroid/view/View;\)Lo/kib;\n.*?^\.end method',
-    replacement,
-    "About update button click"
-)
+src = replace_method(src, r'(?ms)^\.method public static final n1\(Lcom/snaptube/premium/user/activity/MeAboutActivity;Landroid/view/View;\)Lo/kib;\n.*?^\.end method',
+    replacement, "About update button callback")
 about.write_text(src, encoding="utf-8")
 
+# Permit Android's confirmed package-installer flow and register its result receiver.
+manifest = root / "AndroidManifest.xml"
+xml = manifest.read_text(encoding="utf-8")
+if "android.permission.REQUEST_INSTALL_PACKAGES" not in xml:
+    xml = re.sub(r'(<application\b)', '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n\1', xml, count=1)
+receiver = '    <receiver android:name="com.snaptube.premium.updater.GitHubUpdater$InstallResultReceiver" android:exported="false" />\n'
+if "GitHubUpdater$InstallResultReceiver" not in xml:
+    xml = xml.replace("</application>", receiver + "</application>", 1)
+if "REQUEST_INSTALL_PACKAGES" not in xml or "GitHubUpdater$InstallResultReceiver" not in xml:
+    raise SystemExit("Updater manifest registration failed; refusing to build")
+manifest.write_text(xml, encoding="utf-8")
+print("About > Update now calls the native GitHub updater; vendor updater routes are disabled.")
+PY
 # Keep the package version consistent with the existing release workflow.
 meta = root / "apktool.yml"
 if not meta.exists():
@@ -117,7 +103,7 @@ if len(matches) != 1:
 match = matches[0]
 current = int(match.group(3))
 if current in (76571501, 76571502):
-    ys = ys[:match.start(3)] + "76571505" + ys[match.end(3):]
+    ys = ys[:match.start(3)] + "76571506" + ys[match.end(3):]
 elif current != 76571505:
     raise SystemExit(f"Unexpected source versionCode {current}; refusing to build under v76571505")
 meta.write_text(ys, encoding="utf-8")
@@ -251,4 +237,23 @@ manifest.write_text(s, encoding="utf-8")
 PY
 
 apktool b "$WORK_DIR" -o "$OUT_APK"
+
+# Compile the small native updater into an additional multidex file.
+ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+test -f "$ANDROID_JAR" || { echo "Missing Android platform jar: $ANDROID_JAR" >&2; exit 1; }
+UPDATER_CLASSES="updater_classes"
+UPDATER_DEX="updater_dex"
+rm -rf "$UPDATER_CLASSES" "$UPDATER_DEX"
+mkdir -p "$UPDATER_CLASSES" "$UPDATER_DEX"
+javac -source 8 -target 8 -classpath "$ANDROID_JAR" -d "$UPDATER_CLASSES" updater/GitHubUpdater.java
+d8 --lib "$ANDROID_JAR" --min-api 21 --output "$UPDATER_DEX" "$UPDATER_CLASSES"/com/snaptube/premium/updater/*.class
+DEX_COUNT=$(find "$WORK_DIR" -maxdepth 1 -type d -name 'smali*' | wc -l | tr -d ' ')
+NEXT_DEX=$((DEX_COUNT + 1))
+cp "$UPDATER_DEX/classes.dex" "classes${NEXT_DEX}.dex"
+(
+  cd "$(dirname "$OUT_APK")"
+  zip -q "$(basename "$OUT_APK")" "classes${NEXT_DEX}.dex"
+)
+rm -f "classes${NEXT_DEX}.dex"
+echo "Native GitHub updater added as classes${NEXT_DEX}.dex."
 echo "Built $OUT_APK"
