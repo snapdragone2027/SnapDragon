@@ -90,14 +90,21 @@ if count != 1:
     raise SystemExit(f"Expected one About update callback, found {count}; refusing to build")
 about.write_text(src, encoding="utf-8")
 
-# The source APK is currently versionCode 76571501. Refuse unexpected input.
+# Accept only the known source version or the already-targeted release version.
 manifest = root / "AndroidManifest.xml"
 ms = manifest.read_text(encoding="utf-8")
-ms, changed = re.subn(r'android:versionCode="76571501"', 'android:versionCode="76571502"', ms, count=1)
-if changed != 1:
-    raise SystemExit("Expected original versionCode 76571501 exactly once; refusing to change version")
+versions = re.findall(r'android:versionCode="(\\d+)"', ms)
+if len(versions) != 1:
+    raise SystemExit(f"Expected exactly one numeric versionCode; found {versions!r}")
+current = int(versions[0])
+if current == 76571501:
+    ms, changed = re.subn(r'android:versionCode="76571501"', 'android:versionCode="76571502"', ms, count=1)
+    if changed != 1:
+        raise SystemExit("Could not advance versionCode 76571501 to 76571502")
+elif current != 76571502:
+    raise SystemExit(f"Unexpected source versionCode {current}; refusing to publish under v76571502")
 manifest.write_text(ms, encoding="utf-8")
-print("About > Update now opens the latest public SnapDragon APK; versionCode set to 76571502.")
+print(f"About > Update opens the latest public SnapDragon APK; versionCode is {max(current, 76571502)}.")
 PY
 
 
