@@ -93,14 +93,14 @@ about.write_text(src, encoding="utf-8")
 # Accept only the known source version or the already-targeted release version.
 manifest = root / "AndroidManifest.xml"
 ms = manifest.read_text(encoding="utf-8")
-versions = re.findall(r'android:versionCode="(\d+)"', ms)
-if len(versions) != 1:
-    raise SystemExit(f"Expected exactly one numeric versionCode; found {versions!r}")
-current = int(versions[0])
+matches = list(re.finditer(r'\\bversionCode\\s*=\\s*["\\'](\\d+)["\\']', ms, flags=re.I))
+if len(matches) != 1:
+    candidates = [line.strip() for line in ms.splitlines() if "versionCode" in line]
+    raise SystemExit(f"Expected one numeric versionCode attribute; found {len(matches)}. Candidates: {candidates!r}")
+match = matches[0]
+current = int(match.group(1))
 if current == 76571501:
-    ms, changed = re.subn(r'android:versionCode="76571501"', 'android:versionCode="76571502"', ms, count=1)
-    if changed != 1:
-        raise SystemExit("Could not advance versionCode 76571501 to 76571502")
+    ms = ms[:match.start(1)] + "76571502" + ms[match.end(1):]
 elif current != 76571502:
     raise SystemExit(f"Unexpected source versionCode {current}; refusing to publish under v76571502")
 manifest.write_text(ms, encoding="utf-8")
