@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.security.KeyPairGenerator
+import java.security.MessageDigest
 import java.security.KeyStore
 import java.security.Signature
 import java.security.spec.ECGenParameterSpec
