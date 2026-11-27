@@ -1,7 +1,4 @@
-import argon2Wasm from "@hallaxius/argon2w/wasm";
-import { configureWasm, verify as verifyArgon2id } from "@hallaxius/argon2w";
-
-configureWasm(argon2Wasm);
+import { argon2Verify } from "@taylorzane/hash-wasm";
 
 const PBKDF2_ITERATIONS = 310_000;
 const SALT_BYTES = 16;
@@ -44,7 +41,7 @@ export async function verifyPassword(password: string, encoded: string): Promise
   if (encoded.startsWith("$argon2id$")) {
     if (password.length < 1 || password.length > 1024 || encoded.length > 512) return false;
     try {
-      return await verifyArgon2id(encoded, password);
+      return await argon2Verify({ password, hash: encoded });
     } catch {
       return false;
     }
