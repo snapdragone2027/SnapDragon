@@ -1,3 +1,8 @@
+import argon2Wasm from "@hallaxius/argon2w/wasm";
+import { configureWasm, verify as verifyArgon2id } from "@hallaxius/argon2w";
+
+configureWasm(argon2Wasm);
+
 const PBKDF2_ITERATIONS = 310_000;
 const SALT_BYTES = 16;
 const HASH_BYTES = 32;
@@ -36,6 +41,14 @@ export async function hashPassword(password: string): Promise<string> {
 }
 
 export async function verifyPassword(password: string, encoded: string): Promise<boolean> {
+  if (encoded.startsWith("$argon2id$")) {
+    if (password.length < 1 || password.length > 1024 || encoded.length > 512) return false;
+    try {
+      return await verifyArgon2id(encoded, password);
+    } catch {
+      return false;
+    }
+  }
   const [algorithm, iterationsText, saltText, expectedText, extra] = encoded.split("$");
   const iterations = Number(iterationsText);
   if (algorithm !== "pbkdf2-sha256" || extra !== undefined ||
