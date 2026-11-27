@@ -233,6 +233,8 @@ export async function handleAdminSecurity(request: Request, env: Env, pathname: 
   if (pathname === "/api/admin/security/mfa/verify" && request.method === "POST") {
     const admin = await currentAdmin(request, env); if (!admin) return json({ error: "unauthorized" }, 401);
     const body = await readBody(request); if (!body || typeof body.code !== "string") return json({ error: "invalid_request" }, 400);
+    const wantsDevice = body.label !== undefined || body.algorithm !== undefined || body.public_key_pem !== undefined;
+    if (wantsDevice && (typeof body.label !== "string" || body.algorithm !== "P-256" || typeof body.public_key_pem !== "string" || body.label.trim().length < 1 || body.label.trim().length > 120 || !parsePem(body.public_key_pem))) return json({ error: "invalid_device_key" }, 400);
     const key = await getMfaKey(env); if (!key) return json({ error: "mfa_key_unavailable" }, 503);
     const row = await env.DB.prepare("SELECT pending_totp_secret_ciphertext,pending_totp_expires_at FROM platform_admin_mfa WHERE admin_id=?1 AND totp_enabled_at IS NULL")
       .bind(admin.admin_id).first<{ pending_totp_secret_ciphertext: Uint8Array | null; pending_totp_expires_at: string | null }>();
@@ -242,14 +244,23 @@ export async function handleAdminSecurity(request: Request, env: Env, pathname: 
     const step = await totpStep(secret, body.code); if (step === null) return json({ error: "invalid_mfa_code" }, 401);
     const codes = Array.from({ length: 10 }, () => b64u(crypto.getRandomValues(new Uint8Array(16))).toUpperCase());
     const enrollmentMarker = crypto.randomUUID();
+    const deviceId = wantsDevice ? crypto.randomUUID() : null;
+    const challengeId = wantsDevice ? crypto.randomUUID() : null;
+    const nonce = wantsDevice ? crypto.getRandomValues(new Uint8Array(32)) : null;
+    const challengeExpiry = wantsDevice ? new Date(Date.now() + 120_000).toISOString() : null;
     const statements = [
       env.DB.prepare("UPDATE platform_admin_mfa SET totp_secret_ciphertext=pending_totp_secret_ciphertext,totp_enabled_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),last_accepted_totp_step=?1,last_accepted_totp_challenge_id=?2,pending_totp_secret_ciphertext=NULL,pending_totp_expires_at=NULL WHERE admin_id=?3 AND totp_enabled_at IS NULL AND pending_totp_expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now') AND (last_accepted_totp_step IS NULL OR last_accepted_totp_step<?1)").bind(step, enrollmentMarker, admin.admin_id),
       ...await Promise.all(codes.map(async code => env.DB.prepare("INSERT INTO platform_admin_recovery_codes (recovery_id,admin_id,code_hash) SELECT ?1,?2,?3 WHERE EXISTS (SELECT 1 FROM platform_admin_mfa WHERE admin_id=?2 AND totp_enabled_at IS NOT NULL AND last_accepted_totp_step=?4 AND last_accepted_totp_challenge_id=?5)").bind(crypto.randomUUID(), admin.admin_id, await digest(code), step, enrollmentMarker))),
+      ...(wantsDevice ? [
+        env.DB.prepare("INSERT INTO platform_admin_devices (device_id,admin_id,device_label,public_key,key_algorithm) SELECT ?1,?2,?3,?4,'P-256' WHERE EXISTS (SELECT 1 FROM platform_admin_mfa WHERE admin_id=?2 AND totp_enabled_at IS NOT NULL AND last_accepted_totp_challenge_id=?5)").bind(deviceId, admin.admin_id, (body.label as string).trim(), enc.encode(body.public_key_pem as string), enrollmentMarker),
+        env.DB.prepare("INSERT INTO platform_admin_challenges (challenge_id,admin_id,device_id,nonce_hash,purpose,expires_at) SELECT ?1,?2,?3,?4,'initial_enrollment',?5 WHERE EXISTS (SELECT 1 FROM platform_admin_devices WHERE device_id=?3 AND admin_id=?2 AND revoked_at IS NULL)").bind(challengeId, admin.admin_id, deviceId, await digest(nonce!), challengeExpiry)
+      ] : []),
       env.DB.prepare("INSERT INTO platform_audit_events (event_id,actor_admin_id,action,resource_type,resource_id,outcome) SELECT ?1,?2,'admin.mfa.enabled','admin',?2,'success' WHERE EXISTS (SELECT 1 FROM platform_admin_mfa WHERE admin_id=?2 AND totp_enabled_at IS NOT NULL AND last_accepted_totp_step=?3 AND last_accepted_totp_challenge_id=?4)").bind(crypto.randomUUID(), admin.admin_id, step, enrollmentMarker)
     ];
     const results = await env.DB.batch(statements);
     if ((results[0]?.meta?.changes ?? 0) !== 1) return json({ error: "mfa_code_replayed_or_expired" }, 409);
-    return json({ status: "enabled", recovery_codes: codes });
+    if (wantsDevice && ((results[11]?.meta?.changes ?? 0) !== 1 || (results[12]?.meta?.changes ?? 0) !== 1)) return json({ error: "device_enrollment_conflict" }, 409);
+    return json({ status: "enabled", recovery_codes: codes, ...(wantsDevice ? { device_id: deviceId, challenge_id: challengeId, nonce: b64u(nonce!), purpose: "initial_enrollment", expires_at: challengeExpiry } : {}) });
   }
 
   if (pathname === "/api/admin/security/devices" && request.method === "POST") {
