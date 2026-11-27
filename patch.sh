@@ -23,13 +23,23 @@ if not match:
     raise SystemExit("Expected original Android package com.snaptube.premium was not found; refusing to build")
 text = text[:match.start()] + match.group(1) + new + match.group(2) + text[match.end():]
 # Update only manifest-level authorities and package-qualified app identifiers.
-text = text.replace(old, new)
+# Change provider authorities only. Component class names and the Application
+# class must remain in their original com.snaptube.premium code namespace.
+text = re.sub(
+    r'(android:authorities=")([^"]*)(")',
+    lambda m: m.group(1) + m.group(2).replace(old, new) + m.group(3),
+    text
+)
 manifest.write_text(text, encoding="utf-8")
 if re.search(r'<manifest\b[^>]*\bpackage="' + re.escape(old) + r'"', text):
-    raise SystemExit("Original package identifier remains in manifest")
+    raise SystemExit("Original application ID remains in manifest")
 if not re.search(r'<manifest\b[^>]*\bpackage="' + re.escape(new) + r'"', text):
-    raise SystemExit("New package identifier was not applied")
-print("Android application ID changed to com.snapdragon.client; internal code namespaces preserved.")
+    raise SystemExit("New application ID was not applied")
+if 'android:name="com.snaptube.premium.app.PhoenixApplication"' not in text:
+    raise SystemExit("Original PhoenixApplication class name was changed or is missing")
+if re.search(r'android:authorities="[^"]*' + re.escape(old), text):
+    raise SystemExit("An old package-prefixed provider authority remains")
+print("Application ID and provider authorities updated; original component class names preserved.")
 PY
 
 # Keep the About screen focused: retain its toolbar and the existing updater row only.
