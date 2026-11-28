@@ -4,12 +4,29 @@ from pathlib import Path
 import re, sys
 
 root = Path(sys.argv[1])
-about = root / "smali_classes4/com/snapdragon/customer/user/activity/MeAboutActivity.smali"
 manifest = root / "AndroidManifest.xml"
-if not about.is_file():
-    raise SystemExit(f"About activity not found: {about}")
 if not manifest.is_file():
     raise SystemExit("Decoded AndroidManifest.xml not found")
+
+# apktool may place a class in smali/, smali_classes2/, smali_classes3/, etc.
+# Resolve the activity by its declared descriptor, never by assuming a dex number.
+expected_descriptor = "Lcom/snapdragon/customer/user/activity/MeAboutActivity;"
+candidates = []
+for tree in sorted(root.glob("smali*")):
+    if not tree.is_dir():
+        continue
+    for candidate in tree.rglob("MeAboutActivity.smali"):
+        source = candidate.read_text(encoding="utf-8")
+        if re.search(r"(?m)^\\.class\\s+[^\\n]*" + re.escape(expected_descriptor), source):
+            candidates.append(candidate)
+
+if len(candidates) != 1:
+    found = ", ".join(str(p.relative_to(root)) for p in candidates) or "none"
+    raise SystemExit(
+        "Expected exactly one SnapDragon MeAboutActivity class across all Smali dex folders; "
+        f"found {len(candidates)} ({found})."
+    )
+about = candidates[0]
 
 text = about.read_text(encoding="utf-8")
 def replace_method(source, signature, body):
