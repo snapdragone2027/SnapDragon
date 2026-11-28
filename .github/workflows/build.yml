@@ -42,6 +42,9 @@ jobs:
           printf '#!/bin/sh\nexec java -jar "$GITHUB_WORKSPACE/apktool.jar" "$@"\n' > apktool
           chmod +x apktool
           sudo mv apktool /usr/local/bin/apktool
+      - name: Install Pillow for customer brand assets
+        run: python3 -m pip install --user Pillow
+
       - name: Reassemble original APK
         run: bash assemble-apk.sh
       - name: Diagnose original About and download routing

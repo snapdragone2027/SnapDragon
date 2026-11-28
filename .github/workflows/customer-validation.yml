@@ -38,6 +38,9 @@ jobs:
           chmod +x apktool
           sudo mv apktool /usr/local/bin/apktool
 
+      - name: Install Pillow for customer brand assets
+        run: python3 -m pip install --user Pillow
+
       - name: Reassemble and verify original APK
         run: bash assemble-apk.sh
 

@@ -14,8 +14,8 @@ test -f "scripts/rebrand-customer-visible-strings.py" || { echo "Missing safe br
 rm -rf "$WORK_DIR" "$OUT_APK"
 apktool d "$APK" -o "$WORK_DIR" -f
 
-# Identity-only rebrand: package ID, app label, and app-owned namespace.
-# No ad, updater, installer, version, download, or feature-logic patches are applied.
+# Customer identity and brand pass. Ad-network IDs and third-party SDK identifiers remain untouched.
+# Updater integration and Firebase customer configuration are applied in their dedicated steps.
 python3 scripts/set-customer-package.py "$WORK_DIR"
 
 python3 - "$WORK_DIR" "$NEW_NAME" <<'PY'
@@ -43,6 +43,7 @@ print("Customer-facing application label set.")
 PY
 
 python3 scripts/rebrand-customer-visible-strings.py "$WORK_DIR"
+python3 scripts/apply-customer-brand-assets.py "$WORK_DIR"
 python3 scripts/rename-customer-namespace.py "$WORK_DIR"
 python3 scripts/rename-customer-modules.py "$WORK_DIR"
 python3 scripts/set-customer-firebase.py "$WORK_DIR"
