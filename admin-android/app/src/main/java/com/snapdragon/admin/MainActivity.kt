@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.snapdragon.admin.network.AdminAuthApi
 import com.snapdragon.admin.network.AdminAuditApi
+import com.snapdragon.admin.network.AdminControlApi
 import com.snapdragon.admin.network.AdminApiException
 import com.snapdragon.admin.network.AdminSessionApi
 import com.snapdragon.admin.security.RefreshTokenStore
@@ -161,12 +162,49 @@ private fun AdminSessionScreen(sessionId: String, accessToken: String, recoveryC
     var message by remember { mutableStateOf<String?>(null) }
     var auditEvents by remember { mutableStateOf<List<AdminAuditApi.AuditEvent>>(emptyList()) }
     var auditCursor by remember { mutableStateOf<AdminAuditApi.AuditCursor?>(null) }
+    var activeSection by remember { mutableStateOf("services") }
+    var services by remember { mutableStateOf<List<AdminControlApi.Service>>(emptyList()) }
+    var deployments by remember { mutableStateOf<List<AdminControlApi.Deployment>>(emptyList()) }
+    var controlBusy by remember { mutableStateOf(false) }
+    val controlApi = remember { AdminControlApi() }
     val scope = rememberCoroutineScope()
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
             Text("SnapDragon Admin", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text("تم تسجيل الدخول إلى منصة SnapDragon", modifier = Modifier.padding(top = 12.dp))
             Text("الجلسة: $sessionId", modifier = Modifier.padding(top = 6.dp))
+            Text("القائمة الإدارية", modifier = Modifier.padding(top = 22.dp), style = MaterialTheme.typography.titleLarge)
+            Button(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !controlBusy, onClick = {
+                activeSection = "services"; controlBusy = true; message = null
+                scope.launch { try { services = controlApi.listServices(accessToken) } catch (_: Exception) { message = "تعذر تحميل الخدمات من السيرفر." } finally { controlBusy = false } }
+            }) { Text("الخدمات") }
+            Button(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), enabled = !controlBusy, onClick = {
+                activeSection = "deployments"; controlBusy = true; message = null
+                scope.launch { try { deployments = controlApi.listDeployments(accessToken) } catch (_: Exception) { message = "تعذر تحميل سجل النشر من السيرفر." } finally { controlBusy = false } }
+            }) { Text("سجل النشر") }
+            if (controlBusy) CircularProgressIndicator(modifier = Modifier.padding(top = 10.dp))
+            if (activeSection == "services") {
+                Text("الخدمات المسجلة على المنصة", modifier = Modifier.padding(top = 12.dp), fontWeight = FontWeight.Bold)
+                if (services.isEmpty() && !controlBusy) Text("اضغط الخدمات لتحميل البيانات أو لا توجد خدمات مسجلة.", modifier = Modifier.padding(top = 6.dp))
+                services.forEach { service ->
+                    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                        Text(service.name, fontWeight = FontWeight.Bold)
+                        Text("${service.kind} • ${service.status}")
+                        service.repository?.let { Text("المستودع: $it", style = MaterialTheme.typography.bodySmall) }
+                        service.publicUrl?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
+            } else if (activeSection == "deployments") {
+                Text("عمليات النشر", modifier = Modifier.padding(top = 12.dp), fontWeight = FontWeight.Bold)
+                if (deployments.isEmpty() && !controlBusy) Text("لا توجد عمليات نشر مسجلة أو لم يتم تحميلها بعد.", modifier = Modifier.padding(top = 6.dp))
+                deployments.forEach { deployment ->
+                    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                        Text(deployment.serviceName, fontWeight = FontWeight.Bold)
+                        Text("${deployment.status} • ${deployment.startedAt ?: deployment.createdAt}")
+                        deployment.revision?.let { Text("Revision: $it", style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
+            }
             if (recoveryCodes.isNotEmpty()) {
                 Text("رموز الاسترداد الجديدة — احفظها خارج الهاتف؛ لن تظهر مرة أخرى:", modifier = Modifier.padding(top = 18.dp), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
                 recoveryCodes.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
