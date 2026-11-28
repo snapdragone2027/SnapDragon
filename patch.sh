@@ -49,6 +49,9 @@ python3 scripts/rename-customer-modules.py "$WORK_DIR"
 # Rename first-party SnapTube-named classes in place: descriptors/references change,
 # but source file paths and filenames stay byte-for-byte at their original locations.
 python3 scripts/rename-first-party-snaptube-classes.py "$WORK_DIR"
+# Migrate all remaining bundled com.snaptube class descriptors/references in place.
+mkdir -p reports
+python3 scripts/rename-remaining-snaptube-namespace.py "$WORK_DIR" reports/namespace-rename-map.txt
 python3 scripts/set-customer-firebase.py "$WORK_DIR"
 python3 scripts/integrate-github-updater.py "$WORK_DIR"
 
