@@ -7,11 +7,31 @@
   "client": [
     {
       "client_info": {
+        "mobilesdk_app_id": "1:45625200814:android:6fe2768a1973a110985d3f",
+        "android_client_info": {
+          "package_name": "com.snapdragon.client"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDVkjPUKBoffU2nR9ATqbhb8Yu67geqcv4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:45625200814:android:455ca33387b63844985d3f",
         "android_client_info": {
           "package_name": "com.snapdragon.customer"
         }
       },
+      "oauth_client": [],
       "api_key": [
         {
           "current_key": "AIzaSyDVkjPUKBoffU2nR9ATqbhb8Yu67geqcv4"
