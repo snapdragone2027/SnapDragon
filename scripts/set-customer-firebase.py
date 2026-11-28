@@ -39,8 +39,8 @@ for path in xml_files:
     for key, value in {**values, **optional}.items():
         escaped = html.escape(value, quote=False)
         patterns = (
-            re.compile(r'(<string\\b(?=[^>]*\\bname=["\\\']' + re.escape(key) + r'["\\\'])[^>]*>)(.*?)(</string>)', re.S),
-            re.compile(r'(<item\\b(?=[^>]*\\bname=["\\\']' + re.escape(key) + r'["\\\'])(?=[^>]*\\btype=["\\\']string["\\\'])[^>]*>)(.*?)(</item>)', re.S),
+            re.compile(r'(<string\b(?=[^>]*\bname=["\']' + re.escape(key) + r'["\'])[^>]*>)(.*?)(</string>)', re.S),
+            re.compile(r'(<item\b(?=[^>]*\bname=["\']' + re.escape(key) + r'["\'])(?=[^>]*\btype=["\']string["\'])[^>]*>)(.*?)(</item>)', re.S),
         )
         for pattern in patterns:
             def repl(match):
@@ -53,8 +53,11 @@ for path in xml_files:
 missing = [key for key, count in found.items() if count == 0]
 if missing:
     target = root / "res/values/snapdragon-firebase.xml"
-    entries = "".join(f'    <string name="{key}" translatable="false">{html.escape(values[key], quote=False)}</string>\\n' for key in missing)
-    target.write_text('<?xml version="1.0" encoding="utf-8"?>\\n<resources>\\n' + entries + '</resources>\\n', encoding="utf-8")
+    entries = "".join(
+        f'    <string name="{key}" translatable="false">{html.escape(values[key], quote=False)}</string>' + "\n"
+        for key in missing
+    )
+    target.write_text('<?xml version="1.0" encoding="utf-8"?>' + "\n<resources>\n" + entries + '</resources>' + "\n", encoding="utf-8")
     for key in missing:
         found[key] = 1
 print("Firebase customer config applied:", ", ".join(f"{key}={count}" for key, count in found.items()))
