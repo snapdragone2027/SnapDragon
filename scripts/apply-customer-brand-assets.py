@@ -93,8 +93,8 @@ def brand_name(value):
 
 # Android resource references and name attributes (public.xml, values, layouts,
 # manifest labels, IDs, styles, drawable references, and settings resources).
-resource_ref = re.compile(r'(@\\+?(?:[A-Za-z0-9_.]+/)?)([A-Za-z0-9_.]+)')
-name_attr = re.compile(r'(\\bname=["\\'])([^"\\']+)(["\\'])')
+resource_ref = re.compile(r"(@\+?(?:[A-Za-z0-9_.]+/)?)([A-Za-z0-9_.]+)")
+name_attr = re.compile(r"""(\bname=["'])([^"']+)(["'])""")
 text_suffixes = {'.xml', '.smali', '.java', '.kt'}
 for path in list(root.rglob('*')):
     if not path.is_file() or path.suffix.lower() not in text_suffixes:
@@ -107,17 +107,17 @@ for path in list(root.rglob('*')):
     if path.suffix.lower() == '.xml':
         after = name_attr.sub(lambda m: m.group(1) + brand_name(m.group(2)) + m.group(3), after)
         after = resource_ref.sub(lambda m: m.group(1) + brand_name(m.group(2)), after)
-        after = re.sub(r'(android:scheme=["\\'])snaptube(["\\'])', r'\\1snapdragon\\2', after)
+        after = re.sub(r"""(android:scheme=["'])snaptube(["'])""", r"\1snapdragon\2", after)
     elif path.suffix.lower() == '.smali':
         # Only rename generated Android resource field names, not third-party
         # SDK symbols or service integration class/method names.
         after = re.sub(
-            r'(R\\$[A-Za-z0-9_]+;->)([A-Za-z0-9_$]+)',
+            r"(R\$[A-Za-z0-9_]+;->)([A-Za-z0-9_$]+)",
             lambda m: m.group(1) + brand_name(m.group(2)), after
         )
         if path.name.startswith('R$') or path.name == 'R.smali':
             after = re.sub(
-                r'(?m)^(\\.field\\s+[^\\n]*?\\s)([A-Za-z0-9_$]+)(:)',
+                r"(?m)^(\.field\s+[^\n]*?\s)([A-Za-z0-9_$]+)(:)",
                 lambda m: m.group(1) + brand_name(m.group(2)) + m.group(3), after
             )
     else:
@@ -154,7 +154,7 @@ for path in [root / 'AndroidManifest.xml', *res.rglob('*.xml')]:
         data = path.read_text(encoding='utf-8')
     except (UnicodeDecodeError, OSError):
         continue
-    if re.search(r'\\bname=["\\'][^"\\']*snaptube', data, re.I) or re.search(r'@[A-Za-z0-9_+./]*snaptube', data, re.I) or 'android:scheme="snaptube"' in data:
+    if re.search(r"""\bname=["'][^"']*snaptube""", data, re.I) or re.search(r'@[A-Za-z0-9_+./]*snaptube', data, re.I) or 'android:scheme="snaptube"' in data:
         legacy_refs.append(str(path.relative_to(root)))
 if legacy_paths or legacy_refs:
     raise SystemExit('Legacy resource identity remains. Paths=' + ', '.join(legacy_paths[:20]) + '; references=' + ', '.join(legacy_refs[:20]))
