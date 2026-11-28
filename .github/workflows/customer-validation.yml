@@ -52,8 +52,10 @@ jobs:
           APK_PATH: base.apk
         run: bash patch.sh
 
-      - name: Verify APK structure and package metadata
+      - name: Verify APK structure, identity, Firebase, and updater
+        shell: bash
         run: |
+          set -euo pipefail
           unzip -t unsigned_snapdragon.apk
           zipalign -f -p 4 unsigned_snapdragon.apk aligned_snapdragon.apk
           zipalign -c -p 4 aligned_snapdragon.apk
@@ -67,18 +69,7 @@ jobs:
               updater_found=1
               break
             fi
-          done < <(unzip -Z1 aligned_snapdragon.apk | grep -E '^classes([0-9]+)?\.dex
-
-      - name: Upload unsigned customer APK for review
-        uses: actions/upload-artifact@v4
-        with:
-          name: snapdragon-customer-unsigned-validation
-          path: |
-            aligned_snapdragon.apk
-            apk-badging.txt
-            reports/customer-feature-inventory.txt
-          retention-days: 14
-)
+          done < <(unzip -Z1 aligned_snapdragon.apk | grep -E '^classes([0-9]+)?[.]dex$')
           test "$updater_found" -eq 1 || { echo "::error::GitHubUpdater DEX was not injected"; exit 1; }
 
       - name: Upload unsigned customer APK for review
