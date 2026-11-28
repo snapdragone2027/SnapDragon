@@ -200,6 +200,19 @@ jobs:
           test -n "$ACTUAL"
           test "$ACTUAL" = "$EXPECTED" || { echo "::error::APK versionCode $ACTUAL does not match release $EXPECTED"; exit 1; }
           echo "Verified signed APK versionCode=$ACTUAL"
+      - name: Install APK on Android 16 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            adb install snapdragon_signed.apk
+            adb shell pm path com.snapdragon.customer
+            echo "Android 16 emulator accepted the signed SnapDragon APK."
       - name: Publish APK to public releases repository
         if: steps.release_version.outputs.publish == 'true'
         env:
