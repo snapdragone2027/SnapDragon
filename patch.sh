@@ -45,6 +45,58 @@ PY
 python3 scripts/rebrand-customer-visible-strings.py "$WORK_DIR"
 python3 scripts/apply-customer-brand-assets.py "$WORK_DIR"
 python3 scripts/rename-customer-namespace.py "$WORK_DIR"
+
+# Repair activity-alias targets after the application namespace migration.
+# Android requires every alias target to match an actual declared activity.
+python3 - "$WORK_DIR/AndroidManifest.xml" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+
+path = sys.argv[1]
+android = "{http://schemas.android.com/apk/res/android}"
+ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+tree = ET.parse(path)
+root = tree.getroot()
+package = root.get("package", "")
+
+def resolve(name):
+    if not name:
+        return name
+    if name.startswith("."):
+        return package + name
+    if "." not in name:
+        return package + "." + name
+    return name
+
+activities = set()
+aliases = []
+for node in root.iter():
+    tag = node.tag.rsplit("}", 1)[-1]
+    if tag == "activity":
+        activities.add(resolve(node.get(android + "name")))
+    elif tag == "activity-alias":
+        aliases.append(node)
+
+repaired = []
+for alias in aliases:
+    target = resolve(alias.get(android + "targetActivity"))
+    if target in activities:
+        continue
+    simple_name = target.rsplit(".", 1)[-1]
+    candidates = sorted(item for item in activities if item.rsplit(".", 1)[-1] == simple_name)
+    if len(candidates) != 1:
+        raise SystemExit(
+            "Cannot safely resolve activity-alias target "
+            + target + "; matching declared activities: " + repr(candidates)
+        )
+    alias.set(android + "targetActivity", candidates[0])
+    repaired.append((target, candidates[0]))
+
+tree.write(path, encoding="utf-8", xml_declaration=True)
+for old, new in repaired:
+    print("Repaired activity-alias target:", old, "->", new)
+print("Activity-alias manifest validation passed:", len(aliases), "aliases checked.")
+PY
 python3 scripts/rename-customer-modules.py "$WORK_DIR"
 # Migrate all bundled com.snaptube class descriptors/references first, preserving
 # their physical Smali directories and filenames.
