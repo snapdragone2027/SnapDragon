@@ -84,17 +84,19 @@ for dirname, size in (('drawable-xhdpi', 220), ('drawable-xxhdpi', 330)):
         target.unlink()
     dialog_logo(size).save(target, format='WEBP', quality=96, method=6)
 
-# Update every textual resource reference to the new resource entry names.
-# Resource IDs remain assigned by apktool from the decoded resource table.
-resource_names = {
-    'ic_snaptube_text': 'ic_snapdragon_text',
-    'snaptube_logo': 'snapdragon_logo',
-    'splash_snaptube_gray': 'splash_snapdragon_gray',
-    'splash_snaptube': 'splash_snapdragon',
-    'ic_dialog_snaptube_logo': 'ic_dialog_snapdragon_logo',
-}
-text_suffixes = {'.xml', '.smali', '.java', '.kt', '.json', '.txt', '.properties'}
-for path in root.rglob('*'):
+# Rename all remaining customer resource identifiers, paths, and references.
+# Resource numeric IDs are preserved; only their symbolic names change.
+import re
+
+def brand_name(value):
+    return value.replace('SNAPTUBE', 'SNAPDRAGON').replace('Snaptube', 'SnapDragon').replace('snaptube', 'snapdragon')
+
+# Android resource references and name attributes (public.xml, values, layouts,
+# manifest labels, IDs, styles, drawable references, and settings resources).
+resource_ref = re.compile(r'(@\\+?(?:[A-Za-z0-9_.]+/)?)([A-Za-z0-9_.]+)')
+name_attr = re.compile(r'(\\bname=["\\'])([^"\\']+)(["\\'])')
+text_suffixes = {'.xml', '.smali', '.java', '.kt'}
+for path in list(root.rglob('*')):
     if not path.is_file() or path.suffix.lower() not in text_suffixes:
         continue
     try:
@@ -102,13 +104,59 @@ for path in root.rglob('*'):
     except (UnicodeDecodeError, OSError):
         continue
     after = before
-    for old_name, new_name in resource_names.items():
-        after = after.replace(old_name, new_name)
+    if path.suffix.lower() == '.xml':
+        after = name_attr.sub(lambda m: m.group(1) + brand_name(m.group(2)) + m.group(3), after)
+        after = resource_ref.sub(lambda m: m.group(1) + brand_name(m.group(2)), after)
+        after = re.sub(r'(android:scheme=["\\'])snaptube(["\\'])', r'\\1snapdragon\\2', after)
+    elif path.suffix.lower() == '.smali':
+        # Only rename generated Android resource field names, not third-party
+        # SDK symbols or service integration class/method names.
+        after = re.sub(
+            r'(R\\$[A-Za-z0-9_]+;->)([A-Za-z0-9_$]+)',
+            lambda m: m.group(1) + brand_name(m.group(2)), after
+        )
+        if path.name.startswith('R$') or path.name == 'R.smali':
+            after = re.sub(
+                r'(?m)^(\\.field\\s+[^\\n]*?\\s)([A-Za-z0-9_$]+)(:)',
+                lambda m: m.group(1) + brand_name(m.group(2)) + m.group(3), after
+            )
+    else:
+        after = brand_name(after)
     if after != before:
         path.write_text(after, encoding='utf-8')
 
-# Ensure no old branded resource filenames remain after the rename.
-legacy = [str(p.relative_to(root)) for p in res.rglob('*') if p.is_file() and 'snaptube' in p.name.lower()]
-if legacy:
-    raise SystemExit('Legacy branded resource filenames remain: ' + ', '.join(legacy))
+# Rename every resource filename containing the old brand while retaining its
+# original resource directory/qualifier and preserving file bytes.
+renamed_paths = 0
+for path in sorted(res.rglob('*'), key=lambda p: len(p.parts), reverse=True):
+    if not path.exists() or not path.name:
+        continue
+    new_name = brand_name(path.name)
+    if new_name == path.name:
+        continue
+    target = path.with_name(new_name)
+    if target.exists():
+        if path.is_file() and target.is_file() and path.read_bytes() == target.read_bytes():
+            path.unlink()
+            continue
+        raise SystemExit(f'Resource rename collision: {path} -> {target}')
+    path.rename(target)
+    renamed_paths += 1
+
+# Confirm no old-brand resource paths, resource name attributes, or Android
+# resource references remain. External URLs/SDK names outside resource IDs stay intact.
+legacy_paths = [str(p.relative_to(root)) for p in res.rglob('*') if p.is_file() and 'snaptube' in p.name.lower()]
+legacy_refs = []
+for path in [root / 'AndroidManifest.xml', *res.rglob('*.xml')]:
+    if not path.is_file():
+        continue
+    try:
+        data = path.read_text(encoding='utf-8')
+    except (UnicodeDecodeError, OSError):
+        continue
+    if re.search(r'\\bname=["\\'][^"\\']*snaptube', data, re.I) or re.search(r'@[A-Za-z0-9_+./]*snaptube', data, re.I) or 'android:scheme="snaptube"' in data:
+        legacy_refs.append(str(path.relative_to(root)))
+if legacy_paths or legacy_refs:
+    raise SystemExit('Legacy resource identity remains. Paths=' + ', '.join(legacy_paths[:20]) + '; references=' + ', '.join(legacy_refs[:20]))
+print(f'Renamed {renamed_paths} resource paths and updated Android resource references.')
 print('SnapDragon wordmark, splash, and dialog assets renamed with all textual resource references updated.')
