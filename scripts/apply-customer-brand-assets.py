@@ -66,7 +66,7 @@ for old in (drawable / 'ic_snaptube_text.xml', drawable / 'snaptube_logo.xml'):
     if old.exists():
         old.unlink()
 wordmark_image(500, 120).save(drawable / 'ic_snaptube_text.png', optimize=True)
-wordmark_image(500, 120).save(drawable / 'snaptube_logo.png', optimize=True)
+wordmark_image(180, 44).save(drawable / 'snaptube_logo.png', optimize=True)
 
 xxhdpi = res / 'drawable-xxhdpi'
 xxhdpi.mkdir(parents=True, exist_ok=True)
@@ -76,7 +76,7 @@ for old in (xxhdpi / 'splash_snaptube.webp', xxhdpi / 'splash_snaptube_gray.webp
 wordmark_image(400, 160, (255,160,0,255)).save(xxhdpi / 'splash_snaptube.webp', format='WEBP', quality=96, method=6)
 wordmark_image(400, 160, (190,190,190,255)).save(xxhdpi / 'splash_snaptube_gray.webp', format='WEBP', quality=96, method=6)
 
-for dirname, size in (('drawable-xhdpi', 220), ('drawable-xxhdpi', 440)):
+for dirname, size in (('drawable-xhdpi', 220), ('drawable-xxhdpi', 330)):
     folder = res / dirname
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / 'ic_dialog_snaptube_logo.webp'
