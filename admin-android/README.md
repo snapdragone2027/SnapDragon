@@ -1,10 +1,14 @@
 # SnapDragon Admin (Android)
 
-Independent Android application for the SnapDragon platform administrators.
+Independent Android application for SnapDragon platform administrators.
 
-## Status
+## Current capabilities
 
-This is a foundation build only. It intentionally does not claim to authenticate or expose administrative operations yet.
+- Device-bound administrator login with MFA and recovery flow.
+- Encrypted refresh-token storage using Android Keystore.
+- Reads service registry and deployment history from the Cloudflare control-plane Worker.
+- Reads the immutable administrator audit log.
+- Uses the HTTPS API origin `https://snapdragon-cloud-platform-2026.bbtt77290.workers.dev` by default; CI can override it with `SNAPDRAGON_API_BASE_URL`.
 
 ## Build
 
@@ -14,10 +18,9 @@ Requires JDK 17, Android SDK platform 35, and Gradle 8.9 or newer.
 gradle assembleDebug testDebugUnitTest lintDebug
 ```
 
-## Security constraints
+## Security
 
-- The administrator API contract is documented in `../docs/ADMIN_API_CONTRACT.md`.
-- Device private keys must be generated and retained in Android Keystore; never export them.
-- No API, database, Redis, or MFA encryption secrets belong in this APK.
-- Do not add administrative controls until matching server authorization, audit events, and tests exist.
-- Release signing credentials must be supplied only by protected CI secrets; none are configured in this foundation.
+- Device private keys remain in Android Keystore.
+- Access and refresh tokens are never committed to source.
+- The application uses authenticated HTTPS requests to the Cloudflare control-plane API.
+- Release signing credentials are supplied only through protected GitHub Actions secrets.
