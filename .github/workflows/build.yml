@@ -117,6 +117,26 @@ jobs:
           SNAPDRAGON_VERSION_CODE: ${{ steps.release_version.outputs.version_code }}
           SNAPDRAGON_VERSION_NAME: ${{ steps.release_version.outputs.release_tag }}
         run: bash patch.sh
+
+      - name: Inventory URLs from decompiled APK
+        shell: bash
+        run: |
+          set -uo pipefail
+          test -d apk_work || { echo "::error::Apktool output directory apk_work/ is missing"; exit 1; }
+          grep -rohE "https?://[^\"'\\\\[:space:]]+" apk_work/ \
+            --include='*.smali' --include='*.xml' \
+            | sort -u > url_inventory.txt || true
+          echo "Found $(wc -l < url_inventory.txt) unique URL strings."
+          cat url_inventory.txt
+
+      - name: Upload full APK URL inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-full-url-inventory
+          path: url_inventory.txt
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload SnapDragon namespace rename map
         if: always()
         uses: actions/upload-artifact@v4
