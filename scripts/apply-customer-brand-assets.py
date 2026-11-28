@@ -62,7 +62,10 @@ drawable = res / 'drawable'
 drawable.mkdir(parents=True, exist_ok=True)
 
 # Preserve the existing resource names so current layouts and code keep resolving.
-for old in (drawable / 'ic_snapdragon_text.xml', drawable / 'snapdragon_logo.xml'):
+for old in (
+    drawable / 'ic_snapdragon_text.xml', drawable / 'snapdragon_logo.xml',
+    drawable / 'ic_snaptube_text.xml', drawable / 'snaptube_logo.xml',
+):
     if old.exists():
         old.unlink()
 wordmark_image(500, 120).save(drawable / 'ic_snapdragon_text.png', optimize=True)
