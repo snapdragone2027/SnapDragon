@@ -23,7 +23,7 @@ text_suffixes = {
     ".gradle", ".mf", ".plist",
 }
 brand_token = re.compile(r"snaptube", re.IGNORECASE)
-class_pattern = re.compile(r"(?m)^\\.class\\s+[^\\n]*?\\s(L[^;]+;)")
+class_pattern = re.compile(r"(?m)^\.class\s+[^\n]*?\s(L[^;]+;)")
 
 mapping = {}
 for tree in sorted(root.glob("smali*")):
