@@ -119,9 +119,9 @@ fi
 # The patch file is a sed program; apply only to decoded Smali and XML files.
 SERVER_REDIRECT_PATCH="$(dirname "$0")/SNAPDRAGON_SERVER_REDIRECT.patch"
 test -s "$SERVER_REDIRECT_PATCH" || { echo "Missing server redirect patch: $SERVER_REDIRECT_PATCH" >&2; exit 1; }
-find "$WORK_DIR" -type f \\( -name '*.smali' -o -name '*.xml' \\) -print0 \\
+find "$WORK_DIR" -type f \( -name '*.smali' -o -name '*.xml' \) -print0 \
   | xargs -0 -r sed -E -i -f "$SERVER_REDIRECT_PATCH"
-if grep -r -n -E 'staging[.]api[.]snaptube[.]app|api[.]thejeu[.]com|online-config[.]thejeu[.]com|push[.]thejeu[.]com|upgrade[.]thejeu[.]com' "$WORK_DIR" \\
+if grep -r -n -E 'staging[.]api[.]snaptube[.]app|api[.]thejeu[.]com|online-config[.]thejeu[.]com|push[.]thejeu[.]com|upgrade[.]thejeu[.]com' "$WORK_DIR" \
   --include='*.smali' --include='*.xml'; then
   echo "Legacy backend host remains after server redirect patch." >&2
   exit 1
