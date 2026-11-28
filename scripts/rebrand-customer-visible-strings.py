@@ -12,6 +12,8 @@ root = Path(sys.argv[1])
 changed_files = 0
 changed_values = 0
 patterns = (
+    # Collapse the full visible legacy logo caption to the new product name.
+    (re.compile(r"(?i)Snap\s*Tube\s+Logo"), "SnapDragon"),
     (re.compile(r"(?i)Snap\s*Dragon"), "SnapDragon"),
     (re.compile(r"(?i)(?<![A-Za-z0-9_./])SnapTube(?![A-Za-z0-9_./])"), "SnapDragon"),
 )
