@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Inventory legacy SnapTube identity references in the decoded customer APK.
+"""Verify that legacy SnapTube identity references are absent from decoded text.
 
-This is deliberately an audit-only pass: service endpoints, SDK identifiers,
-class names, and binary assets are reported rather than rewritten blindly.
+This audit runs after the migration script. It reports any remaining textual
+brand/domain references and suspicious legacy filenames for build artifacts.
 """
 from pathlib import Path
 import re, sys
