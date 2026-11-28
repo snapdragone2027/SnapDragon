@@ -46,7 +46,6 @@ python3 scripts/apply-customer-brand-assets.py "$WORK_DIR"
 python3 scripts/rename-customer-namespace.py "$WORK_DIR"
 python3 scripts/rename-customer-modules.py "$WORK_DIR"
 python3 scripts/rename-snapdragon-first-party-identifiers.py "$WORK_DIR"
-python3 scripts/rename-snapdragon-first-party-identifiers.py "$WORK_DIR"
 python3 scripts/set-customer-firebase.py "$WORK_DIR"
 python3 scripts/integrate-github-updater.py "$WORK_DIR"
 
