@@ -14,12 +14,19 @@ test -f "scripts/rebrand-customer-visible-strings.py" || { echo "Missing safe br
 rm -rf "$WORK_DIR" "$OUT_APK"
 apktool d "$APK" -o "$WORK_DIR" -f
 
-# PhoenixApplication diagnostic: inspect the untouched Apktool output before any patch scripts run.
-echo "===== PhoenixApplication PRE-PATCH DIAGNOSTIC: matching file paths ====="
-grep -r "PhoenixApplication" "$WORK_DIR"/ --include="*.smali" --include="*.xml" -l || true
-echo "===== PhoenixApplication PRE-PATCH DIAGNOSTIC: matching lines ====="
-grep -r "PhoenixApplication" "$WORK_DIR"/ --include="*.smali" --include="*.xml" || true
-echo "===== END PhoenixApplication PRE-PATCH DIAGNOSTIC ====="
+# PhoenixApplication diagnostic: inspect untouched Apktool output and rename scripts before any patch scripts run.
+AUDIT_FILE="$WORK_DIR/PhoenixApplication_class_audit.txt"
+{
+  echo "===== 1) ACTUAL CLASS DEFINITION: grep -r \".class.*PhoenixApplication\" apk_work/ --include=\"*.smali\" ====="
+  grep -r -E "\\.class.*PhoenixApplication" "$WORK_DIR"/ --include="*.smali" || echo "(no matches)"
+  echo "===== 2) MANIFEST REFERENCES: grep -r \"PhoenixApplication\" apk_work/AndroidManifest.xml ====="
+  grep -n "PhoenixApplication" "$WORK_DIR/AndroidManifest.xml" || echo "(no matches)"
+  echo "===== 3) RENAME SCRIPT REFERENCES: grep -r \"PhoenixApplication\" scripts/ ====="
+  grep -r -n "PhoenixApplication" scripts/ || echo "(no matches)"
+  echo "===== 4) ALL PRE-PATCH REFERENCES IN DECOMPILED SMALI/XML ====="
+  grep -r -n "PhoenixApplication" "$WORK_DIR"/ --include="*.smali" --include="*.xml" || echo "(no matches)"
+  echo "===== END PhoenixApplication CLASS AUDIT ====="
+} | tee "$AUDIT_FILE"
 
 # Customer identity and brand pass. Ad-network IDs and third-party SDK identifiers remain untouched.
 # Updater integration and Firebase customer configuration are applied in their dedicated steps.
