@@ -25,6 +25,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Verify SnapDragon Cloudflare customer endpoints
+        env:
+          SNAPDRAGON_API_BASE_URL: https://snapdragon.bbtt77290.workers.dev
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/health" | jq -e '.status == "ok"' >/dev/null
+          curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/config" | jq -e --arg base "$SNAPDRAGON_API_BASE_URL" '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and .api_base_url == $base' >/dev/null
+          curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/release" | jq -e '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and (.version | test("^v[0-9]+$")) and (.apk_url | startswith("https://github.com/xo6000/SnapDragon-Releases/releases/download/"))' >/dev/null
+          echo "SnapDragon Cloudflare health, app config, and release metadata checks passed."
       - name: Set up Java
         uses: actions/setup-java@v4
         with:

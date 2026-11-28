@@ -46,6 +46,9 @@ python3 scripts/rebrand-customer-visible-strings.py "$WORK_DIR"
 python3 scripts/apply-customer-brand-assets.py "$WORK_DIR"
 python3 scripts/rename-customer-namespace.py "$WORK_DIR"
 python3 scripts/rename-customer-modules.py "$WORK_DIR"
+# Rename first-party SnapTube-named classes in place: descriptors/references change,
+# but source file paths and filenames stay byte-for-byte at their original locations.
+python3 scripts/rename-first-party-snaptube-classes.py "$WORK_DIR"
 python3 scripts/set-customer-firebase.py "$WORK_DIR"
 python3 scripts/integrate-github-updater.py "$WORK_DIR"
 
@@ -56,7 +59,7 @@ else
   echo "No release version supplied; preserving original APK version metadata for validation build."
 fi
 
-# Pre-build integrity checks: package metadata and implementation references must agree.
+# Pre-build integrity checks: package metadata, class descriptors, and file locations.
 python3 - "$WORK_DIR" <<'PY'
 from pathlib import Path
 import re, sys
@@ -75,13 +78,19 @@ for tree in smali_trees:
         data = p.read_text(encoding="utf-8")
         if "com/snaptube/premium" in data or "com.snaptube.premium" in data:
             raise SystemExit(f"Legacy namespace remains in {p}")
-        if re.search(r"^\.class\s", data, re.M):
+        declared = re.search(r"(?m)^\.class\s+[^\n]*?\s(L[^;]+;)", data)
+        if declared:
             classes += 1
-        if p.parts[-4:-1] == ("com", "snapdragon", "customer"):
-            expected = "L" + p.relative_to(tree).with_suffix("").as_posix() + ";"
-            declared = re.search(r"(?m)^\.class\s+[^\n]*?\s(L[^;]+;)", data)
-            if declared and declared.group(1) != expected:
-                raise SystemExit(f"Class path/descriptor mismatch: {p}")
+        rel = p.relative_to(tree).with_suffix("").as_posix()
+        if rel.startswith("com/snapdragon/customer/") and declared:
+            expected = "L" + rel + ";"
+            # Intentional: class descriptor branding changes, while the physical
+            # Smali path/filename remains exactly as in the original decoded APK.
+            allowed = expected.replace("Snaptube", "SnapDragon").replace("SnapTube", "SnapDragon")
+            if declared.group(1) not in (expected, allowed):
+                raise SystemExit(f"Unexpected class/path mismatch: {p} -> {declared.group(1)}")
+            if "Snaptube" in declared.group(1) or "SnapTube" in declared.group(1):
+                raise SystemExit(f"First-party legacy class name remains: {p}")
 if classes == 0:
     raise SystemExit("No Smali classes found")
 print(f"Pre-build checks passed: {classes} Smali classes scanned across {len(smali_trees)} dex trees.")
@@ -91,4 +100,4 @@ apktool b "$WORK_DIR" -o "$OUT_APK"
 bash scripts/inject-github-updater-dex.sh "$OUT_APK"
 test -s "$OUT_APK"
 unzip -t "$OUT_APK" >/dev/null
-echo "Built unsigned identity-only customer APK: $OUT_APK"
+echo "Built unsigned SnapDragon customer APK: $OUT_APK"
