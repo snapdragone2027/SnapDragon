@@ -3,6 +3,8 @@ name: SnapDragon Admin Signed Release
 on:
   workflow_dispatch:
   push:
+    branches:
+      - "admin/integrated-app-mainline"
     tags:
       - "admin-v*"
 
