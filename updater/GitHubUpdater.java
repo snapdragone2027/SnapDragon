@@ -12,7 +12,6 @@ import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Build;
 import android.widget.Toast;
-import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.*;
 import java.net.HttpURLConnection;
@@ -22,7 +21,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class GitHubUpdater {
-  private static final String API = "https://api.github.com/repos/xo6000/SnapDragon-Releases/releases/latest";
+  private static final String API = "https://snapdragon.bbtt77290.workers.dev/api/app/release";
   private static final String APK_NAME = "snapdragon_signed.apk";
   private static final String PACKAGE = "com.snapdragon.customer";
   private static final ExecutorService EXEC = Executors.newSingleThreadExecutor();
@@ -34,7 +33,7 @@ public final class GitHubUpdater {
       @Override public void run() {
         try {
           JSONObject release = requestJson(API);
-          String tag = release.optString("tag_name", "");
+          String tag = release.optString("version", "");
           long remoteVersion = versionFromTag(tag);
           long localVersion = installedVersion(activity);
           if (remoteVersion <= 0) throw new IOException("إصدار GitHub غير صالح");
@@ -42,19 +41,9 @@ public final class GitHubUpdater {
             show(activity, "التطبيق محدث بالفعل");
             return;
           }
-          JSONArray assets = release.optJSONArray("assets");
-          String download = null;
-          if (assets != null) {
-            for (int i = 0; i < assets.length(); i++) {
-              JSONObject asset = assets.getJSONObject(i);
-              if (APK_NAME.equals(asset.optString("name"))) {
-                download = asset.optString("browser_download_url", null);
-                break;
-              }
-            }
-          }
-          if (download == null || !download.startsWith("https://github.com/xo6000/SnapDragon-Releases/")) {
-            throw new IOException("ملف APK غير موجود في الإصدار");
+          String download = release.optString("apk_url", "");
+          if (download.isEmpty() || !download.startsWith("https://github.com/xo6000/SnapDragon-Releases/releases/download/")) {
+            throw new IOException("رابط APK غير صالح من سيرفر SnapDragon");
           }
           show(activity, "تم العثور على تحديث، جارٍ تنزيله...");
           File apk = new File(activity.getCacheDir(), APK_NAME);
