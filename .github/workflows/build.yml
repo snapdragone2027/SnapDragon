@@ -196,19 +196,6 @@ jobs:
           test -n "$ACTUAL"
           test "$ACTUAL" = "$EXPECTED" || { echo "::error::APK versionCode $ACTUAL does not match release $EXPECTED"; exit 1; }
           echo "Verified signed APK versionCode=$ACTUAL"
-      - name: Install APK on Android 16 emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
-        with:
-          api-level: 36
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          disable-animations: false
-          emulator-boot-timeout: 1800
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-snapshot-save -wipe-data -no-boot-anim -noaudio
-          script: bash .github/scripts/install-snapdragon-emulator.sh
       - name: Publish APK to public releases repository
         if: steps.release_version.outputs.publish == 'true'
         env:
@@ -225,3 +212,17 @@ jobs:
           name: snapdragon-signed-apk
           path: snapdragon_signed.apk
           retention-days: 30
+
+      - name: Install APK on Android 16 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-boot-timeout: 1800
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-snapshot-save -wipe-data -no-boot-anim -noaudio
+          script: bash .github/scripts/install-snapdragon-emulator.sh
