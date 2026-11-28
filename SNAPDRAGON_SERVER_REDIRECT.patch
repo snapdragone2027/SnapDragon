@@ -1,0 +1,6 @@
+# Apply with: sed -E -i -f SNAPDRAGON_SERVER_REDIRECT.patch
+s|staging\.api\.snaptube\.app|snapdragon.bbtt77290.workers.dev|g
+s|api\.thejeu\.com|snapdragon.bbtt77290.workers.dev|g
+s|online-config\.thejeu\.com|snapdragon.bbtt77290.workers.dev|g
+s|push\.thejeu\.com|snapdragon.bbtt77290.workers.dev|g
+s|upgrade\.thejeu\.com|snapdragon.bbtt77290.workers.dev|g
