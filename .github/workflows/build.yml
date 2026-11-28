@@ -121,6 +121,39 @@ jobs:
           name: snapdragon-customer-brand-audit
           path: reports/customer-brand-audit.txt
           retention-days: 14
+      - name: Verify SnapDragon identity, Firebase resources, and updater
+        shell: bash
+        run: |
+          set -euo pipefail
+          aapt dump badging unsigned_snapdragon.apk | tee customer-badging.txt
+          grep -q "^package: name='com.snapdragon.customer'" customer-badging.txt
+          grep -q "application-label:'SnapDragon'" customer-badging.txt
+          grep -q "^application-icon-" customer-badging.txt
+          python3 - <<'PY'
+          import re, zipfile
+          apk = "unsigned_snapdragon.apk"
+          with zipfile.ZipFile(apk) as z:
+              names = set(z.namelist())
+              resources = z.read("resources.arsc")
+              expected = [
+                  b"1:45625200814:android:455ca33387b63844985d3f",
+                  b"snapdragon-cf95c",
+                  b"snapdragon-cf95c.firebasestorage.app",
+                  b"45625200814",
+              ]
+              for value in expected:
+                  if value not in resources:
+                      raise SystemExit("Missing expected SnapDragon Firebase resource: " + value.decode())
+              if b"snaptube-eb104.firebaseio.com" in resources:
+                  raise SystemExit("Legacy SnapTube Firebase database URL remains")
+              if "res/drawable/ic_snaptube_text.png" not in names or "res/drawable/snaptube_logo.png" not in names:
+                  raise SystemExit("SnapDragon wordmark assets are missing")
+              dex = [n for n in names if re.fullmatch(r"classes([0-9]+)?[.]dex", n)]
+              if not any(b"GitHubUpdater" in z.read(n) for n in dex):
+                  raise SystemExit("GitHubUpdater code is not present in APK DEX")
+          print("Package, SnapDragon wordmark, Firebase project, and updater checks passed.")
+          PY
+
       - name: Sign APK
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}

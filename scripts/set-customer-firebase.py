@@ -27,6 +27,7 @@ values = {
     "gcm_defaultSenderId": project["project_number"],
     "project_id": project["project_id"],
     "google_storage_bucket": project.get("storage_bucket", ""),
+    "firebase_database_url": "",  # Remove the legacy SnapTube Realtime Database endpoint.
 }
 optional = {"google_crash_reporting_api_key": api_key}
 xml_files = sorted((root / "res").glob("values*/*.xml"))
