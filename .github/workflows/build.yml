@@ -202,12 +202,17 @@ jobs:
           echo "Verified signed APK versionCode=$ACTUAL"
       - name: Install APK on Android 16 emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # Emulator 37+ rejects -accel off unless software TCG is explicitly enabled.
+          # GitHub-hosted runners may not expose nested KVM virtualization.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 36
           target: google_apis
           arch: x86_64
           profile: pixel_6
           disable-animations: true
+          emulator-boot-timeout: 900
           script: |
             set -euo pipefail
             adb install snapdragon_signed.apk
