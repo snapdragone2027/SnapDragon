@@ -36,7 +36,7 @@ public final class GitHubUpdater {
           String tag = release.optString("version", "");
           long remoteVersion = versionFromTag(tag);
           long localVersion = installedVersion(activity);
-          if (remoteVersion <= 0) throw new IOException("إصدار GitHub غير صالح");
+          if (remoteVersion <= 0) throw new IOException("إصدار SnapDragon من السيرفر غير صالح");
           if (remoteVersion <= localVersion) {
             show(activity, "التطبيق محدث بالفعل");
             return;
