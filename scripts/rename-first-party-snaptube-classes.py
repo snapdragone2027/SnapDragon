@@ -83,7 +83,7 @@ for path in root.rglob("*"):
             old_simple = old.rsplit("/", 1)[-1][:-1]
             new_simple = new.rsplit("/", 1)[-1][:-1]
             updated = re.sub(
-                r'(?m)^(\\.source\\s+")' + re.escape(old_simple) + r'(")$',
+                r'(?m)^(\.source\s+")' + re.escape(old_simple) + r'(")$',
                 lambda m: m.group(1) + new_simple + m.group(2),
                 updated,
             )
@@ -102,7 +102,7 @@ for tree in sorted(root.glob("smali*")):
         if match and match.group(1).startswith(owned_prefixes) and brand_token.search(match.group(1)):
             remaining.append(f"{path}: {match.group(1)}")
 if remaining:
-    raise SystemExit("First-party legacy class descriptors remain:\\n" + "\\n".join(remaining[:30]))
+    raise SystemExit("First-party legacy class descriptors remain:\n" + "\n".join(remaining[:30]))
 
 print(
     f"First-party class branding pass: renamed {len(mapping)} class descriptors "
