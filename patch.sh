@@ -16,10 +16,36 @@ rm -rf "$WORK_DIR" "$OUT_APK"
 apktool d "$APK" -o "$WORK_DIR" -f
 
 python3 scripts/set-customer-package.py "$WORK_DIR"
+
+python3 - "$WORK_DIR" "$NEW_NAME" <<'PY'
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+label = sys.argv[2]
+manifest = root / "AndroidManifest.xml"
+if not manifest.is_file():
+    raise SystemExit("AndroidManifest.xml missing")
+for p in root.glob("res/**/strings.xml"):
+    source = p.read_text(encoding="utf-8")
+    for key in ("app_name", "appName", "application_name", "launcher_name", "app_label"):
+        source = re.sub(
+            r'(<string name="' + re.escape(key) + r'"[^>]*>)[^<]*(</string>)',
+            lambda m: m.group(1) + label + m.group(2), source
+        )
+    p.write_text(source, encoding="utf-8")
+source = manifest.read_text(encoding="utf-8")
+source = re.sub(
+    r'(android:label=")(?!@string/)[^"]*(")',
+    lambda m: m.group(1) + label + m.group(2), source
+)
+manifest.write_text(source, encoding="utf-8")
+print("Customer-facing application label set.")
+PY
+
 python3 scripts/rebrand-customer-visible-strings.py "$WORK_DIR"
 python3 scripts/apply-customer-brand-assets.py "$WORK_DIR"
 python3 scripts/rename-customer-namespace.py "$WORK_DIR"
 python3 scripts/rename-customer-modules.py "$WORK_DIR"
+python3 scripts/rename-snapdragon-first-party-identifiers.py "$WORK_DIR"
 python3 scripts/rename-snapdragon-first-party-identifiers.py "$WORK_DIR"
 python3 scripts/set-customer-firebase.py "$WORK_DIR"
 python3 scripts/integrate-github-updater.py "$WORK_DIR"
