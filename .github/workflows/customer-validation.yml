@@ -58,8 +58,28 @@ jobs:
           zipalign -f -p 4 unsigned_snapdragon.apk aligned_snapdragon.apk
           zipalign -c -p 4 aligned_snapdragon.apk
           aapt dump badging aligned_snapdragon.apk | tee apk-badging.txt
-          grep -q "^package: name=" apk-badging.txt
-          grep -q "application-label:" apk-badging.txt
+          grep -q "^package: name='com.snapdragon.customer'" apk-badging.txt
+          grep -q "application-label:'SnapDragon'" apk-badging.txt
+          grep -q "^application-icon-" apk-badging.txt
+          updater_found=0
+          while IFS= read -r dex; do
+            if unzip -p aligned_snapdragon.apk "$dex" | grep -a -q "GitHubUpdater"; then
+              updater_found=1
+              break
+            fi
+          done < <(unzip -Z1 aligned_snapdragon.apk | grep -E '^classes([0-9]+)?\.dex
+
+      - name: Upload unsigned customer APK for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-customer-unsigned-validation
+          path: |
+            aligned_snapdragon.apk
+            apk-badging.txt
+            reports/customer-feature-inventory.txt
+          retention-days: 14
+)
+          test "$updater_found" -eq 1 || { echo "::error::GitHubUpdater DEX was not injected"; exit 1; }
 
       - name: Upload unsigned customer APK for review
         uses: actions/upload-artifact@v4

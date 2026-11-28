@@ -62,7 +62,8 @@ jobs:
         run: |
           set -euo pipefail
           PUBLISH=false
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || { [ "$GITHUB_EVENT_NAME" = "push" ] && [[ "$EVENT_COMMIT_MESSAGE" == *"[publish]"* ]]; }; then
+          # Only main may publish a public release. Work-branch builds are validation artifacts.
+          if [ "$GITHUB_REF" = "refs/heads/main" ] && { [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || { [ "$GITHUB_EVENT_NAME" = "push" ] && [[ "$EVENT_COMMIT_MESSAGE" == *"[publish]"* ]]; }; }; then
             PUBLISH=true
           fi
           if [ "$PUBLISH" = true ]; then

@@ -4,7 +4,7 @@ set -euo pipefail
 APK="${APK_PATH:-base.apk}"
 WORK_DIR="apk_work"
 OUT_APK="unsigned_snapdragon.apk"
-NEW_NAME="SnapDragon Customer"
+NEW_NAME="SnapDragon"
 
 test -f "$APK" || { echo "Missing APK: $APK" >&2; exit 1; }
 test -f "scripts/set-customer-package.py" || { echo "Missing package rename script" >&2; exit 1; }
@@ -45,6 +45,7 @@ PY
 python3 scripts/rebrand-customer-visible-strings.py "$WORK_DIR"
 python3 scripts/rename-customer-namespace.py "$WORK_DIR"
 python3 scripts/rename-customer-modules.py "$WORK_DIR"
+python3 scripts/set-customer-firebase.py "$WORK_DIR"
 python3 scripts/integrate-github-updater.py "$WORK_DIR"
 
 # Keep APK versionCode aligned with the numeric GitHub release tag.

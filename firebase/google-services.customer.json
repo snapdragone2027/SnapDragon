@@ -1,0 +1,28 @@
+{
+  "project_info": {
+    "project_number": "45625200814",
+    "project_id": "snapdragon-cf95c",
+    "storage_bucket": "snapdragon-cf95c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:45625200814:android:455ca33387b63844985d3f",
+        "android_client_info": {
+          "package_name": "com.snapdragon.customer"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "AIzaSyDVkjPUKBoffU2nR9ATqbhb8Yu67geqcv4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
