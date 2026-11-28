@@ -165,8 +165,20 @@ jobs:
                       raise SystemExit("Missing expected SnapDragon Firebase resource: " + value.decode())
               if b"snaptube-eb104.firebaseio.com" in resources:
                   raise SystemExit("Legacy SnapTube Firebase database URL remains")
-              if "res/drawable/ic_snaptube_text.png" not in names or "res/drawable/snaptube_logo.png" not in names:
-                  raise SystemExit("SnapDragon wordmark assets are missing")
+              required_brand_assets = [
+                  "res/drawable/ic_snapdragon_text.png",
+                  "res/drawable/snapdragon_logo.png",
+                  "res/drawable-xxhdpi/splash_snapdragon.webp",
+                  "res/drawable-xxhdpi/splash_snapdragon_gray.webp",
+                  "res/drawable-xhdpi/ic_dialog_snapdragon_logo.webp",
+                  "res/drawable-xxhdpi/ic_dialog_snapdragon_logo.webp",
+              ]
+              missing_brand_assets = [name for name in required_brand_assets if name not in names]
+              if missing_brand_assets:
+                  raise SystemExit("Missing renamed SnapDragon brand assets: " + ", ".join(missing_brand_assets))
+              legacy_brand_assets = [name for name in names if "snaptube" in name.lower() and name.startswith("res/")]
+              if legacy_brand_assets:
+                  raise SystemExit("Legacy branded resource paths remain: " + ", ".join(legacy_brand_assets))
               dex = [n for n in names if re.fullmatch(r"classes([0-9]+)?[.]dex", n)]
               if not any(b"GitHubUpdater" in z.read(n) for n in dex):
                   raise SystemExit("GitHubUpdater code is not present in APK DEX")

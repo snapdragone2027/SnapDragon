@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Rename first-party SnapTube-named classes to SnapDragon without moving files.
 
-Only class descriptors owned by SnapDragon namespaces are renamed. Third-party
-SDK/API class names (for example net.pubnative.* and com.snaptube.*) are kept.
+Only SnapDragon application namespaces and the app-owned Phoenix logger wrapper
+are renamed. Third-party SDK/API classes such as net.pubnative.* are kept.
 Smali source paths and filenames intentionally remain unchanged.
 """
 from pathlib import Path
@@ -11,11 +11,10 @@ import sys
 
 root = Path(sys.argv[1])
 owned_prefixes = (
-    "Lcom/snapdragon/customer/",
-    "Lcom/snapdragon/ads/",
-    "Lcom/snapdragon/taskManager/",
-    "Lcom/snapdragon/plugin/extension/",
-    "Lcom/snapdragon/ipc/",
+    # Customer app namespaces after the com.snaptube -> com.snapdragon migration.
+    "Lcom/snapdragon/",
+    # First-party branded logger wrapper used by the app download service.
+    "Lcom/phoenix/slog/",
 )
 text_suffixes = {
     ".smali", ".xml", ".json", ".txt", ".properties", ".yml", ".yaml",
