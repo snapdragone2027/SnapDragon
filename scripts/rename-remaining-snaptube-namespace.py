@@ -20,10 +20,24 @@ decl_re = re.compile(r"(?m)^(\.class\s+[^\n]*?\s)(Lcom/snaptube/[^;]+;)")
 mapping = {}
 declared = set()
 
+# Preserve known third-party mediation hooks and one opaque obfuscated class:
+# these legacy identifiers are compatibility data, not owned namespace declarations.
+protected_suffixes = (
+    "net/pubnative/mediation/monitor/JumpIntentClassifier.smali",
+    "net/pubnative/mediation/monitor/BannerAutoRedirectMonitor.smali",
+    "o/td5.smali",
+)
+
+def is_protected(path):
+    rel = path.relative_to(root).as_posix()
+    return any(rel.endswith(suffix) for suffix in protected_suffixes)
+
 for tree in sorted(root.glob("smali*")):
     if not tree.is_dir():
         continue
     for path in tree.rglob("*.smali"):
+        if is_protected(path):
+            continue
         source = path.read_text(encoding="utf-8")
         for match in decl_re.finditer(source):
             old = match.group(2)
@@ -51,7 +65,7 @@ replacements = [
 ]
 changed_files = 0
 for path in root.rglob("*"):
-    if not path.is_file() or path.suffix.lower() not in text_suffixes:
+    if not path.is_file() or path.suffix.lower() not in text_suffixes or is_protected(path):
         continue
     try:
         before = path.read_text(encoding="utf-8")
@@ -67,7 +81,7 @@ for path in root.rglob("*"):
 # Confirm all declarations and text references migrated. File paths are not moved.
 remaining = []
 for path in root.rglob("*"):
-    if not path.is_file() or path.suffix.lower() not in text_suffixes:
+    if not path.is_file() or path.suffix.lower() not in text_suffixes or is_protected(path):
         continue
     try:
         data = path.read_text(encoding="utf-8")
@@ -97,6 +111,8 @@ rows.extend([
     "snaptube:// -> snapdragon://",
     "",
     "Not changed: physical source paths/filenames, method bodies, third-party SDKs outside com.snaptube, and external service hostnames.",
+    "Protected legacy integration/opaque files (not rewritten):",
+    *[f"  {suffix}" for suffix in protected_suffixes],
 ])
 report.write_text("\n".join(rows) + "\n", encoding="utf-8")
 print(f"Namespace migration passed: {len(mapping)} class descriptors; {changed_files} text files.")
