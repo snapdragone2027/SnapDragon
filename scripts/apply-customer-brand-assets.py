@@ -136,8 +136,26 @@ for path in sorted(res.rglob('*'), key=lambda p: len(p.parts), reverse=True):
         continue
     target = path.with_name(new_name)
     if target.exists():
+        # These six resources have just been regenerated as SnapDragon artwork
+        # above. Keep the generated target and discard the old branded source.
+        generated_replacements = {
+            'ic_snaptube_text.png', 'snaptube_logo.png',
+            'splash_snaptube.webp', 'splash_snaptube_gray.webp',
+            'ic_dialog_snaptube_logo.webp',
+        }
+        if path.is_file() and target.is_file() and path.name in generated_replacements:
+            path.unlink()
+            continue
         if path.is_file() and target.is_file() and path.read_bytes() == target.read_bytes():
             path.unlink()
+            continue
+        if path.is_dir() and target.is_dir():
+            for child in list(path.iterdir()):
+                destination = target / child.name
+                if destination.exists():
+                    raise SystemExit(f'Resource directory merge collision: {child} -> {destination}')
+                child.rename(destination)
+            path.rmdir()
             continue
         raise SystemExit(f'Resource rename collision: {path} -> {target}')
     path.rename(target)
