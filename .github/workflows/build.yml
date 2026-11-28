@@ -214,27 +214,8 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio
-          script: |
-            set -euo pipefail
-            # Wait for Android's package manager; system_server can start after boot_completed.
-            for attempt in $(seq 1 30); do
-              if adb shell service check package 2>&1 | grep -q "found"; then
-                break
-              fi
-              sleep 5
-            done
-            if ! adb shell service check package 2>&1 | grep -q "found"; then
-              adb logcat -d -b all | tail -n 1200 > emulator-logcat-on-failure.txt || true
-              echo "::error::Android package manager did not become available."
-              exit 1
-            fi
-            if ! adb install --no-incremental snapdragon_signed.apk; then
-              adb logcat -d -b all | tail -n 1200 > emulator-logcat-on-failure.txt || true
-              echo "::error::APK installation failed; emulator logcat was captured."
-              exit 1
-            fi
-            adb shell pm path com.snapdragon.customer
-            echo "Android 16 emulator accepted the signed SnapDragon APK."
+          script: >-
+            set -euo pipefail; for attempt in $(seq 1 30); do if adb shell service check package 2>&1 | grep -q "found"; then break; fi; sleep 5; done; if ! adb shell service check package 2>&1 | grep -q "found"; then adb logcat -d -b all | tail -n 1200 > emulator-logcat-on-failure.txt || true; echo "::error::Android package manager did not become available."; exit 1; fi; if ! adb install --no-incremental snapdragon_signed.apk; then adb logcat -d -b all | tail -n 1200 > emulator-logcat-on-failure.txt || true; echo "::error::APK installation failed; emulator logcat was captured."; exit 1; fi; adb shell pm path com.snapdragon.customer; echo "Android 16 emulator accepted the signed SnapDragon APK."
       - name: Publish APK to public releases repository
         if: steps.release_version.outputs.publish == 'true'
         env:
