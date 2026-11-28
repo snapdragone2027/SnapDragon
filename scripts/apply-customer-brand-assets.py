@@ -62,26 +62,53 @@ drawable = res / 'drawable'
 drawable.mkdir(parents=True, exist_ok=True)
 
 # Preserve the existing resource names so current layouts and code keep resolving.
-for old in (drawable / 'ic_snaptube_text.xml', drawable / 'snaptube_logo.xml'):
+for old in (drawable / 'ic_snapdragon_text.xml', drawable / 'snapdragon_logo.xml'):
     if old.exists():
         old.unlink()
-wordmark_image(500, 120).save(drawable / 'ic_snaptube_text.png', optimize=True)
-wordmark_image(180, 44).save(drawable / 'snaptube_logo.png', optimize=True)
+wordmark_image(500, 120).save(drawable / 'ic_snapdragon_text.png', optimize=True)
+wordmark_image(180, 44).save(drawable / 'snapdragon_logo.png', optimize=True)
 
 xxhdpi = res / 'drawable-xxhdpi'
 xxhdpi.mkdir(parents=True, exist_ok=True)
-for old in (xxhdpi / 'splash_snaptube.webp', xxhdpi / 'splash_snaptube_gray.webp'):
+for old in (xxhdpi / 'splash_snapdragon.webp', xxhdpi / 'splash_snapdragon_gray.webp'):
     if old.exists():
         old.unlink()
-wordmark_image(400, 160, (255,160,0,255)).save(xxhdpi / 'splash_snaptube.webp', format='WEBP', quality=96, method=6)
-wordmark_image(400, 160, (190,190,190,255)).save(xxhdpi / 'splash_snaptube_gray.webp', format='WEBP', quality=96, method=6)
+wordmark_image(400, 160, (255,160,0,255)).save(xxhdpi / 'splash_snapdragon.webp', format='WEBP', quality=96, method=6)
+wordmark_image(400, 160, (190,190,190,255)).save(xxhdpi / 'splash_snapdragon_gray.webp', format='WEBP', quality=96, method=6)
 
 for dirname, size in (('drawable-xhdpi', 220), ('drawable-xxhdpi', 330)):
     folder = res / dirname
     folder.mkdir(parents=True, exist_ok=True)
-    target = folder / 'ic_dialog_snaptube_logo.webp'
+    target = folder / 'ic_dialog_snapdragon_logo.webp'
     if target.exists():
         target.unlink()
     dialog_logo(size).save(target, format='WEBP', quality=96, method=6)
 
-print('SnapDragon wordmark, splash, and dialog branding assets replaced.')
+# Update every textual resource reference to the new resource entry names.
+# Resource IDs remain assigned by apktool from the decoded resource table.
+resource_names = {
+    'ic_snaptube_text': 'ic_snapdragon_text',
+    'snaptube_logo': 'snapdragon_logo',
+    'splash_snaptube_gray': 'splash_snapdragon_gray',
+    'splash_snaptube': 'splash_snapdragon',
+    'ic_dialog_snaptube_logo': 'ic_dialog_snapdragon_logo',
+}
+text_suffixes = {'.xml', '.smali', '.java', '.kt', '.json', '.txt', '.properties'}
+for path in root.rglob('*'):
+    if not path.is_file() or path.suffix.lower() not in text_suffixes:
+        continue
+    try:
+        before = path.read_text(encoding='utf-8')
+    except (UnicodeDecodeError, OSError):
+        continue
+    after = before
+    for old_name, new_name in resource_names.items():
+        after = after.replace(old_name, new_name)
+    if after != before:
+        path.write_text(after, encoding='utf-8')
+
+# Ensure no old branded resource filenames remain after the rename.
+legacy = [str(p.relative_to(root)) for p in res.rglob('*') if p.is_file() and 'snaptube' in p.name.lower()]
+if legacy:
+    raise SystemExit('Legacy branded resource filenames remain: ' + ', '.join(legacy))
+print('SnapDragon wordmark, splash, and dialog assets renamed with all textual resource references updated.')
