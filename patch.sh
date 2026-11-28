@@ -14,6 +14,13 @@ test -f "scripts/rebrand-customer-visible-strings.py" || { echo "Missing safe br
 rm -rf "$WORK_DIR" "$OUT_APK"
 apktool d "$APK" -o "$WORK_DIR" -f
 
+# PhoenixApplication diagnostic: inspect the untouched Apktool output before any patch scripts run.
+echo "===== PhoenixApplication PRE-PATCH DIAGNOSTIC: matching file paths ====="
+grep -r "PhoenixApplication" "$WORK_DIR"/ --include="*.smali" --include="*.xml" -l || true
+echo "===== PhoenixApplication PRE-PATCH DIAGNOSTIC: matching lines ====="
+grep -r "PhoenixApplication" "$WORK_DIR"/ --include="*.smali" --include="*.xml" || true
+echo "===== END PhoenixApplication PRE-PATCH DIAGNOSTIC ====="
+
 # Customer identity and brand pass. Ad-network IDs and third-party SDK identifiers remain untouched.
 # Updater integration and Firebase customer configuration are applied in their dedicated steps.
 python3 scripts/set-customer-package.py "$WORK_DIR"
