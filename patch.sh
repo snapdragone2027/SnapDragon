@@ -78,7 +78,7 @@ for tree in smali_trees:
         data = p.read_text(encoding="utf-8")
         if "com/snaptube/premium" in data or "com.snaptube.premium" in data:
             raise SystemExit(f"Legacy namespace remains in {p}")
-        declared = re.search(r"(?m)^\\.class\\s+[^\\n]*?\\s(L[^;]+;)", data)
+        declared = re.search(r"(?m)^\.class\s+[^\n]*?\s(L[^;]+;)", data)
         if declared:
             classes += 1
         rel = p.relative_to(tree).with_suffix("").as_posix()
