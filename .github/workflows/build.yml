@@ -146,7 +146,7 @@ jobs:
                       raise SystemExit("Missing expected SnapDragon Firebase resource: " + value.decode())
               if b"snaptube-eb104.firebaseio.com" in resources:
                   raise SystemExit("Legacy SnapTube Firebase database URL remains")
-              if "res/drawable/ic_snaptube_text.png" not in names or "res/drawable/snaptube_logo.png" not in names:
+              if "res/drawable/ic_snapdragon_text.png" not in names or "res/drawable/snapdragon_logo.png" not in names:
                   raise SystemExit("SnapDragon wordmark assets are missing")
               dex = [n for n in names if re.fullmatch(r"classes([0-9]+)?[.]dex", n)]
               if not any(b"GitHubUpdater" in z.read(n) for n in dex):
