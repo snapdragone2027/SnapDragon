@@ -46,12 +46,13 @@ python3 scripts/rebrand-customer-visible-strings.py "$WORK_DIR"
 python3 scripts/apply-customer-brand-assets.py "$WORK_DIR"
 python3 scripts/rename-customer-namespace.py "$WORK_DIR"
 python3 scripts/rename-customer-modules.py "$WORK_DIR"
-# Rename first-party SnapTube-named classes in place: descriptors/references change,
-# but source file paths and filenames stay byte-for-byte at their original locations.
-python3 scripts/rename-first-party-snapdragon-classes.py "$WORK_DIR"
-# Migrate all remaining bundled com.snaptube class descriptors/references in place.
+# Migrate all bundled com.snaptube class descriptors/references first, preserving
+# their physical Smali directories and filenames.
 mkdir -p reports
 python3 scripts/rename-remaining-snapdragon-namespace.py "$WORK_DIR" reports/namespace-rename-map.txt
+# Then rename SnapTube-branded class descriptors and references within all
+# first-party SnapDragon namespaces plus the app-owned Phoenix logger wrapper.
+python3 scripts/rename-first-party-snapdragon-classes.py "$WORK_DIR"
 python3 scripts/set-customer-firebase.py "$WORK_DIR"
 python3 scripts/integrate-github-updater.py "$WORK_DIR"
 
