@@ -119,6 +119,10 @@ python3 scripts/rename-remaining-snapdragon-namespace.py "$WORK_DIR" reports/nam
 # Then rename SnapTube-branded class descriptors and references within all
 # first-party SnapDragon namespaces plus the app-owned Phoenix logger wrapper.
 python3 scripts/rename-first-party-snapdragon-classes.py "$WORK_DIR"
+
+# Align PhoenixApplication and any remaining customer manifest references with the renamed namespace.
+sed -i 's/com\.snapdragon\.premium\.app\.PhoenixApplication/com.snapdragon.customer.app.PhoenixApplication/g' "$WORK_DIR/AndroidManifest.xml"
+sed -i 's/com\.snapdragon\.premium/com.snapdragon.customer/g' "$WORK_DIR/AndroidManifest.xml"
 python3 scripts/set-customer-firebase.py "$WORK_DIR"
 python3 scripts/integrate-github-updater.py "$WORK_DIR"
 
