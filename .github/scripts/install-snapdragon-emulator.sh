@@ -25,7 +25,7 @@ install_ok=false
 for attempt in $(seq 1 5); do
   adb reconnect || true
   adb wait-for-device
-  if adb shell service check package 2>&1 | grep -q "found" && adb install --no-incremental snapdragon_signed.apk; then
+  if adb shell service check package 2>&1 | grep -q "found" && adb install --no-streaming --no-incremental snapdragon_signed.apk; then
     install_ok=true
     break
   fi
