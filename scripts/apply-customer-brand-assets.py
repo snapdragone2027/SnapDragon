@@ -172,7 +172,10 @@ for path in [root / 'AndroidManifest.xml', *res.rglob('*.xml')]:
         data = path.read_text(encoding='utf-8')
     except (UnicodeDecodeError, OSError):
         continue
-    if re.search(r"""\bname=["'][^"']*snaptube""", data, re.I) or re.search(r'@[A-Za-z0-9_+./]*snaptube', data, re.I) or 'android:scheme="snaptube"' in data:
+    # Manifest component android:name values are class names; the dedicated
+    # namespace migration runs immediately after this resource pass.
+    legacy_name = path != (root / 'AndroidManifest.xml') and re.search(r"""\bname=["'][^"']*snaptube""", data, re.I)
+    if legacy_name or re.search(r'@[A-Za-z0-9_+./]*snaptube', data, re.I) or 'android:scheme="snaptube"' in data:
         legacy_refs.append(str(path.relative_to(root)))
 if legacy_paths or legacy_refs:
     raise SystemExit('Legacy resource identity remains. Paths=' + ', '.join(legacy_paths[:20]) + '; references=' + ', '.join(legacy_refs[:20]))
