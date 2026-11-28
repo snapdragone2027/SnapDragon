@@ -118,6 +118,15 @@ jobs:
           SNAPDRAGON_VERSION_NAME: ${{ steps.release_version.outputs.release_tag }}
         run: bash patch.sh
 
+      - name: Upload PhoenixApplication class audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phoenix-application-class-audit
+          path: apk_work/PhoenixApplication_class_audit.txt
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Inventory URLs from decompiled APK
         shell: bash
         run: |
