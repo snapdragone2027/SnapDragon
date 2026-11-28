@@ -17,7 +17,7 @@ for tree in sorted(root.glob("smali*")):
         continue
     for candidate in tree.rglob("MeAboutActivity.smali"):
         source = candidate.read_text(encoding="utf-8")
-        if re.search(r"(?m)^\\.class\\s+[^\\n]*" + re.escape(expected_descriptor), source):
+        if re.search(r"(?m)^\.class\s+[^\n]*" + re.escape(expected_descriptor), source):
             candidates.append(candidate)
 
 if len(candidates) != 1:
