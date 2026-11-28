@@ -68,6 +68,23 @@ for path in list(root.rglob("*")):
         path.write_text(after, encoding="utf-8")
         changed_files += 1
 
+def merge_move(source: Path, target: Path):
+    """Move a path, merging directories and rejecting conflicting file data."""
+    if not target.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        source.rename(target)
+        return
+    if source.is_dir() and target.is_dir():
+        for child in list(source.iterdir()):
+            merge_move(child, target / child.name)
+        source.rmdir()
+        return
+    if source.is_file() and target.is_file():
+        if source.read_bytes() == target.read_bytes():
+            source.unlink()
+            return
+    raise SystemExit(f"Conflicting namespace/resource path: {source} -> {target}")
+
 # Move the approved Smali package trees into their exact customer namespace.
 moved = 0
 for tree in sorted(root.glob("smali*")):
@@ -82,25 +99,22 @@ for tree in sorted(root.glob("smali*")):
         if not old_dir.exists():
             continue
         target = tree / new_rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if target.exists():
-            raise SystemExit(f"Refusing namespace collision: {target}")
-        old_dir.rename(target)
+        merge_move(old_dir, target)
         moved += 1
 
 # Rename any remaining decoded resource/file/directory names containing the
-# old brand. Deepest paths first so parent directories can be renamed safely.
+# old brand. Deepest paths first so parent directories can be merged safely.
 renamed_paths = 0
 for path in sorted(root.rglob("*"), key=lambda p: len(p.parts), reverse=True):
+    if not path.exists():
+        continue
     name = path.name
     new_name = name
     for old, new in generic_pairs:
         new_name = new_name.replace(old, new)
     if new_name != name:
         target = path.with_name(new_name)
-        if target.exists():
-            raise SystemExit(f"Refusing file/path rename collision: {target}")
-        path.rename(target)
+        merge_move(path, target)
         renamed_paths += 1
 
 # Final hard check: no SnapTube spelling remains in decoded text or paths.
