@@ -21,7 +21,7 @@ def replace_method(source, signature, body):
 
 text = replace_method(text, "c1()V", """.method public final c1()V
     .locals 0
-    invoke-static {p0}, Lcom/snapdragon/customer/updater/Cloudflare-backed updater;->start(Landroid/app/Activity;)V
+    invoke-static {p0}, Lcom/snapdragon/customer/updater/GitHubUpdater;->start(Landroid/app/Activity;)V
     return-void
 .end method""")
 text = replace_method(text, "Z0()V", """.method public final Z0()V
