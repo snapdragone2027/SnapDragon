@@ -8,12 +8,24 @@ config_path = Path("firebase/google-services.customer.json")
 cfg = json.loads(config_path.read_text(encoding="utf-8"))
 project = cfg["project_info"]
 clients = cfg.get("client", [])
-if len(clients) != 1:
-    raise SystemExit("Expected exactly one Firebase client configuration")
-client = clients[0]
+# The Firebase project may register multiple Android apps (for example, client
+# and customer). Select the one whose package exactly matches this APK.
+matching = [
+    item for item in clients
+    if item.get("client_info", {}).get("android_client_info", {}).get("package_name")
+    == "com.snapdragon.customer"
+]
+if len(matching) != 1:
+    packages = [
+        item.get("client_info", {}).get("android_client_info", {}).get("package_name")
+        for item in clients
+    ]
+    raise SystemExit(
+        "Expected exactly one Firebase client for com.snapdragon.customer; "
+        f"found {len(matching)}. Registered packages: {packages}"
+    )
+client = matching[0]
 info = client["client_info"]
-if info["android_client_info"]["package_name"] != "com.snapdragon.customer":
-    raise SystemExit("Firebase package does not match the customer APK")
 app_id = info["mobilesdk_app_id"]
 if not app_id.startswith("1:" + project["project_number"] + ":android:"):
     raise SystemExit("Firebase app ID does not belong to the configured project")
