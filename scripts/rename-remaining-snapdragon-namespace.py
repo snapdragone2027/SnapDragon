@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Rename remaining bundled com.snaptube namespaces to com.snapdragon in place.
+"""Rename app-owned com.snaptube namespaces to com.snapdragon in place.
 
-Class descriptors and all textual references are updated. Physical Smali source
-paths, filenames, method bodies, and class suffixes are preserved. A complete
-old->new class map is emitted for review.
+Class descriptors and package references are updated. Original deep-link URI
+schemes and intent action strings are compatibility interfaces, not package
+names, so they are deliberately preserved. Physical Smali paths and filenames
+remain unchanged. A complete old->new class map is emitted for review.
 """
 from pathlib import Path
 import re
@@ -60,8 +61,6 @@ replacements = [
     ("Lcom/snaptube/", "Lcom/snapdragon/"),
     ("com/snaptube/", "com/snapdragon/"),
     ("com.snaptube.", "com.snapdragon."),
-    ("snaptube.intent.action.", "snapdragon.intent.action."),
-    ("snaptube://", "snapdragon://"),
 ]
 changed_files = 0
 for path in root.rglob("*"):
@@ -87,7 +86,7 @@ for path in root.rglob("*"):
         data = path.read_text(encoding="utf-8")
     except (UnicodeDecodeError, OSError):
         continue
-    if "com.snaptube" in data or "com/snaptube/" in data or "snaptube.intent.action." in data or "snaptube://" in data:
+    if "com.snaptube" in data or "com/snaptube/" in data:
         remaining.append(str(path.relative_to(root)))
 if remaining:
     raise SystemExit("Legacy internal namespace/scheme remains in: " + ", ".join(remaining[:40]))
@@ -107,10 +106,9 @@ rows.extend([
     "Namespace rules:",
     "com.snaptube.* -> com.snapdragon.*",
     "com/snaptube/* -> com/snapdragon/*",
-    "snaptube.intent.action.* -> snapdragon.intent.action.*",
-    "snaptube:// -> snapdragon://",
+    "Deep-link URI schemes and intent action strings: preserved unchanged for compatibility.",
     "",
-    "Not changed: physical source paths/filenames, method bodies, third-party SDKs outside com.snaptube, and external service hostnames.",
+    "Not changed: physical source paths/filenames, method bodies, deep-link URI schemes, intent action strings, third-party SDKs outside com.snaptube, and external service hostnames.",
     "Protected legacy integration/opaque files (not rewritten):",
     *[f"  {suffix}" for suffix in protected_suffixes],
 ])
