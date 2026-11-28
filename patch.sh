@@ -123,6 +123,9 @@ python3 scripts/rename-first-party-snapdragon-classes.py "$WORK_DIR"
 # Align PhoenixApplication and any remaining customer manifest references with the renamed namespace.
 sed -i 's/com\.snapdragon\.premium\.app\.PhoenixApplication/com.snapdragon.customer.app.PhoenixApplication/g' "$WORK_DIR/AndroidManifest.xml"
 sed -i 's/com\.snapdragon\.premium/com.snapdragon.customer/g' "$WORK_DIR/AndroidManifest.xml"
+# Repair legacy customer namespace references throughout navigation and other resource XML files.
+find "$WORK_DIR/res" -name "*.xml" -exec sed -i 's/com\.snapdragon\.premium/com.snapdragon.customer/g' {} ;
+find "$WORK_DIR" -name "*.xml" -exec sed -i 's/com\.snapdragon\.premium/com.snapdragon.customer/g' {} ;
 python3 scripts/set-customer-firebase.py "$WORK_DIR"
 python3 scripts/integrate-github-updater.py "$WORK_DIR"
 
