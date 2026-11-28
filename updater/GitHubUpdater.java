@@ -1,4 +1,4 @@
-package com.snapdragon.client.updater;
+package com.snapdragon.customer.updater;
 
 import android.app.Activity;
 import android.app.PendingIntent;
@@ -12,6 +12,8 @@ import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Build;
 import android.widget.Toast;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -20,9 +22,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class GitHubUpdater {
-  private static final String DOWNLOAD = "https://github.com/xo6000/SnapDragon-Releases/releases/latest/download/snapdragon_signed.apk";
+  private static final String API = "https://api.github.com/repos/xo6000/SnapDragon-Releases/releases/latest";
   private static final String APK_NAME = "snapdragon_signed.apk";
-  private static final String PACKAGE = "com.snapdragon.client";
+  private static final String PACKAGE = "com.snapdragon.customer";
   private static final ExecutorService EXEC = Executors.newSingleThreadExecutor();
   private GitHubUpdater() {}
 
@@ -30,25 +32,59 @@ public final class GitHubUpdater {
     toast(activity, "جارٍ فحص تحديث SnapDragon...");
     EXEC.execute(new Runnable() {
       @Override public void run() {
-        File apk = new File(activity.getCacheDir(), APK_NAME);
         try {
-          show(activity, "جارٍ الاتصال بخادم التحديث...");
-          download(DOWNLOAD, apk);
+          JSONObject release = requestJson(API);
+          String tag = release.optString("tag_name", "");
+          long remoteVersion = versionFromTag(tag);
           long localVersion = installedVersion(activity);
-          long remoteVersion = verifyApk(activity, apk);
+          if (remoteVersion <= 0) throw new IOException("إصدار GitHub غير صالح");
           if (remoteVersion <= localVersion) {
-            apk.delete();
             show(activity, "التطبيق محدث بالفعل");
             return;
           }
-          show(activity, "تم العثور على تحديث آمن، جارٍ تجهيز التثبيت...");
+          JSONArray assets = release.optJSONArray("assets");
+          String download = null;
+          if (assets != null) {
+            for (int i = 0; i < assets.length(); i++) {
+              JSONObject asset = assets.getJSONObject(i);
+              if (APK_NAME.equals(asset.optString("name"))) {
+                download = asset.optString("browser_download_url", null);
+                break;
+              }
+            }
+          }
+          if (download == null || !download.startsWith("https://github.com/xo6000/SnapDragon-Releases/")) {
+            throw new IOException("ملف APK غير موجود في الإصدار");
+          }
+          show(activity, "تم العثور على تحديث، جارٍ تنزيله...");
+          File apk = new File(activity.getCacheDir(), APK_NAME);
+          download(download, apk);
+          verifyApk(activity, apk, remoteVersion);
+          show(activity, "اكتمل التنزيل. جارٍ تجهيز التثبيت...");
           install(activity, apk);
         } catch (final Exception e) {
-          apk.delete();
           show(activity, "تعذر التحديث: " + (e.getMessage() == null ? "خطأ غير معروف" : e.getMessage()));
         }
       }
     });
+  }
+
+  private static JSONObject requestJson(String address) throws Exception {
+    HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
+    c.setConnectTimeout(15000); c.setReadTimeout(20000);
+    c.setRequestProperty("Accept", "application/vnd.github+json");
+    c.setRequestProperty("User-Agent", "SnapDragon-Android-Updater");
+    try {
+      if (c.getResponseCode() != 200) throw new IOException("GitHub HTTP " + c.getResponseCode());
+      ByteArrayOutputStream out = new ByteArrayOutputStream();
+      copy(c.getInputStream(), out);
+      return new JSONObject(out.toString("UTF-8"));
+    } finally { c.disconnect(); }
+  }
+
+  private static long versionFromTag(String tag) {
+    String digits = tag.replaceFirst("^.*?(\\d+)$", "$1");
+    try { return Long.parseLong(digits); } catch (Exception e) { return -1; }
   }
 
   private static long installedVersion(Context c) throws Exception {
@@ -56,7 +92,20 @@ public final class GitHubUpdater {
     return Build.VERSION.SDK_INT >= 28 ? p.getLongVersionCode() : p.versionCode;
   }
 
-  private static long verifyApk(Context c, File apk) throws Exception {
+  private static void download(String address, File target) throws Exception {
+    HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
+    c.setConnectTimeout(20000); c.setReadTimeout(60000);
+    c.setRequestProperty("User-Agent", "SnapDragon-Android-Updater");
+    try {
+      if (c.getResponseCode() != 200) throw new IOException("فشل تنزيل APK: HTTP " + c.getResponseCode());
+      InputStream in = c.getInputStream();
+      FileOutputStream out = new FileOutputStream(target);
+      try { copy(in, out); out.getFD().sync(); } finally { in.close(); out.close(); }
+    } finally { c.disconnect(); }
+    if (!target.isFile() || target.length() < 1024 * 1024) throw new IOException("ملف APK غير مكتمل");
+  }
+
+  private static void verifyApk(Context c, File apk, long expectedVersion) throws Exception {
     PackageManager pm = c.getPackageManager();
     PackageInfo current = pm.getPackageInfo(PACKAGE, Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES);
     PackageInfo candidate = pm.getPackageArchiveInfo(apk.getAbsolutePath(), Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES);
@@ -66,23 +115,7 @@ public final class GitHubUpdater {
       throw new SecurityException("توقيع APK لا يطابق التطبيق المثبت؛ أُوقف التثبيت للحماية");
     long newCode = Build.VERSION.SDK_INT >= 28 ? candidate.getLongVersionCode() : candidate.versionCode;
     if (newCode <= installedVersion(c)) throw new IOException("نسخة APK ليست أحدث من النسخة المثبتة");
-    return newCode;
-  }
-
-  private static void download(String address, File target) throws Exception {
-    HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
-    c.setInstanceFollowRedirects(true);
-    c.setConnectTimeout(30000);
-    c.setReadTimeout(120000);
-    c.setRequestProperty("User-Agent", "SnapDragon-Android-Updater");
-    try {
-      int status = c.getResponseCode();
-      if (status != 200) throw new IOException("فشل تنزيل APK: HTTP " + status);
-      InputStream in = c.getInputStream();
-      FileOutputStream out = new FileOutputStream(target);
-      try { copy(in, out); out.getFD().sync(); } finally { in.close(); out.close(); }
-    } finally { c.disconnect(); }
-    if (!target.isFile() || target.length() < 1024 * 1024) throw new IOException("ملف APK غير مكتمل");
+    if (newCode != expectedVersion) throw new IOException("رقم إصدار APK لا يطابق إصدار GitHub");
   }
 
   private static Signature[] signatures(PackageInfo p) {
@@ -116,8 +149,10 @@ public final class GitHubUpdater {
       try { copy(in, out); session.fsync(out); } finally { in.close(); out.close(); }
       Intent result = new Intent(activity, InstallResultReceiver.class);
       result.setAction(activity.getPackageName() + ".SNAPDRAGON_INSTALL_RESULT");
-      PendingIntent pi = PendingIntent.getBroadcast(activity, id, result,
-          PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
+      int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+      if (Build.VERSION.SDK_INT >= 31) pendingFlags |= PendingIntent.FLAG_MUTABLE;
+      else if (Build.VERSION.SDK_INT >= 23) pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
+      PendingIntent pi = PendingIntent.getBroadcast(activity, id, result, pendingFlags);
       session.commit(pi.getIntentSender());
     } catch (Exception e) { session.abandon(); throw e; }
   }

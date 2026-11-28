@@ -38,6 +38,9 @@ jobs:
           chmod +x apktool
           sudo mv apktool /usr/local/bin/apktool
 
+      - name: Install Pillow for customer brand assets
+        run: python3 -m pip install --user Pillow
+
       - name: Reassemble and verify original APK
         run: bash assemble-apk.sh
 
@@ -52,14 +55,42 @@ jobs:
           APK_PATH: base.apk
         run: bash patch.sh
 
-      - name: Verify APK structure and package metadata
+      - name: Verify APK structure, identity, Firebase, and updater
+        shell: bash
         run: |
+          set -euo pipefail
           unzip -t unsigned_snapdragon.apk
           zipalign -f -p 4 unsigned_snapdragon.apk aligned_snapdragon.apk
           zipalign -c -p 4 aligned_snapdragon.apk
           aapt dump badging aligned_snapdragon.apk | tee apk-badging.txt
-          grep -q "^package: name=" apk-badging.txt
-          grep -q "application-label:" apk-badging.txt
+          grep -q "^package: name='com.snapdragon.customer'" apk-badging.txt
+          grep -q "application-label:'SnapDragon'" apk-badging.txt
+          grep -q "^application-icon-" apk-badging.txt
+          updater_found=0
+          while IFS= read -r dex; do
+            if unzip -p aligned_snapdragon.apk "$dex" | grep -a -q "GitHubUpdater"; then
+              updater_found=1
+              break
+            fi
+          done < <(unzip -Z1 aligned_snapdragon.apk | grep -E '^classes([0-9]+)?[.]dex$')
+          test "$updater_found" -eq 1 || { echo "::error::GitHubUpdater DEX was not injected"; exit 1; }
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("aligned_snapdragon.apk") as z:
+              resources = z.read("resources.arsc")
+              expected = [
+                  b"1:45625200814:android:455ca33387b63844985d3f",
+                  b"snapdragon-cf95c",
+                  b"snapdragon-cf95c.firebasestorage.app",
+                  b"45625200814",
+              ]
+              for value in expected:
+                  if value not in resources:
+                      raise SystemExit("Missing expected Firebase resource: " + value.decode())
+              if b"snaptube-eb104.firebaseio.com" in resources:
+                  raise SystemExit("Legacy SnapTube Firebase URL remains")
+          print("Firebase project identifiers verified; legacy database URL removed.")
+          PY
 
       - name: Upload unsigned customer APK for review
         uses: actions/upload-artifact@v4
