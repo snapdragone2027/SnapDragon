@@ -65,6 +65,13 @@ for old, new in mapping.items():
     replacements.append((old, new))
     replacements.append((old_path, new_path))
     replacements.append((old_path.replace("/", "."), new_path.replace("/", ".")))
+    # This provider is declared in a customer-owned authority namespace that
+    # intentionally differs from its implementation package.
+    if old_path.endswith("/SnaptubeContentProvider"):
+        replacements.append((
+            "com.snapdragon.customer.provider.SnaptubeContentProvider",
+            "com.snapdragon.customer.provider.SnapDragonContentProvider",
+        ))
 
 changed_files = 0
 for path in root.rglob("*"):
@@ -93,6 +100,7 @@ for path in root.rglob("*"):
 
 # Verify every rewritten class declaration and reference is clean.
 remaining = []
+remaining_refs = []
 for tree in sorted(root.glob("smali*")):
     if not tree.is_dir():
         continue
@@ -103,6 +111,20 @@ for tree in sorted(root.glob("smali*")):
             remaining.append(f"{path}: {match.group(1)}")
 if remaining:
     raise SystemExit("First-party legacy class descriptors remain:\n" + "\n".join(remaining[:30]))
+
+for path in root.rglob("*"):
+    if not path.is_file() or path.suffix.lower() not in text_suffixes:
+        continue
+    try:
+        data = path.read_text(encoding="utf-8")
+    except (UnicodeDecodeError, OSError):
+        continue
+    for old, new in replacements:
+        if old in data:
+            remaining_refs.append(f"{path}: {old}")
+            break
+if remaining_refs:
+    raise SystemExit("First-party legacy class references remain:\n" + "\n".join(remaining_refs[:30]))
 
 print(
     f"First-party class branding pass: renamed {len(mapping)} class descriptors "
