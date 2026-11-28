@@ -88,11 +88,7 @@ jobs:
               RELEASE_TAG="$REQUESTED_RELEASE_TAG"
             else
               LATEST_TAG=$(GH_TOKEN="$GH_TOKEN" gh release list --repo xo6000/SnapDragon-Releases --limit 100 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+$' | sort -V | tail -n 1 || true)
-              if [ -z "$LATEST_TAG" ]; then
-                NEXT_NUMBER=1
-              else
-                NEXT_NUMBER=$((${LATEST_TAG#v} + 1))
-              fi
+              if [ -z "$LATEST_TAG" ]; then NEXT_NUMBER=1; else NEXT_NUMBER=$(("${LATEST_TAG#v}" + 1)); fi
               RELEASE_TAG="v${NEXT_NUMBER}"
             fi
             if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+$ ]]; then
@@ -196,26 +192,24 @@ jobs:
         run: |
           set -euo pipefail
           EXPECTED="${{ steps.release_version.outputs.version_code }}"
-          ACTUAL=$(aapt dump badging snapdragon_signed.apk | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -n 1)
+          ACTUAL=$(aapt dump badging snapdragon_signed.apk | sed -n "s/.*versionCode='\\([0-9]*\\)'.*/\\1/p" | head -n 1)
           test -n "$ACTUAL"
           test "$ACTUAL" = "$EXPECTED" || { echo "::error::APK versionCode $ACTUAL does not match release $EXPECTED"; exit 1; }
           echo "Verified signed APK versionCode=$ACTUAL"
       - name: Install APK on Android 16 emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          # Emulator 37+ rejects -accel off unless software TCG is explicitly enabled.
-          # GitHub-hosted runners may not expose nested KVM virtualization.
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 36
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          disable-animations: true
-          emulator-boot-timeout: 900
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio
+          disable-animations: false
+          emulator-boot-timeout: 1800
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-snapshot-save -wipe-data -no-boot-anim -noaudio
           script: >-
-            set -euo pipefail; for attempt in $(seq 1 30); do if adb shell service check package 2>&1 | grep -q "found"; then break; fi; sleep 5; done; if ! adb shell service check package 2>&1 | grep -q "found"; then adb logcat -d -b all | tail -n 1200 > emulator-logcat-on-failure.txt || true; echo "::error::Android package manager did not become available."; exit 1; fi; if ! adb install --no-incremental snapdragon_signed.apk; then adb logcat -d -b all | tail -n 1200 > emulator-logcat-on-failure.txt || true; echo "::error::APK installation failed; emulator logcat was captured."; exit 1; fi; adb shell pm path com.snapdragon.customer; echo "Android 16 emulator accepted the signed SnapDragon APK."
+            set -euo pipefail; adb start-server; adb wait-for-device; for attempt in $(seq 1 120); do state="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"; if [ "$state" = "1" ] && adb shell service check package 2>&1 | grep -q "found"; then break; fi; sleep 5; done; if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)" != "1" ] || ! adb shell service check package 2>&1 | grep -q "found"; then adb logcat -d -b all | tail -n 1600 > emulator-logcat-on-failure.txt || true; echo "::error::Android 16 did not finish booting with PackageManager available."; exit 1; fi; adb install --no-incremental snapdragon_signed.apk; adb shell pm path com.snapdragon.customer; echo "Android 16 emulator accepted the signed SnapDragon APK."
       - name: Publish APK to public releases repository
         if: steps.release_version.outputs.publish == 'true'
         env:
