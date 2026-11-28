@@ -121,6 +121,15 @@ jobs:
           SNAPDRAGON_VERSION_CODE: ${{ steps.release_version.outputs.version_code }}
           SNAPDRAGON_VERSION_NAME: ${{ steps.release_version.outputs.release_tag }}
         run: bash patch.sh
+      - name: Upload SnapDragon namespace rename map
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-namespace-rename-map
+          path: reports/namespace-rename-map.txt
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Audit legacy customer branding
         run: |
           mkdir -p reports
