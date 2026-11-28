@@ -10,53 +10,26 @@ test -f "$APK" || { echo "Missing APK: $APK" >&2; exit 1; }
 test -f "scripts/set-customer-package.py" || { echo "Missing package rename script" >&2; exit 1; }
 test -f "scripts/rename-customer-namespace.py" || { echo "Missing namespace rename script" >&2; exit 1; }
 test -f "scripts/rebrand-customer-visible-strings.py" || { echo "Missing safe branding script" >&2; exit 1; }
+test -f "scripts/rename-snapdragon-first-party-identifiers.py" || { echo "Missing SnapDragon identifier migration script" >&2; exit 1; }
 
 rm -rf "$WORK_DIR" "$OUT_APK"
 apktool d "$APK" -o "$WORK_DIR" -f
 
-# Customer identity and brand pass. Ad-network IDs and third-party SDK identifiers remain untouched.
-# Updater integration and Firebase customer configuration are applied in their dedicated steps.
 python3 scripts/set-customer-package.py "$WORK_DIR"
-
-python3 - "$WORK_DIR" "$NEW_NAME" <<'PY'
-import pathlib, re, sys
-root = pathlib.Path(sys.argv[1])
-label = sys.argv[2]
-manifest = root / "AndroidManifest.xml"
-if not manifest.is_file():
-    raise SystemExit("AndroidManifest.xml missing")
-for p in root.glob("res/**/strings.xml"):
-    source = p.read_text(encoding="utf-8")
-    for key in ("app_name", "appName", "application_name", "launcher_name", "app_label"):
-        source = re.sub(
-            r'(<string name="' + re.escape(key) + r'"[^>]*>)[^<]*(</string>)',
-            lambda m: m.group(1) + label + m.group(2), source
-        )
-    p.write_text(source, encoding="utf-8")
-source = manifest.read_text(encoding="utf-8")
-source = re.sub(
-    r'(android:label=")(?!@string/)[^"]*(")',
-    lambda m: m.group(1) + label + m.group(2), source
-)
-manifest.write_text(source, encoding="utf-8")
-print("Customer-facing application label set.")
-PY
-
 python3 scripts/rebrand-customer-visible-strings.py "$WORK_DIR"
 python3 scripts/apply-customer-brand-assets.py "$WORK_DIR"
 python3 scripts/rename-customer-namespace.py "$WORK_DIR"
 python3 scripts/rename-customer-modules.py "$WORK_DIR"
+python3 scripts/rename-snapdragon-first-party-identifiers.py "$WORK_DIR"
 python3 scripts/set-customer-firebase.py "$WORK_DIR"
 python3 scripts/integrate-github-updater.py "$WORK_DIR"
 
-# Keep APK versionCode aligned with the numeric GitHub release tag.
 if [ -n "${SNAPDRAGON_VERSION_CODE:-}" ]; then
   python3 scripts/set-customer-version.py "$WORK_DIR" "$SNAPDRAGON_VERSION_CODE" "${SNAPDRAGON_VERSION_NAME:-$SNAPDRAGON_VERSION_CODE}"
 else
   echo "No release version supplied; preserving original APK version metadata for validation build."
 fi
 
-# Pre-build integrity checks: package metadata and implementation references must agree.
 python3 - "$WORK_DIR" <<'PY'
 from pathlib import Path
 import re, sys
@@ -75,11 +48,11 @@ for tree in smali_trees:
         data = p.read_text(encoding="utf-8")
         if "com/snaptube/premium" in data or "com.snaptube.premium" in data:
             raise SystemExit(f"Legacy namespace remains in {p}")
-        if re.search(r"^\.class\s", data, re.M):
+        if re.search(r"^\\.class\\s", data, re.M):
             classes += 1
         if p.parts[-4:-1] == ("com", "snapdragon", "customer"):
             expected = "L" + p.relative_to(tree).with_suffix("").as_posix() + ";"
-            declared = re.search(r"(?m)^\.class\s+[^\n]*?\s(L[^;]+;)", data)
+            declared = re.search(r"(?m)^\\.class\\s+[^\\n]*?\\s(L[^;]+;)", data)
             if declared and declared.group(1) != expected:
                 raise SystemExit(f"Class path/descriptor mismatch: {p}")
 if classes == 0:
@@ -91,4 +64,4 @@ apktool b "$WORK_DIR" -o "$OUT_APK"
 bash scripts/inject-github-updater-dex.sh "$OUT_APK"
 test -s "$OUT_APK"
 unzip -t "$OUT_APK" >/dev/null
-echo "Built unsigned identity-only customer APK: $OUT_APK"
+echo "Built unsigned SnapDragon customer APK: $OUT_APK"
