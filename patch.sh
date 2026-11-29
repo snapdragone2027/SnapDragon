@@ -96,7 +96,7 @@ import sys
 
 root = pathlib.Path(sys.argv[1])
 manifest_text = (root / "AndroidManifest.xml").read_text(encoding="utf-8")
-match = re.search(r'<manifest\\b[^>]*\\bpackage="([^"]+)"', manifest_text)
+match = re.search(r'<manifest\b[^>]*\bpackage="([^"]+)"', manifest_text)
 if not match:
     raise SystemExit("Cannot read application package name from AndroidManifest.xml")
 package_name = match.group(1)
@@ -156,7 +156,7 @@ for entry in entries[2:]:
         if "gp_referrer" in value:
             raise SystemExit(f"Legacy gp_referrer remains in {entry.get('name')}")
 
-guide_path.write_text(json.dumps(guide, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+guide_path.write_text(json.dumps(guide, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print(f"SnapDragon cross-promotion entries updated and verified: {updated}")
 print(f"Cross-promotion package name from manifest: {package_name}")
 PY
