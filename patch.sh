@@ -210,6 +210,37 @@ if classes == 0:
 print(f"Pre-build checks passed: {classes} Smali classes scanned across {len(smali_trees)} dex trees.")
 PY
 
+# Replace the original SnapTube official-site fallback URL after namespace migration.
+# Search all decoded Smali/XML paths because GlobalConfig may live outside app namespaces.
+python3 - "$WORK_DIR" <<'PY'
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+old = "https://www.snaptube.com"
+new = "https://snapdragon.bbtt77290.workers.dev"
+changed = []
+for base in (root / "smali_classes1", root / "smali_classes2", root / "smali_classes3",
+             root / "smali_classes4", root / "smali_classes5", root / "smali_classes6",
+             root / "smali_classes7", root / "smali_classes8", root / "smali_classes9",
+             root / "smali"):
+    if not base.exists():
+        continue
+    for path in base.rglob("*.smali"):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        if old in text:
+            path.write_text(text.replace(old, new), encoding="utf-8")
+            changed.append(str(path))
+if changed:
+    print("Replaced SnapTube official URL in:")
+    for path in changed:
+        print(path)
+else:
+    print("No literal SnapTube official URL remained in Smali after prior patches.")
+PY
+
 apktool b "$WORK_DIR" -o "$OUT_APK"
 bash scripts/inject-github-updater-dex.sh "$OUT_APK"
 test -s "$OUT_APK"
