@@ -14,6 +14,15 @@ test -f "scripts/rebrand-customer-visible-strings.py" || { echo "Missing safe br
 rm -rf "$WORK_DIR" "$OUT_APK"
 apktool d "$APK" -o "$WORK_DIR" -f
 
+# Count Smali files containing known ad-network / ad-display markers before the integrated patch.
+count_ad_smali_files() {
+  local count
+  count="$(grep -r -E -i "pubnative|inmobi|vungle|pangle|adView|showAd|loadAd" "$WORK_DIR"/smali* --include="*.smali" -l 2>/dev/null | wc -l || true)"
+  printf "%s" "$count"
+}
+AD_FILES_BEFORE="$(count_ad_smali_files)"
+echo "AD_SMALI_FILES_BEFORE_PATCH=$AD_FILES_BEFORE"
+
 # Apply the repository's integrated ad-removal Smali patch before any namespace/customer rewrites.
 AD_REMOVAL_PATCH="$(dirname "$0")/SNAPDRAGON_AD_REMOVAL_INTEGRATED.patch"
 test -s "$AD_REMOVAL_PATCH" || { echo "Missing integrated ad-removal patch: $AD_REMOVAL_PATCH" >&2; exit 1; }
@@ -22,6 +31,11 @@ test -s "$AD_REMOVAL_PATCH" || { echo "Missing integrated ad-removal patch: $AD_
   patch -p1 < "../$AD_REMOVAL_PATCH"
 )
 echo "Integrated SnapDragon ad-removal patch applied."
+
+# Repeat the exact file-count diagnostic immediately after patch application.
+AD_FILES_AFTER="$(count_ad_smali_files)"
+echo "AD_SMALI_FILES_AFTER_PATCH=$AD_FILES_AFTER"
+echo "AD_SMALI_FILES_DELTA=$((AD_FILES_BEFORE - AD_FILES_AFTER))"
 
 # AdMob audit: capture IDs immediately after decompilation, before any customer patches.
 grep -rn --include="*.smali" --include="*.xml" --include="*.json" -- "ca-app-pub-" "$WORK_DIR" > /tmp/admob_audit.txt 2>&1 || true
