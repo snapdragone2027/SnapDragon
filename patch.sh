@@ -202,6 +202,20 @@ if grep -r -n -E 'staging[.]api[.]snaptube[.]app|api[.]thejeu[.]com|online-confi
 fi
 echo "SnapDragon server URL redirects applied to Smali/XML."
 
+# Redirect PubNative native-ad requests to the SnapDragon Cloudflare Worker.
+# Preserve the original request path (including /api/v3/native) while changing only the host.
+PUBNATIVE_BEFORE="$(grep -r -l "api\\.pubnative\\.net" "$WORK_DIR"/smali* --include="*.smali" 2>/dev/null | wc -l || true)"
+find "$WORK_DIR"/smali* -name "*.smali" -exec sed -i 's|api\\.pubnative\\.net|snapdragon.bbtt77290.workers.dev|g' {} \\; 2>/dev/null || true
+if grep -r -n "api\\.pubnative\\.net" "$WORK_DIR"/smali* --include="*.smali" 2>/dev/null; then
+  echo "PubNative host redirect did not replace every occurrence." >&2
+  exit 1
+fi
+PUBNATIVE_AFTER="$(grep -r -l "snapdragon.bbtt77290.workers.dev" "$WORK_DIR"/smali* --include="*.smali" 2>/dev/null | wc -l || true)"
+echo "PUBNATIVE_SMALI_FILES_BEFORE_REDIRECT=$PUBNATIVE_BEFORE"
+echo "PUBNATIVE_WORKER_HOST_FILES_AFTER_REDIRECT=$PUBNATIVE_AFTER"
+echo "PubNative host redirect applied."
+
+
 # Pre-build integrity checks: package metadata, class descriptors, and file locations.
 python3 - "$WORK_DIR" <<'PY'
 from pathlib import Path
