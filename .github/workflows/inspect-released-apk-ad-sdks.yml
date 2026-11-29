@@ -109,3 +109,25 @@ jobs:
           APPCLASS=$(grep -rl "Landroid/app/Application;" work/apk_decoded/smali --include="*.smali" | head -1)
           echo "## First Application class content" >> $GITHUB_STEP_SUMMARY
           cat "$APPCLASS" >> $GITHUB_STEP_SUMMARY
+
+      - name: Print inspection files to run log
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "===== BEGIN ads_guide.json ====="
+          cat work/apk_decoded/assets/ads_guide.json
+          echo
+          echo "===== END ads_guide.json ====="
+          mapfile -t APP_CLASSES < <(grep -rl "Landroid/app/Application;" work/apk_decoded/smali* --include="*.smali" | head -5 || true)
+          if [ "${#APP_CLASSES[@]}" -eq 0 ]; then
+            echo "ERROR: No Application class found in decoded smali directories."
+            exit 1
+          fi
+          for APPCLASS in "${APP_CLASSES[@]}"; do
+            echo "===== BEGIN Application class: $APPCLASS ====="
+            cat "$APPCLASS"
+            echo "===== END Application class: $APPCLASS ====="
+          done
+          echo "===== BEGIN ad-sdk-report.md ====="
+          cat work/ad-sdk-report.md
+          echo "===== END ad-sdk-report.md ====="
