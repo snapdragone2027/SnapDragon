@@ -15,10 +15,10 @@ rm -rf "$WORK_DIR" "$OUT_APK"
 apktool d "$APK" -o "$WORK_DIR" -f
 
 # AdMob audit: capture IDs immediately after decompilation, before any customer patches.
-grep -rn "ca-app-pub-" apk_work/ \\
-  --include="*.smali" \\
-  --include="*.xml" \\
-  --include="*.json" \\
+grep -rn "ca-app-pub-" "$WORK_DIR"/ \
+  --include="*.smali" \
+  --include="*.xml" \
+  --include="*.json" \
   > /tmp/admob_audit.txt 2>&1 || true
 
 echo "=== AdMob IDs found ==="
