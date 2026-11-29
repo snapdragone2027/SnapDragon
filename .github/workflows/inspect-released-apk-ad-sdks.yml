@@ -2,6 +2,9 @@ name: Inspect released APK ad SDKs
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/inspect-released-apk-ad-sdks.yml"
 
 permissions:
   contents: read
@@ -50,7 +53,7 @@ jobs:
               r'com[./]pubnative',
               r'com[./]pangle',
               r'com[./]bytedance',
-              r'com[./] chartboost',
+              r'com[./]chartboost',
               r'com[./]startapp',
               r'com[./]mopub',
               r'com[./]mintegral',
@@ -97,7 +100,7 @@ jobs:
           PY
           cat work/ad-sdk-report.md >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Preserve decompile and report as artifact
+      - name: Preserve report as artifact
         uses: actions/upload-artifact@v7
         if: always()
         with:
