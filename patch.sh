@@ -14,6 +14,16 @@ test -f "scripts/rebrand-customer-visible-strings.py" || { echo "Missing safe br
 rm -rf "$WORK_DIR" "$OUT_APK"
 apktool d "$APK" -o "$WORK_DIR" -f
 
+# AdMob audit: capture IDs immediately after decompilation, before any customer patches.
+grep -rn "ca-app-pub-" apk_work/ \\
+  --include="*.smali" \\
+  --include="*.xml" \\
+  --include="*.json" \\
+  > /tmp/admob_audit.txt 2>&1 || true
+
+echo "=== AdMob IDs found ==="
+cat /tmp/admob_audit.txt | head -50
+
 # Diagnostic only: locate any APK-side forced-upgrade text or Snaptube download URL
 # immediately after Apktool decompilation, before any customer patching occurs.
 {
