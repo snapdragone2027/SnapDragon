@@ -23,6 +23,21 @@ apktool d "$APK" -o "$WORK_DIR" -f
   echo "=== End force-update diagnostic ==="
 } | tee force_update_diagnostic.txt
 
+# Trace the force-upgrade screen from resource IDs to the Smali code that opens it.
+{
+  echo "=== Force-upgrade screen wiring ==="
+  echo "--- Layout and string resource references ---"
+  grep -r -n -E 'activity_force_upgrade|force_update_subtitle|force_upgrade_dialog_title|upgrade_dialog' "$WORK_DIR"/ \
+    --include='*.smali' --include='*.xml' | head -100 || true
+  echo "--- Upgrade-related Smali constants and method references ---"
+  grep -r -n -i -E 'force.?upgrade|force.?update|upgrade.?url|upgradeUrl|upgrade_link|update.?required|no longer supported|snaptube\.com' "$WORK_DIR"/smali* \
+    --include='*.smali' | head -160 || true
+  echo "--- GlobalConfig homepage getters and config keys ---"
+  grep -n -E -C 5 'getSnaptubeHomePageUrl|DEFAULT_OFFICIAL_URL|snaptube_home_page_url|official_website|onlineConfig' \
+    "$WORK_DIR"/smali*/com/wandoujia/base/config/GlobalConfig.smali 2>/dev/null | head -160 || true
+  echo "=== End force-upgrade screen wiring ==="
+} | tee force_update_flow_diagnostic.txt
+
 # PhoenixApplication diagnostic: inspect untouched Apktool output and rename scripts before any patch scripts run.
 AUDIT_FILE="$WORK_DIR/PhoenixApplication_class_audit.txt"
 {
