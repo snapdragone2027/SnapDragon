@@ -145,15 +145,16 @@ jobs:
       - name: Audit remaining third-party ad URL references
         shell: bash
         run: |
-          set +e
           echo "=== Remaining ad-network Smali URL/host references (first 40) ==="
+          audit_file=/tmp/remaining_ad_network_audit.txt
           grep -rn "pubnative\\|inmobi\\|vungle\\|pangle\\|mopub\\|admob\\|applovin" apk_work/ \\
             --include="*.smali" \\
             | grep "const-string\\|url\\|endpoint\\|host" \\
             | grep -v "snapdragon\\.bbtt77290" \\
-            | head -40
-          status=${PIPESTATUS[0]}
-          echo "=== End of scan (grep status: $status) ==="
+            > "$audit_file" || true
+          echo "=== Matching lines: $(wc -l < "$audit_file") ==="
+          head -40 "$audit_file" || true
+          echo "=== End of scan ==="
 
       - name: Upload AdMob audit
         if: always()
