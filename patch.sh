@@ -38,15 +38,15 @@ echo "AD_SMALI_FILES_AFTER_PATCH=$AD_FILES_AFTER"
 echo "AD_SMALI_FILES_DELTA=$((AD_FILES_BEFORE - AD_FILES_AFTER))"
 
 # Ad-network string audit: write to a file so grep/head cannot cause a broken pipe.
-grep -rn "pubnative\\|inmobi\\|vungle\\|pangle" apk_work/ \\
-  --include="*.smali" \\
-  | grep "const-string" \\
-  | grep -v "snapdragon\\.bbtt77290" \\
+grep -rn "pubnative\|inmobi\|vungle\|pangle" apk_work/ \
+  --include="*.smali" \
+  | grep "const-string" \
+  | grep -v "snapdragon\.bbtt77290" \
   > /tmp/ad_audit.txt 2>/dev/null || true
 
-echo "=== Lines found ===" || true
+echo "=== Lines found ==="
 wc -l /tmp/ad_audit.txt || echo "0 lines"
-cat /tmp/ad_audit.txt 2>/dev/null | head -30 || true
+head -30 /tmp/ad_audit.txt 2>/dev/null || true
 
 # AdMob audit: capture IDs immediately after decompilation, before any customer patches.
 grep -rn --include="*.smali" --include="*.xml" --include="*.json" -- "ca-app-pub-" "$WORK_DIR" > /tmp/admob_audit.txt 2>&1 || true
