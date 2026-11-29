@@ -23,6 +23,7 @@ def _extract(video_id: str) -> dict[str, Any]:
         "skip_download": True,
         "noplaylist": True,
         "socket_timeout": 20,
+        "youtube_include_dash_manifest": False,
         "format": "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
         "extractor_args": {
             "youtube": {
