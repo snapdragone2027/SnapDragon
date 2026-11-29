@@ -34,34 +34,6 @@ jobs:
       - name: Decompile APK
         run: apktool d -f work/snapdragon_signed.apk -o work/apk_decoded
 
-      - name: Print ads guide and Application class to job summary
-        shell: bash
-        run: |
-          set -euo pipefail
-          {
-            echo "## Full assets/ads_guide.json"
-            echo ' ```json'
-            cat work/apk_decoded/assets/ads_guide.json
-            echo ' ```'
-            echo
-            echo "## Smali classes referencing android.app.Application"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-          grep -r "Landroid/app/Application;" work/apk_decoded/smali* --include="*.smali" -l >> "$GITHUB_STEP_SUMMARY" || true
-
-          first_result="$(grep -r "Landroid/app/Application;" work/apk_decoded/smali* --include="*.smali" -l | head -n 1 || true)"
-          if [ -n "$first_result" ]; then
-            {
-              echo
-              echo "## First matching Smali file: $first_result"
-              echo ' ```smali'
-              cat "$first_result"
-              echo ' ```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "No matching Application class reference found." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
       - name: Identify ad SDK packages, identifiers, and endpoints
         shell: bash
         run: |
@@ -128,13 +100,12 @@ jobs:
           PY
           cat work/ad-sdk-report.md >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Preserve report as artifact
-        uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: snapdragon-v76571521-ad-sdk-inspection
-          path: |
-            work/ad-sdk-report.md
-            work/apk-sha256.txt
-          retention-days: 7
-          compression-level: 1
+      - name: Output to summary
+        run: |
+          echo "## ads_guide.json" >> $GITHUB_STEP_SUMMARY
+          cat work/apk_decoded/assets/ads_guide.json >> $GITHUB_STEP_SUMMARY
+          echo "## Application class files" >> $GITHUB_STEP_SUMMARY
+          grep -rl "Landroid/app/Application;" work/apk_decoded/smali --include="*.smali" | head -5 >> $GITHUB_STEP_SUMMARY
+          APPCLASS=$(grep -rl "Landroid/app/Application;" work/apk_decoded/smali --include="*.smali" | head -1)
+          echo "## First Application class content" >> $GITHUB_STEP_SUMMARY
+          cat "$APPCLASS" >> $GITHUB_STEP_SUMMARY
