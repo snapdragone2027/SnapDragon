@@ -37,11 +37,11 @@ AD_FILES_AFTER="$(count_ad_smali_files)"
 echo "AD_SMALI_FILES_AFTER_PATCH=$AD_FILES_AFTER"
 echo "AD_SMALI_FILES_DELTA=$((AD_FILES_BEFORE - AD_FILES_AFTER))"
 
-# Ad-network string audit: diagnostic only; never fail the build.
-grep -rn "pubnative\\|inmobi\\|vungle\\|pangle" apk_work/ \
+# Ad-network string audit: write to a file so grep/head cannot cause a broken pipe.
+grep -rn "pubnative\|inmobi\|vungle\|pangle" apk_work/ \
   --include="*.smali" \
   | grep "const-string" \
-  | grep -v "snapdragon\\.bbtt77290" \
+  | grep -v "snapdragon\.bbtt77290" \
   > /tmp/ad_audit.txt 2>/dev/null || true
 
 echo "=== Ad networks found ==="
@@ -70,7 +70,7 @@ cat /tmp/admob_audit.txt | head -50
   grep -r -n -E 'activity_force_upgrade|force_update_subtitle|force_upgrade_dialog_title|upgrade_dialog' "$WORK_DIR"/ \
     --include='*.smali' --include='*.xml' | head -100 || true
   echo "--- Upgrade-related Smali constants and method references ---"
-  grep -r -n -i -E 'force.?upgrade|force.?update|upgrade.?url|upgradeUrl|upgrade_link|update.?required|no longer supported|snaptube\\.com' "$WORK_DIR"/smali* \
+  grep -r -n -i -E 'force.?upgrade|force.?update|upgrade.?url|upgradeUrl|upgrade_link|update.?required|no longer supported|snaptube\.com' "$WORK_DIR"/smali* \
     --include='*.smali' | head -160 || true
   echo "--- GlobalConfig homepage getters and config keys ---"
   grep -n -E -C 5 'getSnaptubeHomePageUrl|DEFAULT_OFFICIAL_URL|snaptube_home_page_url|official_website|onlineConfig' \
@@ -107,7 +107,7 @@ import sys
 
 root = pathlib.Path(sys.argv[1])
 manifest_text = (root / "AndroidManifest.xml").read_text(encoding="utf-8")
-match = re.search(r'<manifest\\b[^>]*\\bpackage="([^"]+)"', manifest_text)
+match = re.search(r'<manifest\b[^>]*\bpackage="([^"]+)"', manifest_text)
 if not match:
     raise SystemExit("Cannot read application package name from AndroidManifest.xml")
 package_name = match.group(1)
@@ -141,6 +141,7 @@ for entry in entries[2:]:
     value["icon_url"] = icon_url
     value["app_icon_url"] = icon_url
     value["enabled"] = True
+    # Do not carry over Snaptube campaign attribution/referrer data.
     value.pop("gp_referrer", None)
     updated += 1
 
@@ -166,7 +167,7 @@ for entry in entries[2:]:
         if "gp_referrer" in value:
             raise SystemExit(f"Legacy gp_referrer remains in {entry.get('name')}")
 
-guide_path.write_text(json.dumps(guide, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+guide_path.write_text(json.dumps(guide, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print(f"SnapDragon cross-promotion entries updated and verified: {updated}")
 print(f"Cross-promotion package name from manifest: {package_name}")
 PY
@@ -200,6 +201,7 @@ python3 scripts/apply-customer-brand-assets.py "$WORK_DIR"
 python3 scripts/rename-customer-namespace.py "$WORK_DIR"
 
 # Repair activity-alias targets after the application namespace migration.
+# Android requires every alias target to match an actual declared activity.
 python3 - "$WORK_DIR/AndroidManifest.xml" <<'PY'
 import sys
 import xml.etree.ElementTree as ET
@@ -250,38 +252,50 @@ for old, new in repaired:
 print("Activity-alias manifest validation passed:", len(aliases), "aliases checked.")
 PY
 python3 scripts/rename-customer-modules.py "$WORK_DIR"
+# Migrate all bundled com.snaptube class descriptors/references first, preserving
+# their physical Smali directories and filenames.
 mkdir -p reports
 python3 scripts/rename-remaining-snapdragon-namespace.py "$WORK_DIR" reports/namespace-rename-map.txt
+# Then rename SnapTube-branded class descriptors and references within all
+# first-party SnapDragon namespaces plus the app-owned Phoenix logger wrapper.
 python3 scripts/rename-first-party-snapdragon-classes.py "$WORK_DIR"
 
-sed -i 's/com\\.snapdragon\\.premium\\.app\\.PhoenixApplication/com.snapdragon.customer.app.PhoenixApplication/g' "$WORK_DIR/AndroidManifest.xml"
-sed -i 's/com\\.snapdragon\\.premium/com.snapdragon.customer/g' "$WORK_DIR/AndroidManifest.xml"
-find "$WORK_DIR/res" -name "*.xml" -exec sed -i 's/com\\.snapdragon\\.premium/com.snapdragon.customer/g' {} \\;
-find "$WORK_DIR" -name "*.xml" -exec sed -i 's/com\\.snapdragon\\.premium/com.snapdragon.customer/g' {} \\;
+# Align PhoenixApplication and any remaining customer manifest references with the renamed namespace.
+sed -i 's/com\.snapdragon\.premium\.app\.PhoenixApplication/com.snapdragon.customer.app.PhoenixApplication/g' "$WORK_DIR/AndroidManifest.xml"
+sed -i 's/com\.snapdragon\.premium/com.snapdragon.customer/g' "$WORK_DIR/AndroidManifest.xml"
+# Repair legacy customer namespace references throughout navigation and other resource XML files.
+find "$WORK_DIR/res" -name "*.xml" -exec sed -i 's/com\.snapdragon\.premium/com.snapdragon.customer/g' {} \;
+find "$WORK_DIR" -name "*.xml" -exec sed -i 's/com\.snapdragon\.premium/com.snapdragon.customer/g' {} \;
 python3 scripts/set-customer-firebase.py "$WORK_DIR"
 python3 scripts/integrate-github-updater.py "$WORK_DIR"
 
+# Keep APK versionCode aligned with the numeric GitHub release tag.
 if [ -n "${SNAPDRAGON_VERSION_CODE:-}" ]; then
   python3 scripts/set-customer-version.py "$WORK_DIR" "$SNAPDRAGON_VERSION_CODE" "${SNAPDRAGON_VERSION_NAME:-$SNAPDRAGON_VERSION_CODE}"
 else
   echo "No release version supplied; preserving original APK version metadata for validation build."
 fi
 
+# Redirect SnapTube/TheJeu backend hosts to the SnapDragon Cloudflare Worker.
+# The patch file is a sed program; apply only to decoded Smali and XML files.
 SERVER_REDIRECT_PATCH="$(dirname "$0")/SNAPDRAGON_SERVER_REDIRECT.patch"
 test -s "$SERVER_REDIRECT_PATCH" || { echo "Missing server redirect patch: $SERVER_REDIRECT_PATCH" >&2; exit 1; }
-find "$WORK_DIR" -type f \\( -name '*.smali' -o -name '*.xml' \\) -print0 \\
+find "$WORK_DIR" -type f \( -name '*.smali' -o -name '*.xml' \) -print0 \
   | xargs -0 -r sed -E -i -f "$SERVER_REDIRECT_PATCH"
-if grep -r -n -E 'staging[.]api[.]snaptube[.]app|api[.]thejeu[.]com|online-config[.]thejeu[.]com|push[.]thejeu[.]com|upgrade[.]thejeu[.]com' "$WORK_DIR" \\
+if grep -r -n -E 'staging[.]api[.]snaptube[.]app|api[.]thejeu[.]com|online-config[.]thejeu[.]com|push[.]thejeu[.]com|upgrade[.]thejeu[.]com' "$WORK_DIR" \
   --include='*.smali' --include='*.xml'; then
   echo "Legacy backend host remains after server redirect patch." >&2
   exit 1
 fi
 echo "SnapDragon server URL redirects applied to Smali/XML."
 
+# Redirect PubNative native-ad requests to the SnapDragon Cloudflare Worker.
+# The Worker serves /api/v3/native; preserve the original path and query by replacing
+# only the upstream hostname in the APK's original URL constant.
 PUBNATIVE_SOURCE_HOST="api.pubnative.net"
 PUBNATIVE_WORKER_HOST="snapdragon.bbtt77290.workers.dev"
 PUBNATIVE_BEFORE="$(grep -r -lF "$PUBNATIVE_SOURCE_HOST" "$WORK_DIR"/smali* --include="*.smali" 2>/dev/null | wc -l || true)"
-find "$WORK_DIR"/smali* -name "*.smali" -exec sed -i "s|$PUBNATIVE_SOURCE_HOST|$PUBNATIVE_WORKER_HOST|g" {} \\; 2>/dev/null || true
+find "$WORK_DIR"/smali* -name "*.smali" -exec sed -i "s|$PUBNATIVE_SOURCE_HOST|$PUBNATIVE_WORKER_HOST|g" {} \; 2>/dev/null || true
 if grep -r -nF "$PUBNATIVE_SOURCE_HOST" "$WORK_DIR"/smali* --include="*.smali" 2>/dev/null; then
   echo "PubNative host redirect did not replace every occurrence." >&2
   exit 1
@@ -295,6 +309,8 @@ if [ "$PUBNATIVE_BEFORE" -gt 0 ] && [ "$PUBNATIVE_AFTER" -eq 0 ]; then
 fi
 echo "PubNative /api/v3/native host redirect applied and verified."
 
+
+# Pre-build integrity checks: package metadata, class descriptors, and file locations.
 python3 - "$WORK_DIR" <<'PY'
 from pathlib import Path
 import re, sys
@@ -313,12 +329,14 @@ for tree in smali_trees:
         data = p.read_text(encoding="utf-8")
         if "com/snaptube/premium" in data or "com.snaptube.premium" in data:
             raise SystemExit(f"Legacy namespace remains in {p}")
-        declared = re.search(r"(?m)^\\.class\\s+[^\\n]*?\\s(L[^;]+;)", data)
+        declared = re.search(r"(?m)^\.class\s+[^\n]*?\s(L[^;]+;)", data)
         if declared:
             classes += 1
         rel = p.relative_to(tree).with_suffix("").as_posix()
         if rel.startswith("com/snapdragon/customer/") and declared:
             expected = "L" + rel + ";"
+            # Intentional: class descriptor branding changes, while the physical
+            # Smali path/filename remains exactly as in the original decoded APK.
             allowed = expected.replace("Snaptube", "SnapDragon").replace("SnapTube", "SnapDragon")
             if declared.group(1) not in (expected, allowed):
                 raise SystemExit(f"Unexpected class/path mismatch: {p} -> {declared.group(1)}")
@@ -329,6 +347,8 @@ if classes == 0:
 print(f"Pre-build checks passed: {classes} Smali classes scanned across {len(smali_trees)} dex trees.")
 PY
 
+# Replace the original SnapTube official-site fallback URL after namespace migration.
+# Search all decoded Smali/XML paths because GlobalConfig may live outside app namespaces.
 python3 - "$WORK_DIR" <<'PY'
 from pathlib import Path
 import sys
