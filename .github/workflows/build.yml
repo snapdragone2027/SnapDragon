@@ -40,6 +40,7 @@ jobs:
       - name: Upload release endpoint JSON
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: snapdragon-release-response
           path: release_response.json
@@ -72,6 +73,7 @@ jobs:
       - name: Upload original APK diagnostics
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: snapdragon-original-diagnostics
           path: diagnostics/
@@ -131,6 +133,7 @@ jobs:
       - name: Upload forced-update text diagnostic
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: force-update-text-diagnostic
           path: force_update_diagnostic.txt
@@ -155,6 +158,7 @@ jobs:
       - name: Upload About page audit
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: about-page-audit
           path: about_page_audit.txt
@@ -164,6 +168,7 @@ jobs:
       - name: Upload PhoenixApplication class audit
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: phoenix-application-class-audit
           path: apk_work/PhoenixApplication_class_audit.txt
@@ -184,6 +189,7 @@ jobs:
       - name: Upload full APK URL inventory
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: snapdragon-full-url-inventory
           path: url_inventory.txt
@@ -192,6 +198,7 @@ jobs:
       - name: Upload SnapDragon namespace rename map
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: snapdragon-namespace-rename-map
           path: reports/namespace-rename-map.txt
@@ -204,6 +211,7 @@ jobs:
           python3 scripts/audit-customer-branding.py apk_work reports/customer-brand-audit.txt
       - name: Upload customer branding audit
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: snapdragon-customer-brand-audit
           path: reports/customer-brand-audit.txt
@@ -280,6 +288,7 @@ jobs:
             --notes "SnapDragon customer APK. APK versionCode matches release tag. Built from private repository workflow run $GITHUB_RUN_NUMBER."
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: snapdragon-signed-apk
           path: snapdragon_signed.apk
