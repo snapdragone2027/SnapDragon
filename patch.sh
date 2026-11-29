@@ -14,6 +14,15 @@ test -f "scripts/rebrand-customer-visible-strings.py" || { echo "Missing safe br
 rm -rf "$WORK_DIR" "$OUT_APK"
 apktool d "$APK" -o "$WORK_DIR" -f
 
+# Diagnostic only: locate any APK-side forced-upgrade text or Snaptube download URL
+# immediately after Apktool decompilation, before any customer patching occurs.
+{
+  echo "=== Force-update / unsupported-version text search in decompiled APK ==="
+  grep -r "snaptube.com\\|no longer supported\\|لم يعد مدعوم\\|force_upgrade\\|forceUpgrade\\|FORCE_UPDATE" "$WORK_DIR"/ \
+    --include="*.smali" --include="*.xml" --include="*.json" | head -40 || true
+  echo "=== End force-update diagnostic ==="
+} | tee force_update_diagnostic.txt
+
 # PhoenixApplication diagnostic: inspect untouched Apktool output and rename scripts before any patch scripts run.
 AUDIT_FILE="$WORK_DIR/PhoenixApplication_class_audit.txt"
 {
