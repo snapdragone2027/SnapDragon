@@ -1,0 +1,109 @@
+name: Inspect released APK ad SDKs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download exact release APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p work
+          curl --fail --location --retry 3 \
+            "https://github.com/xo6000/SnapDragon-Releases/releases/download/v76571521/snapdragon_signed.apk" \
+            -o work/snapdragon_signed.apk
+          echo "APK size: $(stat -c%s work/snapdragon_signed.apk) bytes"
+          sha256sum work/snapdragon_signed.apk | tee work/apk-sha256.txt
+          test "$(sha256sum work/snapdragon_signed.apk | awk '{print $1}')" = "c289b43974664bb3987b33a56b6bba3f54cd1e78138270476eb5e72cfb33b660"
+
+      - name: Install apktool
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apktool
+
+      - name: Decompile APK
+        run: apktool d -f work/snapdragon_signed.apk -o work/apk_decoded
+
+      - name: Identify ad SDK packages, identifiers, and endpoints
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re
+          root = "work/apk_decoded"
+          package_patterns = [
+              r'com[./]google[./]android[./]gms[./]ads',
+              r'com[./]google[./]ads',
+              r'com[./]facebook[./]ads',
+              r'com[./]applovin',
+              r'com[./]unity3d[./]ads',
+              r'com[./]ironsource',
+              r'com[./]vungle',
+              r'com[./]inmobi',
+              r'com[./]pubnative',
+              r'com[./]pangle',
+              r'com[./]bytedance',
+              r'com[./] chartboost',
+              r'com[./]startapp',
+              r'com[./]mopub',
+              r'com[./]mintegral',
+              r'com[./]fyber',
+              r'com[./]adcolony',
+              r'com[./]amazon[./]device[./]ads',
+          ]
+          id_patterns = [
+              r'ca-app-pub-[0-9]{8,}-[0-9]{8,}',
+              r'\b[0-9a-fA-F]{32}\b',
+              r'(?i)(?:app.?id|publisher.?id|placement.?id|ad.?unit.?id)[^\n]{0,100}',
+          ]
+          url_pattern = re.compile(r'https?://[^\s"<>\\]+', re.I)
+          report = []
+          for base, dirs, files in os.walk(root):
+              for name in files:
+                  path = os.path.join(base, name)
+                  try:
+                      if os.path.getsize(path) > 8_000_000:
+                          continue
+                      data = open(path, 'rb').read().decode('utf-8', 'ignore')
+                  except Exception:
+                      continue
+                  rel = os.path.relpath(path, root)
+                  hits = []
+                  for pat in package_patterns:
+                      for m in re.finditer(pat, data, re.I):
+                          hits.append("SDK/package marker: " + m.group(0))
+                  for pat in id_patterns:
+                      for m in re.finditer(pat, data):
+                          hits.append("possible ID/config: " + m.group(0)[:180])
+                  for m in url_pattern.finditer(data):
+                      u = m.group(0).rstrip(".,);]")
+                      if any(x in u.lower() for x in ("ad", "track", "analytics", "doubleclick", "googleapis", "inmobi", "vungle", "pangle", "pubnative", "applovin", "unity", "ironsrc", "facebook")):
+                          hits.append("endpoint: " + u[:240])
+                  if hits:
+                      report.append("\n### " + rel + "\n" + "\n".join(sorted(set(hits))))
+          header = "# SnapDragon APK ad SDK inspection\n\n"
+          header += "APK SHA-256: c289b43974664bb3987b33a56b6bba3f54cd1e78138270476eb5e72cfb33b660\n\n"
+          header += "Heuristic findings below require manual validation; a string match alone does not prove an SDK is active.\n"
+          body = header + ("\n".join(report) if report else "\nNo matching SDK markers/IDs/endpoints were found by these signatures. This does not prove the APK contains no ad SDK.\n")
+          open("work/ad-sdk-report.md", "w").write(body)
+          print(body[:60000])
+          PY
+          cat work/ad-sdk-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Preserve decompile and report as artifact
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: snapdragon-v76571521-ad-sdk-inspection
+          path: |
+            work/ad-sdk-report.md
+            work/apk-sha256.txt
+          retention-days: 7
+          compression-level: 1
