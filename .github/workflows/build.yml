@@ -58,6 +58,17 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0" "platforms;android-35"
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+      - name: Check DEX tools availability (diagnostic only)
+        shell: bash
+        run: |
+          set +e
+          echo "=== which d8 ==="
+          which d8 || echo "d8 not found"
+          echo "=== which dx ==="
+          which dx || echo "dx not found"
+          echo "=== latest Android build-tools directory ==="
+          ls "$ANDROID_HOME/build-tools/" | tail -1
+
       - name: Install apktool
         run: |
           wget -q https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -O apktool.jar
