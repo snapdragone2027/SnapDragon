@@ -52,6 +52,15 @@ export default {
       return withHeaders(new Response(null, { status: 204 }), origin, allowedOrigin);
     }
 
+    // Explicitly report the legacy MP3 conversion route as unsupported.
+    if (url.pathname.startsWith("/sm-video/c/")) {
+      return withHeaders(
+        Response.json({ code: 200, data: { url: "", status: "unsupported" } }),
+        origin,
+        allowedOrigin
+      );
+    }
+
     // First-party customer app bootstrap. No Firebase or legacy-provider credentials
     // are returned to the client; the app talks directly to this SnapDragon API.
     if (url.pathname === "/api/app/config" && request.method === "GET") {
