@@ -142,6 +142,19 @@ jobs:
           SNAPDRAGON_VERSION_NAME: ${{ steps.release_version.outputs.release_tag }}
         run: bash patch.sh
 
+      - name: Audit remaining third-party ad URL references
+        shell: bash
+        run: |
+          set +e
+          echo "=== Remaining ad-network Smali URL/host references (first 40) ==="
+          grep -rn "pubnative\\|inmobi\\|vungle\\|pangle\\|mopub\\|admob\\|applovin" apk_work/ \\
+            --include="*.smali" \\
+            | grep "const-string\\|url\\|endpoint\\|host" \\
+            | grep -v "snapdragon\\.bbtt77290" \\
+            | head -40
+          status=${PIPESTATUS[0]}
+          echo "=== End of scan (grep status: $status) ==="
+
       - name: Upload AdMob audit
         if: always()
         uses: actions/upload-artifact@v4
