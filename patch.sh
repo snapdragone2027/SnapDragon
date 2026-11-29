@@ -397,3 +397,5 @@ bash scripts/inject-github-updater-dex.sh "$OUT_APK"
 test -s "$OUT_APK"
 unzip -t "$OUT_APK" >/dev/null
 echo "Built unsigned SnapDragon customer APK: $OUT_APK"
+
+# Worker no-fill routes deployed and available for the redirected SDK hosts.
