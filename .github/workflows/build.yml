@@ -1,4 +1,5 @@
 name: Build SnapDragon APK
+# Emulator tests are intentionally omitted; [publish] pushes on main publish to public GitHub Releases.
 
 on:
   workflow_dispatch:
