@@ -139,6 +139,15 @@ jobs:
           path: force_update_diagnostic.txt
           if-no-files-found: warn
           retention-days: 14
+      - name: Upload force-upgrade flow diagnostic
+        if: always()
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: force-upgrade-flow-diagnostic
+          path: force_update_flow_diagnostic.txt
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Audit About page SnapTube content
         shell: bash
