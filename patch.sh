@@ -85,6 +85,82 @@ AUDIT_FILE="$WORK_DIR/PhoenixApplication_class_audit.txt"
 # Updater integration and Firebase customer configuration are applied in their dedicated steps.
 python3 scripts/set-customer-package.py "$WORK_DIR"
 
+# Replace Lark Player cross-promotion entries with the SnapDragon release identity.
+# The package name is read from the already-rewritten manifest, not guessed.
+python3 - "$WORK_DIR" <<'PY'
+import copy
+import json
+import pathlib
+import re
+import sys
+
+root = pathlib.Path(sys.argv[1])
+manifest_text = (root / "AndroidManifest.xml").read_text(encoding="utf-8")
+match = re.search(r'<manifest\\b[^>]*\\bpackage="([^"]+)"', manifest_text)
+if not match:
+    raise SystemExit("Cannot read application package name from AndroidManifest.xml")
+package_name = match.group(1)
+if package_name != "com.snapdragon.customer":
+    raise SystemExit(f"Unexpected SnapDragon package name: {package_name}")
+
+guide_path = root / "assets" / "ads_guide.json"
+if not guide_path.is_file():
+    raise SystemExit(f"Missing cross-promotion config: {guide_path}")
+guide = json.loads(guide_path.read_text(encoding="utf-8"))
+entries = guide.get("data")
+if not isinstance(entries, list) or len(entries) < 3:
+    raise SystemExit("Unexpected ads_guide.json data structure")
+if entries[0].get("name") != "ads_pos_to_ads_guide_map":
+    raise SystemExit("ads_pos_to_ads_guide_map is not in the expected first position")
+if entries[1].get("name") != "ads_guide_collection":
+    raise SystemExit("ads_guide_collection is not in the expected second position")
+preserved_sections = copy.deepcopy(entries[:2])
+
+download_url = "https://github.com/xo6000/SnapDragon-Releases/releases/latest/download/snapdragon_signed.apk"
+icon_url = "https://snapdragon.bbtt77290.workers.dev/icon.png"
+updated = 0
+for entry in entries[2:]:
+    value = entry.get("value")
+    if not isinstance(value, dict) or "app_identity" not in value:
+        continue
+    value["app_identity"] = "snapdragon"
+    value["app_name"] = "SnapDragon"
+    value["package_name"] = package_name
+    value["download_url"] = download_url
+    value["icon_url"] = icon_url
+    value["app_icon_url"] = icon_url
+    value["enabled"] = True
+    # Do not carry over Snaptube campaign attribution/referrer data.
+    value.pop("gp_referrer", None)
+    updated += 1
+
+if updated == 0:
+    raise SystemExit("No cross-promotion content entries were updated")
+if entries[:2] != preserved_sections:
+    raise SystemExit("The ads position map or collection section changed unexpectedly")
+for entry in entries[2:]:
+    value = entry.get("value")
+    if isinstance(value, dict) and "app_identity" in value:
+        expected = {
+            "app_identity": "snapdragon",
+            "app_name": "SnapDragon",
+            "package_name": package_name,
+            "download_url": download_url,
+            "icon_url": icon_url,
+            "app_icon_url": icon_url,
+            "enabled": True,
+        }
+        for key, expected_value in expected.items():
+            if value.get(key) != expected_value:
+                raise SystemExit(f"Cross-promotion verification failed for {entry.get('name')}: {key}")
+        if "gp_referrer" in value:
+            raise SystemExit(f"Legacy gp_referrer remains in {entry.get('name')}")
+
+guide_path.write_text(json.dumps(guide, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+print(f"SnapDragon cross-promotion entries updated and verified: {updated}")
+print(f"Cross-promotion package name from manifest: {package_name}")
+PY
+
 python3 - "$WORK_DIR" "$NEW_NAME" <<'PY'
 import pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
