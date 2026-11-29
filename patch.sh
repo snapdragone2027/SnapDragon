@@ -279,17 +279,24 @@ fi
 echo "SnapDragon server URL redirects applied to Smali/XML."
 
 # Redirect PubNative native-ad requests to the SnapDragon Cloudflare Worker.
-# Preserve the original request path (including /api/v3/native) while changing only the host.
-PUBNATIVE_BEFORE="$(grep -r -l "api\.pubnative\.net" "$WORK_DIR"/smali* --include="*.smali" 2>/dev/null | wc -l || true)"
-find "$WORK_DIR"/smali* -name "*.smali" -exec sed -i 's|api\.pubnative\.net|snapdragon.bbtt77290.workers.dev|g' {} \; 2>/dev/null || true
-if grep -r -n "api\.pubnative\.net" "$WORK_DIR"/smali* --include="*.smali" 2>/dev/null; then
+# The Worker serves /api/v3/native; preserve the original path and query by replacing
+# only the upstream hostname in the APK's original URL constant.
+PUBNATIVE_SOURCE_HOST="api.pubnative.net"
+PUBNATIVE_WORKER_HOST="snapdragon.bbtt77290.workers.dev"
+PUBNATIVE_BEFORE="$(grep -r -lF "$PUBNATIVE_SOURCE_HOST" "$WORK_DIR"/smali* --include="*.smali" 2>/dev/null | wc -l || true)"
+find "$WORK_DIR"/smali* -name "*.smali" -exec sed -i "s|$PUBNATIVE_SOURCE_HOST|$PUBNATIVE_WORKER_HOST|g" {} \; 2>/dev/null || true
+if grep -r -nF "$PUBNATIVE_SOURCE_HOST" "$WORK_DIR"/smali* --include="*.smali" 2>/dev/null; then
   echo "PubNative host redirect did not replace every occurrence." >&2
   exit 1
 fi
-PUBNATIVE_AFTER="$(grep -r -l "snapdragon.bbtt77290.workers.dev" "$WORK_DIR"/smali* --include="*.smali" 2>/dev/null | wc -l || true)"
+PUBNATIVE_AFTER="$(grep -r -lF "$PUBNATIVE_WORKER_HOST" "$WORK_DIR"/smali* --include="*.smali" 2>/dev/null | wc -l || true)"
 echo "PUBNATIVE_SMALI_FILES_BEFORE_REDIRECT=$PUBNATIVE_BEFORE"
 echo "PUBNATIVE_WORKER_HOST_FILES_AFTER_REDIRECT=$PUBNATIVE_AFTER"
-echo "PubNative host redirect applied."
+if [ "$PUBNATIVE_BEFORE" -gt 0 ] && [ "$PUBNATIVE_AFTER" -eq 0 ]; then
+  echo "PubNative redirect verification failed: no rewritten Worker host found." >&2
+  exit 1
+fi
+echo "PubNative /api/v3/native host redirect applied and verified."
 
 
 # Pre-build integrity checks: package metadata, class descriptors, and file locations.
