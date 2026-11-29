@@ -131,6 +131,16 @@ jobs:
           SNAPDRAGON_VERSION_NAME: ${{ steps.release_version.outputs.release_tag }}
         run: bash patch.sh
 
+      - name: Upload AdMob audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: admob-audit
+          path: /tmp/admob_audit.txt
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Upload forced-update text diagnostic
         if: always()
         uses: actions/upload-artifact@v4
