@@ -47,7 +47,7 @@ export async function verifyPassword(password: string, encoded: string): Promise
   const [algorithm, iterationsText, saltText, expectedText, extra] = encoded.split("$");
   const iterations = Number(iterationsText);
   if (algorithm !== "pbkdf2-sha256" || extra !== undefined ||
-      !Number.isInteger(iterations) || iterations < 310_000 || iterations > 1_000_000 ||
+      !Number.isInteger(iterations) || iterations < 100_000 || iterations > 1_000_000 ||
       !saltText || !expectedText) return false;
   try {
     const salt = fromBase64Url(saltText);
