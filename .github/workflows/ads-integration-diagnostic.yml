@@ -1,0 +1,85 @@
+name: Diagnose SnapDragon ad integration
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/ads-integration-diagnostic.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Assemble and verify original APK
+        run: bash assemble-apk.sh
+
+      - name: Install apktool
+        run: |
+          wget -q https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -O apktool.jar
+          printf '#!/bin/sh\nexec java -jar "$GITHUB_WORKSPACE/apktool.jar" "$@"\n' > apktool
+          chmod +x apktool
+          sudo mv apktool /usr/local/bin/apktool
+
+      - name: Decompile original APK
+        run: apktool d -f base.apk -o work/apk_decoded
+
+      - name: Map ad SDK initialization and display call sites
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="work/apk_decoded"
+          mkdir -p reports
+          REPORT="reports/ad-integration-diagnostic.txt"
+          : > "$REPORT"
+
+          for spec in \
+            "InmobiSdk:*/inmobi/InmobiSdk.smali" \
+            "SplashAdManager:*/SplashAdManager.smali" \
+            "PangleSDK:*/pangle/PangleSDK.smali"; do
+            label="${spec%%:*}"
+            pattern="${spec#*:}"
+            {
+              echo "===== $label method signatures ====="
+              find "$ROOT"/smali* -path "$pattern" -type f -print -exec grep -nE '^\\.method([[:space:]]|$)' {} \\; 2>/dev/null || true
+              echo
+            } >> "$REPORT"
+          done
+
+          {
+            echo "===== Ad display / initialization references ====="
+            grep -R -n -E 'InmobiSdk|SplashAdManager|PangleSDK|loadAd|showAd|show.*Ad|request.*Ad|BannerAd|InterstitialAd|NativeAd|AdView|adView' "$ROOT"/smali* \
+              --include='*.smali' 2>/dev/null | head -1500 || true
+            echo
+            echo "===== Existing SnapDragon ad API references ====="
+            grep -R -n -E 'snapdragon\\.bbtt77290\\.workers\\.dev|/ads/(banner|interstitial|native)' "$ROOT"/smali* "$ROOT"/assets "$ROOT"/res \
+              --include='*.smali' --include='*.xml' --include='*.json' 2>/dev/null | head -500 || true
+            echo
+            echo "===== Ad-related manifest / resource entries ====="
+            grep -R -n -i -E 'admob|inmobi|vungle|pangle|pubnative|banner|interstitial|native_ad|ad_unit' "$ROOT"/AndroidManifest.xml "$ROOT"/res "$ROOT"/assets \
+              --include='*.xml' --include='*.json' 2>/dev/null | head -800 || true
+          } >> "$REPORT"
+
+          echo "Diagnostic report written to $REPORT"
+          cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload diagnostic report
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-ad-integration-diagnostic
+          path: reports/ad-integration-diagnostic.txt
+          retention-days: 14
