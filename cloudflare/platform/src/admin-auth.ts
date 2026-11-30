@@ -4,7 +4,7 @@ import type { Env } from "./index";
 const SESSION_SECONDS = 12 * 60 * 60;
 const THROTTLE_WINDOW_SECONDS = 15 * 60;
 const MAX_BODY_BYTES = 4096;
-const DUMMY_PASSWORD_HASH = "pbkdf2-sha256$310000$AAECAwQFBgcICQoLDA0ODw$ZoRkR_hHXxmOXYWDOc_fa1CQSZnkzB83wirNi09DGho";
+const DUMMY_PASSWORD_HASH = "pbkdf2-sha256$100000$AAECAwQFBgcICQoLDA0ODw$ZoRkR_hHXxmOXYWDOc_fa1CQSZnkzB83wirNi09DGho";
 
 function json(body: unknown, status = 200, headers?: HeadersInit): Response {
   return Response.json(body, { status, headers });
