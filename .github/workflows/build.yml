@@ -12,8 +12,16 @@ on:
     types: [published]
   push:
     branches: [main, work/snapdragon-completion]
+    paths-ignore:
+      - "cloudflare/platform/**"
+      - ".github/workflows/cloudflare-platform-ci.yml"
+      - ".github/workflows/snapdragon-cloudflare-safe-deploy.yml"
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "cloudflare/platform/**"
+      - ".github/workflows/cloudflare-platform-ci.yml"
+      - ".github/workflows/snapdragon-cloudflare-safe-deploy.yml"
 
 permissions:
   actions: write
