@@ -113,7 +113,7 @@ export async function runSelfTest(env: Env, dispatch: Dispatch): Promise<Respons
   steps[steps.length - 1].passed = after.status === 200 && absent;
 
   // Disable the temporary test administrator and revoke its test session.
-  await env.DB.prepare("UPDATE platform_admins SET status='disabled' WHERE email=?1").bind(email).run();
+  await env.DB.prepare("UPDATE platform_admins SET status='suspended' WHERE email=?1").bind(email).run();
   if (cookie) {
     const token = cookie.split("=")[1] ?? "";
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
