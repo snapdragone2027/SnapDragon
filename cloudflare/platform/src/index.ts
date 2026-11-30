@@ -48,7 +48,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     const allowedOrigin = env.DASHBOARD_ORIGIN;
 
     if (url.pathname === "/__selftest") {
-      if (env.SELFTEST_ENABLED !== "1" || request.method !== "POST") {
+      if (env.SELFTEST_ENABLED !== "1" || (request.method !== "GET" && request.method !== "POST")) {
         return withHeaders(Response.json({ error: "not_found" }, { status: 404 }), origin, allowedOrigin);
       }
       return withHeaders(await runSelfTest(env, handleRequest), origin, allowedOrigin);
