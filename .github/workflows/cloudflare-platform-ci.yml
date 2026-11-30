@@ -147,14 +147,14 @@ jobs:
       - name: Configure local-only admin test secrets
         run: |
           cat > .dev.vars <<'VARS'
-          DASHBOARD_ORIGIN="http://127.0.0.1:8787"
+          DASHBOARD_ORIGIN="https://127.0.0.1:8787"
           BOOTSTRAP_SECRET="local-ci-bootstrap-secret-0123456789-abcdef"
           VARS
       - name: Smoke-test local Wrangler dev and ad lifecycle (no production deployment)
         shell: bash
         run: |
           set -euo pipefail
-          npx wrangler dev --local --ip 127.0.0.1 --port 8787 > /tmp/snapdragon-wrangler.log 2>&1 &
+          npx wrangler dev --local --local-protocol https --ip 127.0.0.1 --port 8787 > /tmp/snapdragon-wrangler.log 2>&1 &
           server_pid=$!
           cleanup() { kill "$server_pid" 2>/dev/null || true; }
           trap cleanup EXIT
@@ -163,8 +163,9 @@ jobs:
             if ! kill -0 "$server_pid" 2>/dev/null; then cat /tmp/snapdragon-wrangler.log; exit 1; fi
             sleep 1
           done
-          BASE=http://127.0.0.1:8787
-          ORIGIN=http://127.0.0.1:8787
+          curl() { command curl --insecure "$@"; }
+          BASE=https://127.0.0.1:8787
+          ORIGIN=https://127.0.0.1:8787
           curl --silent --show-error --fail "$BASE/health" | grep -q '"status":"ok"'
           curl --silent --show-error --fail "$BASE/health/database" | grep -q '"schema":"ready"'
           curl --silent --show-error --fail "$BASE/api/app/config" | grep -q '"/api/app/ads"'
