@@ -1,5 +1,6 @@
 import { handleAdminAuth } from "./admin-auth";
 import { handleAdminSecurity } from "./admin-security";
+import { handleAds } from "./ads";
 
 export interface Env {
   ASSETS: Fetcher;
@@ -72,13 +73,17 @@ export default {
         api_base_url: url.origin,
         endpoints: {
           config: "/api/app/config",
-          release: "/api/app/release"
+          release: "/api/app/release",
+          ads: "/api/app/ads"
         },
         capabilities: {
           remote_config: true,
           release_metadata: true,
           device_registration: false,
-          push_notifications: false
+          push_notifications: false,
+          remote_ads: true,
+          ad_impression_tracking: true,
+          ad_click_tracking: true
         }
       }), origin, allowedOrigin);
     }
@@ -127,7 +132,7 @@ export default {
 
     if (url.pathname === "/health" && request.method === "GET") {
       return withHeaders(
-        Response.json({ status: "ok", service: "snapdragon-cloud-platform" }),
+        Response.json({ status: "ok", service: "snapdragon" }),
         origin,
         allowedOrigin
       );
@@ -142,7 +147,8 @@ export default {
           "platform_audit_events",
           "platform_services",
           "platform_login_throttles",
-          "platform_admin_invites"
+          "platform_admin_invites",
+          "platform_ad_campaigns"
         ];
         const checks = await Promise.all(requiredTables.map((table) =>
           env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?1")
@@ -166,6 +172,9 @@ export default {
         return withHeaders(Response.json({ status: "unavailable" }, { status: 503 }), origin, allowedOrigin);
       }
     }
+
+    const adsResponse = await handleAds(request, env, url.pathname);
+    if (adsResponse) return withHeaders(adsResponse, origin, allowedOrigin);
 
     const securityResponse = await handleAdminSecurity(request, env, url.pathname);
     if (securityResponse) return withHeaders(securityResponse, origin, allowedOrigin);
