@@ -177,11 +177,12 @@ export async function handleAds(request: Request, env: Env, pathname: string): P
     return json({ status: "ok" }, 202);
   }
 
-  if (!pathname.startsWith("/api/admin/ads")) return null;
+  const adminPath = pathname.replace(/^\/api\/ads(?=\/|$)/, "/api/admin/ads");
+  if (!adminPath.startsWith("/api/admin/ads")) return null;
   const admin = await currentAdmin(request, env);
   if (!admin) return json({ error: "unauthorized" }, 401);
 
-  if (pathname === "/api/admin/ads" && request.method === "GET") {
+  if (adminPath === "/api/admin/ads" && request.method === "GET") {
     const result = await env.DB.prepare(
       `SELECT campaign_id AS id, title, message, placement, target_url, media_url, media_type, ad_format AS type,
               priority, status, starts_at, ends_at, impressions, clicks, created_at, updated_at
@@ -190,7 +191,7 @@ export async function handleAds(request: Request, env: Env, pathname: string): P
     return json({ status: "ok", ads: result.results ?? [] });
   }
 
-  if (pathname === "/api/admin/ads" && request.method === "POST") {
+  if (adminPath === "/api/admin/ads" && request.method === "POST") {
     const body = await readBody(request);
     if (!body) return json({ error: "invalid_request" }, 400);
     const parsed = validateInput(body, false);
@@ -205,7 +206,7 @@ export async function handleAds(request: Request, env: Env, pathname: string): P
     return json({ status: "ok", id }, 201);
   }
 
-  const itemMatch = pathname.match(/^\/api\/admin\/ads\/([A-Za-z0-9-]{1,64})$/);
+  const itemMatch = adminPath.match(/^\/api\/admin\/ads\/([A-Za-z0-9-]{1,64})$/);
   if (itemMatch && request.method === "PATCH") {
     const body = await readBody(request);
     if (!body) return json({ error: "invalid_request" }, 400);
