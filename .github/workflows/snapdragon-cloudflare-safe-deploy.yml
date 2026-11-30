@@ -1,78 +1,16 @@
-name: SnapDragon Cloudflare Safe Deploy
+name: SnapDragon Cloudflare Production Deploy (Disabled)
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "cloudflare/platform/**"
-      - ".github/workflows/snapdragon-cloudflare-safe-deploy.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: snapdragon-cloudflare-production
-  cancel-in-progress: false
-
 jobs:
-  deploy:
-    name: Deploy validated admin mainline to existing Worker
+  deployment-disabled:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
-      - name: Check out validated SnapDragon mainline
-        uses: actions/checkout@v4
-        with:
-          repository: xo6000/SnapDragon
-          ref: main
-          persist-credentials: false
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Install dependencies
-        working-directory: cloudflare/platform
-        run: npm install --no-audit --no-fund
-
-      - name: Verify Argon2id WASM compatibility before deployment
-        working-directory: cloudflare/platform
+      - name: Confirm production deployment remains disabled
         run: |
-          node --input-type=module <<'NODE'
-          import { readFile } from "node:fs/promises";
-          import { argon2Verify, loadWasm } from "@taylorzane/hash-wasm";
-          const wasmDir = new URL("./node_modules/@taylorzane/hash-wasm/wasm/", import.meta.url);
-          loadWasm({
-            argon2: await WebAssembly.compile(await readFile(new URL("argon2.wasm", wasmDir))),
-            blake2b: await WebAssembly.compile(await readFile(new URL("blake2b.wasm", wasmDir)))
-          });
-          const hash = "$argon2id$v=19$m=65536,t=3,p=2$U25hcERyYWdvblNhbHQxNg$fdql7OiuzEm/cHAhDbEkIuCC/pJprMJKA6hLjbNgLC4";
-          if (!(await argon2Verify({ password: "SnapDragon CI Argon2id test password", hash }))) throw new Error("Argon2id PHC compatibility failed");
-          if (await argon2Verify({ password: "incorrect password", hash })) throw new Error("Argon2id accepted wrong password");
-          NODE
-
-      - name: Type-check before deployment
-        working-directory: cloudflare/platform
-        run: npm run typecheck
-
-      - name: Deploy existing Worker without applying migrations
-        working-directory: cloudflare/platform
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: cef651ec4e60b143acc3066a3ffdb7af
-        run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "::error::Missing repository secret CLOUDFLARE_API_TOKEN. No deployment was attempted."
-            exit 1
-          fi
-          npx wrangler deploy --name snapdragon-cloud-platform-2026 --keep-vars
-
-      - name: Verify deployed Worker and D1
-        env:
-          WORKER_URL: https://snapdragon-cloud-platform-2026.bbtt77290.workers.dev
-        run: |
-          curl --fail --silent --show-error "$WORKER_URL/health"
-          curl --fail --silent --show-error "$WORKER_URL/health/database"
+          echo "Production deployment is disabled pending explicit owner approval."
+          echo "This workflow intentionally performs no deployment and applies no remote migrations."
