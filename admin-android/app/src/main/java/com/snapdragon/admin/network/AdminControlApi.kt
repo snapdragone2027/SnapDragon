@@ -13,6 +13,18 @@ class AdminControlApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
     data class Service(val id: String, val name: String, val kind: String, val status: String, val repository: String?, val publicUrl: String?)
     data class Deployment(val id: String, val serviceName: String, val status: String, val revision: String?, val startedAt: String?, val createdAt: String)
 
+    data class SecurityStatus(val mfaEnabled: Boolean, val deviceRegistered: Boolean)
+
+    suspend fun getSecurityStatus(accessToken: String, deviceId: String): SecurityStatus = withContext(Dispatchers.IO) {
+        require(deviceId.isNotBlank())
+        val encodedDeviceId = java.net.URLEncoder.encode(deviceId, "UTF-8")
+        val response = get("/api/admin/security/status?device_id=$encodedDeviceId", accessToken)
+        SecurityStatus(
+            mfaEnabled = response.optBoolean("mfa_enabled", false),
+            deviceRegistered = response.optBoolean("device_registered", false)
+        )
+    }
+
     suspend fun listServices(accessToken: String): List<Service> = withContext(Dispatchers.IO) {
         val rows = get("/api/admin/services", accessToken).optJSONArray("services") ?: return@withContext emptyList()
         (0 until rows.length()).map { i ->
