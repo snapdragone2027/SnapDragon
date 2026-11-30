@@ -4,7 +4,6 @@ compatibility_date = "2025-11-25"
 
 [vars]
 DASHBOARD_ORIGIN = "https://snapdragon-ads-test.bbtt77290.workers.dev"
-SELFTEST_ENABLED = "true"
 
 [assets]
 directory = "./dashboard"
