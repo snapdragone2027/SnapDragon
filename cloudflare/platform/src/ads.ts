@@ -1,0 +1,231 @@
+import { readSessionCookie, sha256Hex } from "./auth-crypto";
+import type { Env } from "./index";
+
+type Admin = { admin_id: string; email: string };
+type CampaignInput = {
+  title?: unknown;
+  message?: unknown;
+  placement?: unknown;
+  target_url?: unknown;
+  media_url?: unknown;
+  media_type?: unknown;
+  priority?: unknown;
+  status?: unknown;
+  starts_at?: unknown;
+  ends_at?: unknown;
+};
+
+function json(body: unknown, status = 200): Response {
+  return Response.json(body, { status });
+}
+
+function validHttpsUrl(value: unknown, optional = false): string | null | undefined {
+  if (value === undefined || value === null || value === "") return optional ? null : undefined;
+  if (typeof value !== "string" || value.length > 2048) return undefined;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || !url.hostname || url.username || url.password) return undefined;
+    return url.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+function validDate(value: unknown): string | null | undefined {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value !== "string" || value.length > 40 || !Number.isFinite(Date.parse(value))) return undefined;
+  return new Date(value).toISOString();
+}
+
+async function readBody(request: Request): Promise<CampaignInput | null> {
+  const length = request.headers.get("Content-Length");
+  if (length && (!/^\d+$/.test(length) || Number(length) > 10000)) return null;
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 10000) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const value: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    return value && typeof value === "object" && !Array.isArray(value) ? value as CampaignInput : null;
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function currentAdmin(request: Request, env: Env): Promise<Admin | null> {
+  const authorization = request.headers.get("Authorization") ?? "";
+  const bearer = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+  const token = readSessionCookie(request) ?? (/^[A-Za-z0-9_-]{40,96}$/.test(bearer) ? bearer : null);
+  if (!token) return null;
+
+  const legacy = await env.DB.prepare(
+    `SELECT a.admin_id, a.email
+     FROM platform_sessions s JOIN platform_admins a ON a.admin_id = s.admin_id
+     WHERE s.token_hash = ?1 AND s.revoked_at IS NULL
+       AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       AND a.status = 'active'`
+  ).bind(await sha256Hex(token)).first<Admin>();
+  if (legacy) return legacy;
+  if (!token.startsWith("sd_at_")) return null;
+
+  const tokenHash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
+  return env.DB.prepare(
+    `SELECT a.admin_id, a.email
+     FROM platform_admin_access_tokens t
+     JOIN platform_admin_refresh_sessions s ON s.session_id = t.session_id
+     JOIN platform_admins a ON a.admin_id = s.admin_id
+     JOIN platform_admin_devices d ON d.device_id = s.device_id
+     WHERE t.token_hash = ?1
+       AND t.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       AND s.revoked_at IS NULL
+       AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       AND d.revoked_at IS NULL AND a.status = 'active'`
+  ).bind(tokenHash).first<Admin>();
+}
+
+function validateInput(body: CampaignInput, partial: boolean): {
+  values?: {
+    title: string; message: string | null; placement: string; targetUrl: string | null;
+    mediaUrl: string | null; mediaType: string | null; priority: number; status: string;
+    startsAt: string | null; endsAt: string | null;
+  };
+  error?: string;
+} {
+  const title = body.title;
+  if ((!partial || title !== undefined) && (typeof title !== "string" || title.trim().length < 1 || title.trim().length > 160)) return { error: "invalid_title" };
+  const message = body.message;
+  if (message !== undefined && message !== null && (typeof message !== "string" || message.length > 2000)) return { error: "invalid_message" };
+  const placement = body.placement ?? "home";
+  if (typeof placement !== "string" || !/^[a-z0-9_-]{1,40}$/i.test(placement)) return { error: "invalid_placement" };
+  const targetUrl = validHttpsUrl(body.target_url, true);
+  if (targetUrl === undefined) return { error: "target_url_must_be_https" };
+  const mediaUrl = validHttpsUrl(body.media_url, true);
+  if (mediaUrl === undefined) return { error: "media_url_must_be_https" };
+  const mediaType = body.media_type ?? (mediaUrl ? null : null);
+  if (mediaType !== null && mediaType !== "image" && mediaType !== "video") return { error: "invalid_media_type" };
+  if (mediaUrl && !mediaType) return { error: "media_type_required" };
+  if (!mediaUrl && mediaType) return { error: "media_url_required" };
+  const priority = body.priority ?? 0;
+  if (!Number.isInteger(priority) || typeof priority !== "number" || priority < -100000 || priority > 100000) return { error: "invalid_priority" };
+  const status = body.status ?? "draft";
+  if (status !== "draft" && status !== "active" && status !== "paused" && status !== "archived") return { error: "invalid_status" };
+  const startsAt = validDate(body.starts_at);
+  const endsAt = validDate(body.ends_at);
+  if (startsAt === undefined || endsAt === undefined) return { error: "invalid_schedule" };
+  if (startsAt && endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) return { error: "invalid_schedule_range" };
+  return {
+    values: {
+      title: typeof title === "string" ? title.trim() : "",
+      message: typeof message === "string" ? message : null,
+      placement, targetUrl: targetUrl ?? null, mediaUrl: mediaUrl ?? null,
+      mediaType: typeof mediaType === "string" ? mediaType : null,
+      priority, status, startsAt: startsAt ?? null, endsAt: endsAt ?? null
+    }
+  };
+}
+
+const ACTIVE_WHERE = `status = 'active'
+  AND (starts_at IS NULL OR starts_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  AND (ends_at IS NULL OR ends_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
+
+export async function handleAds(request: Request, env: Env, pathname: string): Promise<Response | null> {
+  if (pathname === "/api/app/ads" && request.method === "GET") {
+    const result = await env.DB.prepare(
+      `SELECT campaign_id AS id, title, message, placement, target_url, media_url, media_type, priority
+       FROM platform_ad_campaigns WHERE ${ACTIVE_WHERE}
+       ORDER BY priority DESC, created_at ASC LIMIT 100`
+    ).all();
+    return json({ status: "ok", ads: result.results ?? [] });
+  }
+
+  const eventMatch = pathname.match(/^\/api\/app\/ads\/([A-Za-z0-9-]{1,64})\/(impression|click)$/);
+  if (eventMatch && request.method === "POST") {
+    const [, campaignId, eventType] = eventMatch;
+    const column = eventType === "impression" ? "impressions" : "clicks";
+    const result = await env.DB.prepare(
+      `UPDATE platform_ad_campaigns SET ${column} = ${column} + 1
+       WHERE campaign_id = ?1 AND ${ACTIVE_WHERE}`
+    ).bind(campaignId).run();
+    if ((result.meta?.changes ?? 0) !== 1) return json({ error: "ad_not_available" }, 404);
+    if (eventType === "click") {
+      const ad = await env.DB.prepare("SELECT target_url FROM platform_ad_campaigns WHERE campaign_id = ?1")
+        .bind(campaignId).first<{ target_url: string | null }>();
+      return json({ status: "ok", target_url: ad?.target_url ?? null });
+    }
+    return json({ status: "ok" }, 202);
+  }
+
+  if (!pathname.startsWith("/api/admin/ads")) return null;
+  const admin = await currentAdmin(request, env);
+  if (!admin) return json({ error: "unauthorized" }, 401);
+
+  if (pathname === "/api/admin/ads" && request.method === "GET") {
+    const result = await env.DB.prepare(
+      `SELECT campaign_id AS id, title, message, placement, target_url, media_url, media_type,
+              priority, status, starts_at, ends_at, impressions, clicks, created_at, updated_at
+       FROM platform_ad_campaigns ORDER BY priority DESC, created_at DESC LIMIT 500`
+    ).all();
+    return json({ status: "ok", ads: result.results ?? [] });
+  }
+
+  if (pathname === "/api/admin/ads" && request.method === "POST") {
+    const body = await readBody(request);
+    if (!body) return json({ error: "invalid_request" }, 400);
+    const parsed = validateInput(body, false);
+    if (!parsed.values) return json({ error: parsed.error }, 400);
+    const v = parsed.values;
+    const id = crypto.randomUUID();
+    await env.DB.prepare(
+      `INSERT INTO platform_ad_campaigns
+       (campaign_id,title,message,placement,target_url,media_url,media_type,priority,status,starts_at,ends_at)
+       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)`
+    ).bind(id,v.title,v.message,v.placement,v.targetUrl,v.mediaUrl,v.mediaType,v.priority,v.status,v.startsAt,v.endsAt).run();
+    return json({ status: "ok", id }, 201);
+  }
+
+  const itemMatch = pathname.match(/^\/api\/admin\/ads\/([A-Za-z0-9-]{1,64})$/);
+  if (itemMatch && request.method === "PATCH") {
+    const body = await readBody(request);
+    if (!body) return json({ error: "invalid_request" }, 400);
+    const existing = await env.DB.prepare(
+      "SELECT title,message,placement,target_url,media_url,media_type,priority,status,starts_at,ends_at FROM platform_ad_campaigns WHERE campaign_id=?1"
+    ).bind(itemMatch[1]).first<CampaignInput>();
+    if (!existing) return json({ error: "ad_not_found" }, 404);
+    const parsed = validateInput({ ...existing, ...body }, false);
+    if (!parsed.values) return json({ error: parsed.error }, 400);
+    const v = parsed.values;
+    await env.DB.prepare(
+      `UPDATE platform_ad_campaigns SET title=?2,message=?3,placement=?4,target_url=?5,
+       media_url=?6,media_type=?7,priority=?8,status=?9,starts_at=?10,ends_at=?11,
+       updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE campaign_id=?1`
+    ).bind(itemMatch[1],v.title,v.message,v.placement,v.targetUrl,v.mediaUrl,v.mediaType,v.priority,v.status,v.startsAt,v.endsAt).run();
+    return json({ status: "ok" });
+  }
+
+  if (itemMatch && request.method === "DELETE") {
+    const result = await env.DB.prepare(
+      "UPDATE platform_ad_campaigns SET status='archived', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE campaign_id=?1"
+    ).bind(itemMatch[1]).run();
+    return (result.meta?.changes ?? 0) === 1 ? json({ status: "ok" }) : json({ error: "ad_not_found" }, 404);
+  }
+
+  return json({ error: "method_not_allowed" }, 405);
+}
