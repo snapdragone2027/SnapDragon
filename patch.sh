@@ -311,17 +311,17 @@ echo "PubNative /api/v3/native host redirect applied and verified."
 
 # Redirect InMobi API requests to the SnapDragon Worker.
 find apk_work/smali* -name "*.smali" -exec sed -i \
-  's|api\\.inmobi\\.com|snapdragon.bbtt77290.workers.dev|g' {} \; 2>/dev/null || true
+  's|api\.inmobi\.com|snapdragon.bbtt77290.workers.dev|g' {} \; 2>/dev/null || true
 
 # Redirect Vungle API requests to the SnapDragon Worker.
 find apk_work/smali* -name "*.smali" -exec sed -i \
-  's|api\\.vungle\\.com|snapdragon.bbtt77290.workers.dev|g' {} \; 2>/dev/null || true
+  's|api\.vungle\.com|snapdragon.bbtt77290.workers.dev|g' {} \; 2>/dev/null || true
 
 # Redirect Pangle API requests to the SnapDragon Worker.
 find apk_work/smali* -name "*.smali" -exec sed -i \
-  's|mediation-sg\\.pangle\\.io|snapdragon.bbtt77290.workers.dev|g' {} \; 2>/dev/null || true
+  's|mediation-sg\.pangle\.io|snapdragon.bbtt77290.workers.dev|g' {} \; 2>/dev/null || true
 find apk_work/smali* -name "*.smali" -exec sed -i \
-  's|ssdk-sg\\.pangle\\.io|snapdragon.bbtt77290.workers.dev|g' {} \; 2>/dev/null || true
+  's|ssdk-sg\.pangle\.io|snapdragon.bbtt77290.workers.dev|g' {} \; 2>/dev/null || true
 
 
 # Pre-build integrity checks: package metadata, class descriptors, and file locations.
