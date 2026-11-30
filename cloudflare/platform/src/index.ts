@@ -6,7 +6,6 @@ export interface Env {
   ASSETS: Fetcher;
   DB: D1Database;
   DASHBOARD_ORIGIN?: string;
-  SELFTEST_ENABLED?: string;
   BOOTSTRAP_SECRET?: string;
   UPDATE_VERSION?: string;
   UPDATE_APK_URL?: string;
@@ -41,71 +40,9 @@ function withHeaders(response: Response, origin?: string, allowedOrigin?: string
   });
 }
 
-async function runSelftest(env: Env, origin: string): Promise<Response> {
-  const checks: Record<string, unknown> = {};
-
-  const capture = async (name: string, request: Request) => {
-    try {
-      const response = await handleRequest(request, env);
-      const body = await response.text();
-      checks[name] = {
-        status: response.status,
-        headers: Object.fromEntries(response.headers.entries()),
-        body
-      };
-    } catch (error) {
-      checks[name] = {
-        error: error instanceof Error ? error.message : String(error)
-      };
-    }
-  };
-
-  await capture("GET /api/app/ads", new Request(origin + "/api/app/ads", {
-    method: "GET",
-    headers: { Origin: env.DASHBOARD_ORIGIN ?? origin }
-  }));
-  await capture("GET /health", new Request(origin + "/health", {
-    method: "GET",
-    headers: { Origin: env.DASHBOARD_ORIGIN ?? origin }
-  }));
-  await capture("GET /api/app/config", new Request(origin + "/api/app/config", {
-    method: "GET",
-    headers: { Origin: env.DASHBOARD_ORIGIN ?? origin }
-  }));
-
-  const email = "selftest-" + crypto.randomUUID() + "@example.invalid";
-  await capture("POST /api/admin/login (wrong password)", new Request(origin + "/api/admin/login", {
-    method: "POST",
-    headers: {
-      Origin: env.DASHBOARD_ORIGIN ?? origin,
-      "Content-Type": "application/json",
-      "CF-Connecting-IP": "127.0.0.1",
-      "User-Agent": "SnapDragon-Internal-Selftest"
-    },
-    body: JSON.stringify({ email, password: "selftest-invalid-password-only" })
-  }));
-
-  return Response.json({
-    selftest: "completed",
-    expected: {
-      "GET /api/app/ads": 200,
-      "GET /health": 200,
-      "GET /api/app/config": 200,
-      "POST /api/admin/login (wrong password)": 401
-    },
-    checks
-  });
-}
-
 async function handleRequest(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
-    if (url.pathname === "/__selftest" && request.method === "GET") {
-      if (env.SELFTEST_ENABLED !== "true") {
-        return withHeaders(Response.json({ error: "not_found" }, { status: 404 }));
-      }
-      return withHeaders(await runSelftest(env, url.origin));
-    }
     const origin = request.headers.get("Origin") ?? undefined;
     const allowedOrigin = env.DASHBOARD_ORIGIN;
 
