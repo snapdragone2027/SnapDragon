@@ -67,6 +67,7 @@ jobs:
           required = {
               "platform_admins", "platform_sessions", "platform_audit_events",
               "platform_services", "platform_deployments", "platform_login_throttles", "platform_admin_invites",
+              "platform_ad_campaigns", "platform_app_users", "platform_notifications", "platform_notification_reads",
               "platform_audit_no_update", "platform_audit_no_delete",
               "platform_admin_devices", "platform_admin_mfa", "platform_admin_recovery_codes",
               "platform_admin_challenges", "platform_admin_refresh_sessions", "platform_admin_access_tokens"
@@ -74,6 +75,14 @@ jobs:
           missing = required - names
           if missing:
               raise SystemExit(f"Missing schema objects: {sorted(missing)}")
+          campaign_columns = {row[1] for row in db.execute("PRAGMA table_info(platform_ad_campaigns)")}
+          expected_campaign_columns = {"starts_at", "ends_at", "media_url", "media_type", "priority", "impressions", "clicks"}
+          if not expected_campaign_columns.issubset(campaign_columns):
+              raise SystemExit(f"Missing ad campaign columns: {sorted(expected_campaign_columns - campaign_columns)}")
+          db.execute("INSERT INTO platform_ad_campaigns (campaign_id,title,media_url,media_type,priority) VALUES ('ad-test','CI ad','https://example.invalid/ad.png','image',10)")
+          db.execute("UPDATE platform_ad_campaigns SET impressions=impressions+1, clicks=clicks+1 WHERE campaign_id='ad-test'")
+          if db.execute("SELECT impressions,clicks FROM platform_ad_campaigns WHERE campaign_id='ad-test'").fetchone() != (1,1):
+              raise SystemExit("Ad counters failed to increment")
           mfa_columns = {row[1] for row in db.execute("PRAGMA table_info(platform_admin_mfa)")}
           if "last_accepted_totp_challenge_id" not in mfa_columns:
               raise SystemExit("Missing TOTP challenge replay binding column")
@@ -130,11 +139,26 @@ jobs:
           replay_next = db.execute("UPDATE platform_admin_mfa SET last_accepted_totp_step=101, last_accepted_totp_challenge_id='replay-next' WHERE admin_id='admin-test' AND last_accepted_totp_step < 101").rowcount
           if accepted != 1 or replay_next != 0:
               raise SystemExit("TOTP step replay protection failed")
-          print(f"Validated {len(migrations)} migrations, device/MFA/session constraints, one-use challenges, TOTP replay binding, recovery-pending state, and immutable audit triggers")
+          print(f"Validated {len(migrations)} migrations, ad media/scheduling/metrics, client feed schema, device/MFA/session constraints, one-use challenges, TOTP replay binding, recovery-pending state, and immutable audit triggers")
           PY
-      - name: Deploy to Cloudflare Workers
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-        run: npx wrangler deploy
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Apply migrations to local D1 only
+        run: npx wrangler d1 migrations apply snapdragon-cloud-control-plane --local
+      - name: Smoke-test local Wrangler dev (no production deployment)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler dev --local --ip 127.0.0.1 --port 8787 > /tmp/snapdragon-wrangler.log 2>&1 &
+          server_pid=$!
+          cleanup() { kill "$server_pid" 2>/dev/null || true; }
+          trap cleanup EXIT
+          for attempt in $(seq 1 40); do
+            if curl --silent --fail http://127.0.0.1:8787/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --silent --show-error --fail http://127.0.0.1:8787/health | grep -q '"status":"ok"'
+          curl --silent --show-error --fail http://127.0.0.1:8787/health/database | grep -q '"schema":"ready"'
+          curl --silent --show-error --fail http://127.0.0.1:8787/api/app/config | grep -q '"/api/app/ads"'
+          curl --silent --show-error --fail http://127.0.0.1:8787/api/app/ads | grep -q '"ads"'
+          status=$(curl --silent -o /tmp/admin-ads.json -w '%{http_code}' http://127.0.0.1:8787/api/admin/ads)
+          test "$status" = "401"
+          echo "Local Wrangler dev health, D1 schema, public ads, and admin authentication smoke tests passed."
