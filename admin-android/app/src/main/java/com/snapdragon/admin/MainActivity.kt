@@ -69,7 +69,8 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     credentials != null -> AdminDashboardScreen(
-                        sessionId = credentials!!.sessionId, accessToken = credentials!!.accessToken,
+                        sessionId = credentials!!.sessionId, deviceId = credentials!!.deviceId,
+                        accessToken = credentials!!.accessToken,
                         recoveryCodes = credentials!!.recoveryCodes,
                         onLogout = {
                             try { AdminSessionApi().logout(credentials!!.accessToken) }
