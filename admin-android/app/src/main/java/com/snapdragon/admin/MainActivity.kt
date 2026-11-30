@@ -1,5 +1,7 @@
 package com.snapdragon.admin
 
+// Native dashboard entry point; secure authentication flow remains unchanged.
+
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
