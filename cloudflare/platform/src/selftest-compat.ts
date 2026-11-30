@@ -1,6 +1,4 @@
 import { runSelfTest } from "./selftest";
-import { pbkdf2 } from "@noble/hashes/pbkdf2";
-import { sha256 } from "@noble/hashes/sha256";
 import type { Env } from "./index";
 
 type Dispatch = (request: Request, env: Env) => Promise<Response>;
@@ -23,8 +21,13 @@ export async function runSelfTestCompat(env: Env, dispatch: Dispatch): Promise<R
   const legacyPassword = `Legacy-Test-${crypto.randomUUID()}-Aa9!`;
   const adminId = crypto.randomUUID();
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  const derived = pbkdf2(sha256, new TextEncoder().encode(legacyPassword), salt, { c: 100000, dkLen: 32 });
-  const encoded = `pbkdf2-sha256$100000$${b64url(salt)}$${b64url(derived)}`;
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(legacyPassword), "PBKDF2", false, ["deriveBits"]
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations: 100000 }, key, 256
+  );
+  const encoded = `pbkdf2-sha256$100000${b64url(new Uint8Array(bits))}`;
   const steps = Array.isArray(result.steps) ? result.steps : [];
   try {
     await env.DB.prepare(
