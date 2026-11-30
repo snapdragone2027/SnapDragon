@@ -2,11 +2,6 @@ name: Diagnose SnapDragon ad integration
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/ads-integration-diagnostic.yml"
 
 permissions:
   contents: read
@@ -55,7 +50,10 @@ jobs:
             pattern="${spec#*:}"
             {
               echo "===== $label method signatures ====="
-              find "$ROOT"/smali* -path "$pattern" -type f -print -exec grep -nE '^\\.method([[:space:]]|$)' {} \\; 2>/dev/null || true
+              while IFS= read -r -d '' file; do
+                echo "--- $file"
+                grep -nE '^\.method([[:space:]]|$)' "$file" || true
+              done < <(find "$ROOT"/smali* -path "$pattern" -type f -print0 2>/dev/null)
               echo
             } >> "$REPORT"
           done
@@ -66,7 +64,7 @@ jobs:
               --include='*.smali' 2>/dev/null | head -1500 || true
             echo
             echo "===== Existing SnapDragon ad API references ====="
-            grep -R -n -E 'snapdragon\\.bbtt77290\\.workers\\.dev|/ads/(banner|interstitial|native)' "$ROOT"/smali* "$ROOT"/assets "$ROOT"/res \
+            grep -R -n -E 'snapdragon\.bbtt77290\.workers\.dev|/ads/(banner|interstitial|native)' "$ROOT"/smali* "$ROOT"/assets "$ROOT"/res \
               --include='*.smali' --include='*.xml' --include='*.json' 2>/dev/null | head -500 || true
             echo
             echo "===== Ad-related manifest / resource entries ====="
