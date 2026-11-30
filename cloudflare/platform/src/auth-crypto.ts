@@ -1,6 +1,4 @@
 import { argon2Verify, loadWasm } from "@taylorzane/hash-wasm";
-import { pbkdf2 } from "@noble/hashes/pbkdf2";
-import { sha256 } from "@noble/hashes/sha256";
 import argon2Wasm from "@taylorzane/hash-wasm/wasm/argon2.wasm";
 import blake2bWasm from "@taylorzane/hash-wasm/wasm/blake2b.wasm";
 
@@ -28,11 +26,15 @@ export async function hashPassword(password: string): Promise<string> {
     throw new Error("password_length_invalid");
   }
   const salt = crypto.getRandomValues(new Uint8Array(SALT_BYTES));
-  const derived = pbkdf2(sha256, new TextEncoder().encode(password), salt, {
-    c: PBKDF2_ITERATIONS,
-    dkLen: HASH_BYTES
-  });
-  return `pbkdf2-sha256$${PBKDF2_ITERATIONS}$${toBase64Url(salt)}$${toBase64Url(derived)}`;
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations: PBKDF2_ITERATIONS },
+    key,
+    HASH_BYTES * 8
+  );
+  return `pbkdf2-sha256${PBKDF2_ITERATIONS}${toBase64Url(salt)}${toBase64Url(new Uint8Array(bits))}`;
 }
 
 export async function verifyPassword(password: string, encoded: string): Promise<boolean> {
@@ -53,10 +55,15 @@ export async function verifyPassword(password: string, encoded: string): Promise
     const salt = fromBase64Url(saltText);
     const expected = fromBase64Url(expectedText);
     if (salt.length !== SALT_BYTES || expected.length !== HASH_BYTES) return false;
-    const actual = pbkdf2(sha256, new TextEncoder().encode(password), salt, {
-      c: iterations,
-      dkLen: HASH_BYTES
-    });
+    const key = await crypto.subtle.importKey(
+      "raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]
+    );
+    const bits = await crypto.subtle.deriveBits(
+      { name: "PBKDF2", hash: "SHA-256", salt, iterations },
+      key,
+      HASH_BYTES * 8
+    );
+    const actual = new Uint8Array(bits);
     let difference = actual.length ^ expected.length;
     for (let i = 0; i < actual.length; i++) difference |= actual[i] ^ expected[i];
     return difference === 0;
