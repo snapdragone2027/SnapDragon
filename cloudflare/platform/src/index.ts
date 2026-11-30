@@ -1,7 +1,6 @@
 import { handleAdminAuth } from "./admin-auth";
 import { handleAdminSecurity } from "./admin-security";
 import { handleAds } from "./ads";
-import { runSelfTestCompat } from "./selftest-compat";
 
 export interface Env {
   ASSETS: Fetcher;
@@ -14,7 +13,6 @@ export interface Env {
   CUSTOMER_APP_PACKAGE?: string;
   CUSTOMER_CONFIG_VERSION?: string;
   ADMIN_MFA_ENCRYPTION_KEY?: string;
-  SELFTEST_ENABLED?: string;
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -46,13 +44,6 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") ?? undefined;
     const allowedOrigin = env.DASHBOARD_ORIGIN;
-
-    if (url.pathname === "/__selftest") {
-      if (env.SELFTEST_ENABLED !== "1" || (request.method !== "GET" && request.method !== "POST")) {
-        return withHeaders(Response.json({ error: "not_found" }, { status: 404 }), origin, allowedOrigin);
-      }
-      return withHeaders(await runSelfTestCompat(env, handleRequest), origin, allowedOrigin);
-    }
 
     if (request.method === "OPTIONS") {
       if (!origin || !allowedOrigin || origin !== allowedOrigin) {
