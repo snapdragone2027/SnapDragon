@@ -1,14 +1,5 @@
 const base = "https://snapdragon-ads-test.bbtt77290.workers.dev";
 
-const productionBaseline = await fetch("https://snapdragon.bbtt77290.workers.dev/api/app/ads", {
-  headers: { accept: "application/json", "cache-control": "no-cache" },
-  signal: AbortSignal.timeout(30_000),
-});
-const productionBaselineBody = await productionBaseline.text();
-console.log("READ-ONLY production active-version GET /api/app/ads HTTP", productionBaseline.status);
-console.log("READ-ONLY production active-version headers", JSON.stringify(Object.fromEntries(productionBaseline.headers.entries())));
-console.log("READ-ONLY production active-version body", productionBaselineBody);
-
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function checkStableGet(path, expectedStatus, consecutiveRequired = 3) {
