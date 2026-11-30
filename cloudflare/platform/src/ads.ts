@@ -198,16 +198,21 @@ export async function handleAds(request: Request, env: Env, pathname: string): P
     if (!parsed.values) return json({ error: parsed.error }, 400);
     const v = parsed.values;
     const id = crypto.randomUUID();
-    await env.DB.prepare(
-      `INSERT INTO platform_ad_campaigns
-       (campaign_id,title,message,placement,target_url,media_url,media_type,ad_format,priority,status,starts_at,ends_at)
-       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)`
-    ).bind(id,v.title,v.message,v.placement,v.targetUrl,v.mediaUrl,v.mediaType,v.adFormat,v.priority,v.status,v.startsAt,v.endsAt).run();
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO platform_ad_campaigns
+         (campaign_id,title,message,placement,target_url,media_url,media_type,ad_format,priority,status,starts_at,ends_at)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)`
+      ).bind(id,v.title,v.message,v.placement,v.targetUrl,v.mediaUrl,v.mediaType,v.adFormat,v.priority,v.status,v.startsAt,v.endsAt),
+      env.DB.prepare(
+        "INSERT INTO platform_audit_events (event_id,actor_admin_id,action,resource_type,resource_id,outcome) VALUES (?1,?2,'ad.create','ad',?3,'success')"
+      ).bind(crypto.randomUUID(),admin.admin_id,id)
+    ]);
     return json({ status: "ok", id }, 201);
   }
 
   const itemMatch = adminPath.match(/^\/api\/admin\/ads\/([A-Za-z0-9-]{1,64})$/);
-  if (itemMatch && request.method === "PATCH") {
+  if (itemMatch && (request.method === "PATCH" || request.method === "PUT")) {
     const body = await readBody(request);
     if (!body) return json({ error: "invalid_request" }, 400);
     const existing = await env.DB.prepare(
@@ -217,11 +222,16 @@ export async function handleAds(request: Request, env: Env, pathname: string): P
     const parsed = validateInput({ ...existing, ...body }, false);
     if (!parsed.values) return json({ error: parsed.error }, 400);
     const v = parsed.values;
-    await env.DB.prepare(
-      `UPDATE platform_ad_campaigns SET title=?2,message=?3,placement=?4,target_url=?5,
-       media_url=?6,media_type=?7,ad_format=?8,priority=?9,status=?10,starts_at=?11,ends_at=?12,
-       updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE campaign_id=?1`
-    ).bind(itemMatch[1],v.title,v.message,v.placement,v.targetUrl,v.mediaUrl,v.mediaType,v.adFormat,v.priority,v.status,v.startsAt,v.endsAt).run();
+    await env.DB.batch([
+      env.DB.prepare(
+        `UPDATE platform_ad_campaigns SET title=?2,message=?3,placement=?4,target_url=?5,
+         media_url=?6,media_type=?7,ad_format=?8,priority=?9,status=?10,starts_at=?11,ends_at=?12,
+         updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE campaign_id=?1`
+      ).bind(itemMatch[1],v.title,v.message,v.placement,v.targetUrl,v.mediaUrl,v.mediaType,v.adFormat,v.priority,v.status,v.startsAt,v.endsAt),
+      env.DB.prepare(
+        "INSERT INTO platform_audit_events (event_id,actor_admin_id,action,resource_type,resource_id,outcome) VALUES (?1,?2,'ad.update','ad',?3,'success')"
+      ).bind(crypto.randomUUID(),admin.admin_id,itemMatch[1])
+    ]);
     return json({ status: "ok" });
   }
 
@@ -229,6 +239,11 @@ export async function handleAds(request: Request, env: Env, pathname: string): P
     const result = await env.DB.prepare(
       "UPDATE platform_ad_campaigns SET status='archived', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE campaign_id=?1"
     ).bind(itemMatch[1]).run();
+    if ((result.meta?.changes ?? 0) === 1) {
+      await env.DB.prepare(
+        "INSERT INTO platform_audit_events (event_id,actor_admin_id,action,resource_type,resource_id,outcome) VALUES (?1,?2,'ad.archive','ad',?3,'success')"
+      ).bind(crypto.randomUUID(),admin.admin_id,itemMatch[1]).run();
+    }
     return (result.meta?.changes ?? 0) === 1 ? json({ status: "ok" }) : json({ error: "ad_not_found" }, 404);
   }
 
