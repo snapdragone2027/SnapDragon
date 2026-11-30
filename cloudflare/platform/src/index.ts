@@ -1,6 +1,7 @@
 import { handleAdminAuth } from "./admin-auth";
 import { handleAdminSecurity } from "./admin-security";
 import { handleAds } from "./ads";
+import { runSelfTest } from "./selftest";
 
 export interface Env {
   ASSETS: Fetcher;
@@ -13,6 +14,7 @@ export interface Env {
   CUSTOMER_APP_PACKAGE?: string;
   CUSTOMER_CONFIG_VERSION?: string;
   ADMIN_MFA_ENCRYPTION_KEY?: string;
+  SELFTEST_ENABLED?: string;
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -40,11 +42,17 @@ function withHeaders(response: Response, origin?: string, allowedOrigin?: string
   });
 }
 
-export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+async function handleRequest(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") ?? undefined;
     const allowedOrigin = env.DASHBOARD_ORIGIN;
+
+    if (url.pathname === "/__selftest") {
+      if (env.SELFTEST_ENABLED !== "1" || request.method !== "POST") {
+        return withHeaders(Response.json({ error: "not_found" }, { status: 404 }), origin, allowedOrigin);
+      }
+      return withHeaders(await runSelfTest(env, handleRequest), origin, allowedOrigin);
+    }
 
     if (request.method === "OPTIONS") {
       if (!origin || !allowedOrigin || origin !== allowedOrigin) {
@@ -196,4 +204,5 @@ export default {
 
     return withHeaders(await env.ASSETS.fetch(request), origin, allowedOrigin);
   }
-} satisfies ExportedHandler<Env>;
+
+export default { fetch: handleRequest } satisfies ExportedHandler<Env>;
