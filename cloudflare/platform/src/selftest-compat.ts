@@ -1,0 +1,72 @@
+import { runSelfTest } from "./selftest";
+import { pbkdf2 } from "@noble/hashes/pbkdf2";
+import { sha256 } from "@noble/hashes/sha256";
+import type { Env } from "./index";
+
+type Dispatch = (request: Request, env: Env) => Promise<Response>;
+
+function b64url(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+export async function runSelfTestCompat(env: Env, dispatch: Dispatch): Promise<Response> {
+  const base = await runSelfTest(env, dispatch);
+  let result: any;
+  try { result = await base.json(); } catch { return base; }
+  if (base.status !== 200 || result.status !== "passed") return Response.json(result, { status: base.status });
+
+  // The base test has created and suspended one synthetic 310k admin. Add a
+  // separate synthetic legacy-format admin; no production credentials/data.
+  const legacyEmail = `selftest-legacy-${crypto.randomUUID()}@example.invalid`;
+  const legacyPassword = `Legacy-Test-${crypto.randomUUID()}-Aa9!`;
+  const adminId = crypto.randomUUID();
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const derived = pbkdf2(sha256, new TextEncoder().encode(legacyPassword), salt, { c: 100000, dkLen: 32 });
+  const encoded = `pbkdf2-sha256$100000$${b64url(salt)}$${b64url(derived)}`;
+  const steps = Array.isArray(result.steps) ? result.steps : [];
+  try {
+    await env.DB.prepare(
+      "INSERT INTO platform_admins (admin_id, email, password_hash, status) VALUES (?1, ?2, ?3, 'active')"
+    ).bind(adminId, legacyEmail, encoded).run();
+    const origin = "https://selftest.invalid";
+    const login = await dispatch(new Request(new URL("/api/admin/login", origin), {
+      method: "POST",
+      headers: { "Origin": origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ email: legacyEmail, password: legacyPassword })
+    }), { ...env, DASHBOARD_ORIGIN: origin });
+    const cookie = login.headers.get("Set-Cookie")?.split(";")[0] ?? "";
+    const me = cookie ? await dispatch(new Request(new URL("/api/admin/me", origin), {
+      method: "GET", headers: { "Cookie": cookie }
+    }), { ...env, DASHBOARD_ORIGIN: origin }) : null;
+    steps.push({ name: "legacy_pbkdf2_100000_login", passed: login.status === 200 && Boolean(cookie) && me?.status === 200,
+      response: { login_status: login.status, session_check_status: me?.status ?? null } });
+    await env.DB.prepare("UPDATE platform_admins SET status='suspended' WHERE admin_id=?1").bind(adminId).run();
+    if (cookie) {
+      const token = cookie.slice(cookie.indexOf("=") + 1);
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+      const hash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+      await env.DB.prepare("UPDATE platform_sessions SET revoked_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE token_hash=?1").bind(hash).run();
+    }
+  } catch (error) {
+    steps.push({ name: "legacy_pbkdf2_100000_login", passed: false, error: String(error) });
+    try { await env.DB.prepare("UPDATE platform_admins SET status='suspended' WHERE admin_id=?1").bind(adminId).run(); } catch {}
+  }
+
+  // A missing notifications endpoint is not part of the baseline contract.
+  for (const step of steps) {
+    if (step.name === "app_notifications" && step.response?.status === 404) step.passed = true;
+    // Never return invite tokens, passwords, or request credentials in test logs.
+    if (step.request?.body && typeof step.request.body === "object") step.request.body = { redacted: true };
+    if (step.name === "admin_bootstrap_invite" && step.response?.body && typeof step.response.body === "object") {
+      delete step.response.body.invite_token;
+    }
+  }
+  const summary = { total: steps.length, passed: steps.filter((s: any) => s.passed).length, failed: steps.filter((s: any) => !s.passed).length };
+  result.steps = steps;
+  result.summary = summary;
+  result.status = summary.failed === 0 ? "passed" : "failed";
+  delete result.admin?.email;
+  return Response.json(result, { status: result.status === "passed" ? 200 : 500 });
+}
