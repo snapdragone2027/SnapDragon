@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler d1 migrations apply snapdragon-cloud-control-plane --remote && wrangler deploy",
+    "deploy": "echo 'Production deployment disabled until explicit owner approval.' && exit 1",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
