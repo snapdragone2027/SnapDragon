@@ -1,7 +1,7 @@
 import { handleAdminAuth } from "./admin-auth";
 import { handleAdminSecurity } from "./admin-security";
 import { handleAds } from "./ads";
-import { runSelfTest } from "./selftest";
+import { runSelfTestCompat } from "./selftest-compat";
 
 export interface Env {
   ASSETS: Fetcher;
@@ -51,7 +51,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       if (env.SELFTEST_ENABLED !== "1" || (request.method !== "GET" && request.method !== "POST")) {
         return withHeaders(Response.json({ error: "not_found" }, { status: 404 }), origin, allowedOrigin);
       }
-      return withHeaders(await runSelfTest(env, handleRequest), origin, allowedOrigin);
+      return withHeaders(await runSelfTestCompat(env, handleRequest), origin, allowedOrigin);
     }
 
     if (request.method === "OPTIONS") {
