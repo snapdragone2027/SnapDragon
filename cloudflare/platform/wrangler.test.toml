@@ -12,3 +12,6 @@ binding = "DB"
 database_name = "snapdragon-ads-test"
 database_id = "bbb42c09-48c1-4891-88eb-6974c6ca70ae"
 migrations_dir = "migrations"
+
+[vars]
+SELFTEST_ENABLED = "1"
