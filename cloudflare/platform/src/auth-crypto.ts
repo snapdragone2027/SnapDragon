@@ -32,7 +32,7 @@ export async function hashPassword(password: string): Promise<string> {
     c: PBKDF2_ITERATIONS,
     dkLen: HASH_BYTES
   });
-  return `pbkdf2-sha256${PBKDF2_ITERATIONS}${toBase64Url(salt)}${toBase64Url(derived)}`;
+  return `pbkdf2-sha256$${PBKDF2_ITERATIONS}$${toBase64Url(salt)}$${toBase64Url(derived)}`;
 }
 
 export async function verifyPassword(password: string, encoded: string): Promise<boolean> {
