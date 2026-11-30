@@ -3,6 +3,9 @@ main = "src/index.ts"
 compatibility_date = "2025-11-25"
 workers_dev = true
 
+[vars]
+DASHBOARD_ORIGIN = "https://snapdragon-ads-test.bbtt77290.workers.dev"
+
 [assets]
 directory = "./dashboard"
 binding = "ASSETS"
@@ -12,4 +15,3 @@ binding = "DB"
 database_name = "snapdragon-ads-test"
 database_id = "bbb42c09-48c1-4891-88eb-6974c6ca70ae"
 migrations_dir = "migrations"
-

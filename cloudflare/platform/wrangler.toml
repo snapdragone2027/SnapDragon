@@ -2,6 +2,9 @@ name = "snapdragon"
 main = "src/index.ts"
 compatibility_date = "2025-11-25"
 
+[vars]
+DASHBOARD_ORIGIN = "https://snapdragon.bbtt77290.workers.dev"
+
 [assets]
 directory = "./dashboard"
 binding = "ASSETS"
