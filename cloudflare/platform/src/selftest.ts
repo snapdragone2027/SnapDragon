@@ -23,6 +23,7 @@ export async function runSelfTest(env: Env, dispatch: Dispatch): Promise<Respons
   async function call(name: string, method: string, path: string, body?: unknown, auth = false): Promise<{status:number; body:any; headers:Headers}> {
     const headers = new Headers({ "Origin": origin });
     if (body !== undefined) headers.set("Content-Type", "application/json");
+    if (name === "admin_bootstrap_invite") headers.set("X-SnapDragon-Bootstrap", testEnv.BOOTSTRAP_SECRET ?? "");
     if (auth && cookie) headers.set("Cookie", cookie);
     const request = new Request(new URL(path, origin), {
       method, headers, body: body === undefined ? undefined : JSON.stringify(body)
