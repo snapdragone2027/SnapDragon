@@ -35,6 +35,7 @@ private val Muted = Color(0xFF7D879B)
 @Composable
 fun AdminDashboardScreen(
     sessionId: String,
+    deviceId: String,
     accessToken: String,
     recoveryCodes: List<String>,
     onLogout: suspend () -> Unit
@@ -46,6 +47,8 @@ fun AdminDashboardScreen(
     var cursor by remember { mutableStateOf<AdminAuditApi.AuditCursor?>(null) }
     var loading by remember { mutableStateOf(false) }
     var auditLoading by remember { mutableStateOf(false) }
+    var securityStatus by remember { mutableStateOf<AdminControlApi.SecurityStatus?>(null) }
+    var securityLoading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var signingOut by remember { mutableStateOf(false) }
@@ -68,6 +71,17 @@ fun AdminDashboardScreen(
         }
     }
 
+    fun loadSecurity() {
+        if (securityLoading) return
+        securityLoading = true
+        error = null
+        scope.launch {
+            try { securityStatus = api.getSecurityStatus(accessToken, deviceId) }
+            catch (e: Exception) { error = if (e is AdminApiException && e.httpStatus == 401) "انتهت جلسة الإدارة. سجّل الدخول مرة أخرى." else "تعذر تحميل حالة أمان الجهاز." }
+            finally { securityLoading = false }
+        }
+    }
+
     fun loadAudit() {
         if (auditLoading || (events.isNotEmpty() && cursor == null)) return
         auditLoading = true
@@ -83,7 +97,7 @@ fun AdminDashboardScreen(
         }
     }
 
-    LaunchedEffect(Unit) { refreshCore() }
+    LaunchedEffect(Unit) { refreshCore(); loadSecurity() }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         MaterialTheme(
@@ -101,11 +115,12 @@ fun AdminDashboardScreen(
                         NavigationBarItem(selected = tab == "services", onClick = { tab = "services"; if (services.isEmpty()) refreshCore() }, icon = { Icon(Icons.Filled.Dns, null) }, label = { Text("الخدمات") })
                         NavigationBarItem(selected = tab == "deployments", onClick = { tab = "deployments"; if (deployments.isEmpty()) refreshCore() }, icon = { Icon(Icons.Filled.RocketLaunch, null) }, label = { Text("النشر") })
                         NavigationBarItem(selected = tab == "audit", onClick = { tab = "audit"; if (events.isEmpty()) loadAudit() }, icon = { Icon(Icons.Filled.History, null) }, label = { Text("السجل") })
+                        NavigationBarItem(selected = tab == "security", onClick = { tab = "security"; if (securityStatus == null) loadSecurity() }, icon = { Icon(Icons.Filled.Security, null) }, label = { Text("الأمان") })
                     }
                 }
             ) { padding ->
                 Column(Modifier.fillMaxSize().padding(padding)) {
-                    HeaderBar(onRefresh = { refreshCore(); if (tab == "audit") loadAudit() }, onLogout = {
+                    HeaderBar(onRefresh = { refreshCore(); if (tab == "audit") loadAudit(); if (tab == "security") loadSecurity() }, onLogout = {
                         signingOut = true
                         scope.launch { try { onLogout() } finally { signingOut = false } }
                     }, signingOut = signingOut)
@@ -125,6 +140,7 @@ fun AdminDashboardScreen(
                             "services" -> ServicesContent(services, loading, onRefresh = { refreshCore() })
                             "deployments" -> DeploymentsContent(deployments, loading, onRefresh = { refreshCore() })
                             "audit" -> AuditContent(events, auditLoading, cursor != null, onLoad = { loadAudit() })
+                            "security" -> SecurityContent(securityStatus, securityLoading, sessionId, deviceId, onRefresh = { loadSecurity() })
                         }
                         error?.let { MessageCard(it, true) }
                         notice?.let { MessageCard(it, false) }
@@ -324,6 +340,58 @@ private fun AuditContent(items: List<AdminAuditApi.AuditEvent>, loading: Boolean
         if (hasMore) Button(onClick = onLoad, enabled = !loading, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
             if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp) else Text("تحميل المزيد")
         } else if (items.isNotEmpty()) Text("تم عرض جميع الأحداث المتاحة", Modifier.align(Alignment.CenterHorizontally), color = Muted, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun SecurityContent(
+    status: AdminControlApi.SecurityStatus?,
+    loading: Boolean,
+    sessionId: String,
+    deviceId: String,
+    onRefresh: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionHeading("الأمان والجهاز", "حالة المصادقة وحماية جلسة الإدارة")
+        if (loading && status == null) LoadingCard()
+        if (status != null) {
+            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.VerifiedUser, null, tint = if (status.mfaEnabled) Mint else Color(0xFFD94B63), modifier = Modifier.size(25.dp))
+                        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                            Text("المصادقة الثنائية", color = Ink, fontWeight = FontWeight.Bold)
+                            Text(if (status.mfaEnabled) "مفعّلة على الحساب" else "غير مفعّلة", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        StatusPill(if (status.mfaEnabled) "مفعّلة" else "غير مفعّلة")
+                    }
+                    Divider(color = Canvas)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.PhonelinkLock, null, tint = Accent, modifier = Modifier.size(25.dp))
+                        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                            Text("توثيق هذا الجهاز", color = Ink, fontWeight = FontWeight.Bold)
+                            Text(if (status.deviceRegistered) "الجهاز مسجّل ومصرّح به" else "الجهاز غير مسجّل", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        StatusPill(if (status.deviceRegistered) "مسجّل" else "غير مسجّل")
+                    }
+                }
+            }
+        } else if (!loading) {
+            EmptyCard("تعذر قراءة حالة الأمان", "اضغط تحديث لإعادة المحاولة.", Icons.Filled.Security)
+        }
+        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("معرّفات الجلسة والجهاز", color = Ink, fontWeight = FontWeight.Bold)
+                InfoLine("الجلسة", sessionId.take(12) + "…", Icons.Filled.Lock)
+                InfoLine("الجهاز", deviceId.take(12) + "…", Icons.Filled.PhoneAndroid)
+                Text("لا تشارك رموز المصادقة أو رموز الاسترداد مع أي شخص.", color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        OutlinedButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), enabled = !loading) {
+            Icon(Icons.Filled.Refresh, null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("تحديث حالة الأمان")
+        }
     }
 }
 
