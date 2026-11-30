@@ -1,10 +1,4 @@
-import { argon2Verify, loadWasm } from "@taylorzane/hash-wasm";
-import argon2Wasm from "@taylorzane/hash-wasm/wasm/argon2.wasm";
-import blake2bWasm from "@taylorzane/hash-wasm/wasm/blake2b.wasm";
-
-loadWasm({ argon2: argon2Wasm, blake2b: blake2bWasm });
-
-const PBKDF2_ITERATIONS = 310_000;
+const PBKDF2_ITERATIONS = 100_000;
 const SALT_BYTES = 16;
 const HASH_BYTES = 32;
 
@@ -34,23 +28,17 @@ export async function hashPassword(password: string): Promise<string> {
     key,
     HASH_BYTES * 8
   );
-  return `pbkdf2-sha256${PBKDF2_ITERATIONS}${toBase64Url(salt)}${toBase64Url(new Uint8Array(bits))}`;
+  return `pbkdf2-sha256$${PBKDF2_ITERATIONS}$${toBase64Url(salt)}$${toBase64Url(new Uint8Array(bits))}`;
 }
 
 export async function verifyPassword(password: string, encoded: string): Promise<boolean> {
-  if (encoded.startsWith("$argon2id$")) {
-    if (password.length < 1 || password.length > 1024 || encoded.length > 512) return false;
-    try {
-      return await argon2Verify({ password, hash: encoded });
-    } catch {
-      return false;
-    }
-  }
+  // Workers Web Crypto supports up to 100,000 PBKDF2 iterations. Reject other
+  // iteration counts before deriveBits so legacy out-of-range hashes fail closed.
+  if (password.length < 1 || password.length > 1024 || encoded.length > 512) return false;
   const [algorithm, iterationsText, saltText, expectedText, extra] = encoded.split("$");
   const iterations = Number(iterationsText);
   if (algorithm !== "pbkdf2-sha256" || extra !== undefined ||
-      !Number.isInteger(iterations) || iterations < 100_000 || iterations > 1_000_000 ||
-      !saltText || !expectedText) return false;
+      iterations !== PBKDF2_ITERATIONS || !saltText || !expectedText) return false;
   try {
     const salt = fromBase64Url(saltText);
     const expected = fromBase64Url(expectedText);
@@ -59,7 +47,7 @@ export async function verifyPassword(password: string, encoded: string): Promise
       "raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]
     );
     const bits = await crypto.subtle.deriveBits(
-      { name: "PBKDF2", hash: "SHA-256", salt, iterations },
+      { name: "PBKDF2", hash: "SHA-256", salt, iterations: PBKDF2_ITERATIONS },
       key,
       HASH_BYTES * 8
     );
