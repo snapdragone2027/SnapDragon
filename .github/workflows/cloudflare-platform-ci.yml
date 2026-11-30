@@ -1,4 +1,4 @@
-name: SnapDragon Cloud CI
+name: SnapDragon Cloud CI - Local Only
 
 on:
   push:
