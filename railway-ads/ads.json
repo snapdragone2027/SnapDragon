@@ -1,0 +1,21 @@
+{
+  "banner": {
+    "type": "banner",
+    "image": "https://your-image-url.com/banner.jpg",
+    "click_url": "https://your-site.com",
+    "width": 320,
+    "height": 50
+  },
+  "interstitial": {
+    "type": "interstitial",
+    "image": "https://your-image-url.com/inter.jpg",
+    "click_url": "https://your-site.com"
+  },
+  "native": {
+    "type": "native",
+    "title": "اسم الإعلان",
+    "description": "وصف الإعلان",
+    "image": "https://your-image-url.com/native.jpg",
+    "click_url": "https://your-site.com"
+  }
+}
