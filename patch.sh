@@ -323,6 +323,24 @@ find apk_work/smali* -name "*.smali" -exec sed -i \
 find apk_work/smali* -name "*.smali" -exec sed -i \
   's|ssdk-sg\.pangle\.io|snapdragon.bbtt77290.workers.dev|g' {} \; 2>/dev/null || true
 
+# Redirect additional discovered ad-network hosts to the SnapDragon Worker.
+# Use find rather than ** globs so every nested Smali directory is covered.
+for host in \
+  'ads.inmobi.com' \
+  'adx.ads.vungle.com' \
+  'api16-access-sg.pangle.io' \
+  'ssdk-va.pangle.io'; do
+  before="$(grep -r -lF "$host" "$WORK_DIR"/smali* --include='*.smali' 2>/dev/null | wc -l || true)"
+  find "$WORK_DIR"/smali* -type f -name '*.smali' -exec sed -i "s|$host|snapdragon.bbtt77290.workers.dev|g" {} \; 2>/dev/null
+  if grep -r -nF "$host" "$WORK_DIR"/smali* --include='*.smali' 2>/dev/null; then
+    echo "Ad host redirect verification failed: $host remains." >&2
+    exit 1
+  fi
+  after="$(grep -r -lF 'snapdragon.bbtt77290.workers.dev' "$WORK_DIR"/smali* --include='*.smali' 2>/dev/null | wc -l || true)"
+  echo "AD_HOST_REDIRECT=$host FILES_BEFORE=$before WORKER_HOST_FILES_AFTER=$after"
+done
+
+
 
 # Pre-build integrity checks: package metadata, class descriptors, and file locations.
 python3 - "$WORK_DIR" <<'PY'
