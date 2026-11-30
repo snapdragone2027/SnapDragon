@@ -27,7 +27,7 @@ export async function runSelfTestCompat(env: Env, dispatch: Dispatch): Promise<R
   const bits = await crypto.subtle.deriveBits(
     { name: "PBKDF2", hash: "SHA-256", salt, iterations: 100000 }, key, 256
   );
-  const encoded = `pbkdf2-sha256$100000${b64url(salt)}${b64url(new Uint8Array(bits))}`;
+  const encoded = "pbkdf2-sha256$100000$" + b64url(salt) + "$" + b64url(new Uint8Array(bits));
   const steps = Array.isArray(result.steps) ? result.steps : [];
   try {
     await env.DB.prepare(
