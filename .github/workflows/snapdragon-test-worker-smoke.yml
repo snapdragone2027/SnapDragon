@@ -1,0 +1,47 @@
+name: SnapDragon test Worker smoke
+on:
+  pull_request:
+    branches:
+      - main
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify test Worker endpoints
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://snapdragon-ads-test.bbtt77290.workers.dev"
+
+          check_get() {
+            local path="$1"
+            local expected="$2"
+            local body_file
+            body_file="$(mktemp)"
+            local status
+            status="$(curl --connect-timeout 15 --max-time 30 -sS -o "$body_file" -w '%{http_code}' "$BASE$path")"
+            local body
+            body="$(cat "$body_file")"
+            rm -f "$body_file"
+            printf '%s -> HTTP %s | %s\n' "$path" "$status" "$body"
+            test "$status" = "$expected"
+          }
+
+          check_get "/health" "200"
+          check_get "/health/database" "200"
+          check_get "/api/app/config" "200"
+          check_get "/api/app/ads" "200"
+          check_get "/api/app/release" "503"
+
+          email="invalid-smoke-${GITHUB_RUN_ID}@example.invalid"
+          payload="$(printf '{"email":"%s","password":"wrong-password-smoke-test"}' "$email")"
+          body_file="$(mktemp)"
+          status="$(curl --connect-timeout 15 --max-time 30 -sS -o "$body_file" -w '%{http_code}' \
+            -X POST "$BASE/api/admin/login" \
+            -H "Origin: $BASE" \
+            -H "Content-Type: application/json" \
+            --data "$payload")"
+          body="$(cat "$body_file")"
+          rm -f "$body_file"
+          printf '/api/admin/login (wrong password) -> HTTP %s | %s\n' "$status" "$body"
+          test "$status" = "401"

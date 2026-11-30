@@ -1,9 +1,9 @@
-name = "snapdragon"
+name = "snapdragon-ads-test"
 main = "src/index.ts"
 compatibility_date = "2025-11-25"
 
 [vars]
-DASHBOARD_ORIGIN = "https://snapdragon.bbtt77290.workers.dev"
+DASHBOARD_ORIGIN = "https://snapdragon-ads-test.bbtt77290.workers.dev"
 
 [assets]
 directory = "./dashboard"
@@ -11,6 +11,6 @@ binding = "ASSETS"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "snapdragon-cloud-control-plane"
-database_id = "8362dc50-794f-4e15-8a92-f3609b311719"
+database_name = "snapdragon-ads-test"
+database_id = "bbb42c09-48c1-4891-88eb-6974c6ca70ae"
 migrations_dir = "migrations"

@@ -42,6 +42,7 @@ function withHeaders(response: Response, origin?: string, allowedOrigin?: string
 
 async function handleRequest(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+
     const origin = request.headers.get("Origin") ?? undefined;
     const allowedOrigin = env.DASHBOARD_ORIGIN;
 
