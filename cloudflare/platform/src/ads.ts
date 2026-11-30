@@ -9,6 +9,7 @@ type CampaignInput = {
   target_url?: unknown;
   media_url?: unknown;
   media_type?: unknown;
+  type?: unknown;
   priority?: unknown;
   status?: unknown;
   starts_at?: unknown;
@@ -104,7 +105,7 @@ async function currentAdmin(request: Request, env: Env): Promise<Admin | null> {
 function validateInput(body: CampaignInput, partial: boolean): {
   values?: {
     title: string; message: string | null; placement: string; targetUrl: string | null;
-    mediaUrl: string | null; mediaType: string | null; priority: number; status: string;
+    mediaUrl: string | null; mediaType: string | null; adFormat: string; priority: number; status: string;
     startsAt: string | null; endsAt: string | null;
   };
   error?: string;
@@ -119,12 +120,15 @@ function validateInput(body: CampaignInput, partial: boolean): {
   if (targetUrl === undefined) return { error: "target_url_must_be_https" };
   const mediaUrl = validHttpsUrl(body.media_url, true);
   if (mediaUrl === undefined) return { error: "media_url_must_be_https" };
-  const mediaType = body.media_type ?? (mediaUrl ? null : null);
+  const adFormat = body.type ?? "banner";
+  if (adFormat !== "banner" && adFormat !== "interstitial" && adFormat !== "native" && adFormat !== "video" && adFormat !== "notice") return { error: "invalid_ad_format" };
+  const mediaType = body.media_type ?? (mediaUrl ? (adFormat === "video" ? "video" : "image") : null);
   if (mediaType !== null && mediaType !== "image" && mediaType !== "video") return { error: "invalid_media_type" };
   if (mediaUrl && !mediaType) return { error: "media_type_required" };
   if (!mediaUrl && mediaType) return { error: "media_url_required" };
-  const priority = body.priority ?? 0;
-  if (!Number.isInteger(priority) || typeof priority !== "number" || priority < -100000 || priority > 100000) return { error: "invalid_priority" };
+  const rawPriority = body.priority ?? 0;
+  const priority = typeof rawPriority === "number" ? rawPriority : Number(rawPriority);
+  if (!Number.isInteger(priority) || priority < -100000 || priority > 100000) return { error: "invalid_priority" };
   const status = body.status ?? "draft";
   if (status !== "draft" && status !== "active" && status !== "paused" && status !== "archived") return { error: "invalid_status" };
   const startsAt = validDate(body.starts_at);
@@ -137,7 +141,7 @@ function validateInput(body: CampaignInput, partial: boolean): {
       message: typeof message === "string" ? message : null,
       placement, targetUrl: targetUrl ?? null, mediaUrl: mediaUrl ?? null,
       mediaType: typeof mediaType === "string" ? mediaType : null,
-      priority, status, startsAt: startsAt ?? null, endsAt: endsAt ?? null
+      adFormat: String(adFormat), priority, status, startsAt: startsAt ?? null, endsAt: endsAt ?? null
     }
   };
 }
@@ -149,7 +153,7 @@ const ACTIVE_WHERE = `status = 'active'
 export async function handleAds(request: Request, env: Env, pathname: string): Promise<Response | null> {
   if (pathname === "/api/app/ads" && request.method === "GET") {
     const result = await env.DB.prepare(
-      `SELECT campaign_id AS id, title, message, placement, target_url, media_url, media_type, priority
+      `SELECT campaign_id AS id, title, message, placement, target_url, media_url, media_type, ad_format AS type, priority
        FROM platform_ad_campaigns WHERE ${ACTIVE_WHERE}
        ORDER BY priority DESC, created_at ASC LIMIT 100`
     ).all();
@@ -179,7 +183,7 @@ export async function handleAds(request: Request, env: Env, pathname: string): P
 
   if (pathname === "/api/admin/ads" && request.method === "GET") {
     const result = await env.DB.prepare(
-      `SELECT campaign_id AS id, title, message, placement, target_url, media_url, media_type,
+      `SELECT campaign_id AS id, title, message, placement, target_url, media_url, media_type, ad_format AS type,
               priority, status, starts_at, ends_at, impressions, clicks, created_at, updated_at
        FROM platform_ad_campaigns ORDER BY priority DESC, created_at DESC LIMIT 500`
     ).all();
@@ -195,9 +199,9 @@ export async function handleAds(request: Request, env: Env, pathname: string): P
     const id = crypto.randomUUID();
     await env.DB.prepare(
       `INSERT INTO platform_ad_campaigns
-       (campaign_id,title,message,placement,target_url,media_url,media_type,priority,status,starts_at,ends_at)
-       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)`
-    ).bind(id,v.title,v.message,v.placement,v.targetUrl,v.mediaUrl,v.mediaType,v.priority,v.status,v.startsAt,v.endsAt).run();
+       (campaign_id,title,message,placement,target_url,media_url,media_type,ad_format,priority,status,starts_at,ends_at)
+       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)`
+    ).bind(id,v.title,v.message,v.placement,v.targetUrl,v.mediaUrl,v.mediaType,v.adFormat,v.priority,v.status,v.startsAt,v.endsAt).run();
     return json({ status: "ok", id }, 201);
   }
 
@@ -206,7 +210,7 @@ export async function handleAds(request: Request, env: Env, pathname: string): P
     const body = await readBody(request);
     if (!body) return json({ error: "invalid_request" }, 400);
     const existing = await env.DB.prepare(
-      "SELECT title,message,placement,target_url,media_url,media_type,priority,status,starts_at,ends_at FROM platform_ad_campaigns WHERE campaign_id=?1"
+      "SELECT title,message,placement,target_url,media_url,media_type,ad_format AS type,priority,status,starts_at,ends_at FROM platform_ad_campaigns WHERE campaign_id=?1"
     ).bind(itemMatch[1]).first<CampaignInput>();
     if (!existing) return json({ error: "ad_not_found" }, 404);
     const parsed = validateInput({ ...existing, ...body }, false);
@@ -214,9 +218,9 @@ export async function handleAds(request: Request, env: Env, pathname: string): P
     const v = parsed.values;
     await env.DB.prepare(
       `UPDATE platform_ad_campaigns SET title=?2,message=?3,placement=?4,target_url=?5,
-       media_url=?6,media_type=?7,priority=?8,status=?9,starts_at=?10,ends_at=?11,
+       media_url=?6,media_type=?7,ad_format=?8,priority=?9,status=?10,starts_at=?11,ends_at=?12,
        updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE campaign_id=?1`
-    ).bind(itemMatch[1],v.title,v.message,v.placement,v.targetUrl,v.mediaUrl,v.mediaType,v.priority,v.status,v.startsAt,v.endsAt).run();
+    ).bind(itemMatch[1],v.title,v.message,v.placement,v.targetUrl,v.mediaUrl,v.mediaType,v.adFormat,v.priority,v.status,v.startsAt,v.endsAt).run();
     return json({ status: "ok" });
   }
 
