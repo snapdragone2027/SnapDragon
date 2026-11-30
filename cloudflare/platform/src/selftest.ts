@@ -121,6 +121,24 @@ export async function runSelfTest(env: Env, dispatch: Dispatch): Promise<Respons
     await env.DB.prepare("UPDATE platform_sessions SET revoked_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE token_hash=?1").bind(hash).run();
   }
 
+  // Exercise the customer-facing configuration and legacy update routes too.
+  const config = await call("app_config", "GET", "/api/app/config");
+  if (config.status !== 200) steps[steps.length - 1].passed = false;
+
+  const release = await call("app_release", "GET", "/api/app/release");
+  if (release.status === 503 && release.body?.error === "updates_not_configured") {
+    steps[steps.length - 1].passed = false;
+  }
+
+  const legacyUpdate = await call("legacy_app_update", "GET", "/api/app/update");
+  if (legacyUpdate.status === 503 && legacyUpdate.body?.error === "updates_not_configured") {
+    steps[steps.length - 1].passed = false;
+  }
+
+  const notifications = await call("app_notifications", "GET", "/api/app/notifications");
+  // No notifications handler is currently implemented in the platform router.
+  if (notifications.status === 404) steps[steps.length - 1].passed = false;
+
   const passed = steps.every(step => step.passed);
   return Response.json({
     status: passed ? "passed" : "failed",
