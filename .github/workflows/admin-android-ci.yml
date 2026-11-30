@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - admin/integrated-app-mainline
+      - admin/polished-mobile-ui
     paths:
       - "admin-android/**"
       - ".github/workflows/admin-android-ci.yml"
