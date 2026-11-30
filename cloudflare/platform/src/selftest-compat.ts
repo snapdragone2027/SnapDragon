@@ -15,8 +15,8 @@ export async function runSelfTestCompat(env: Env, dispatch: Dispatch): Promise<R
   try { result = await base.json(); } catch { return base; }
   if (!Array.isArray(result.steps)) return Response.json(result, { status: base.status });
 
-  // The base test has created and suspended one synthetic 310k admin. Add a
-  // separate synthetic legacy-format admin; no production credentials/data.
+  // The base test creates a synthetic 100k admin. Verify the same legacy format
+  // and confirm out-of-range hashes are rejected without invoking deriveBits.
   const legacyEmail = `selftest-legacy-${crypto.randomUUID()}@example.invalid`;
   const legacyPassword = `Legacy-Test-${crypto.randomUUID()}-Aa9!`;
   const adminId = crypto.randomUUID();
@@ -55,6 +55,32 @@ export async function runSelfTestCompat(env: Env, dispatch: Dispatch): Promise<R
   } catch (error) {
     steps.push({ name: "legacy_pbkdf2_100000_login", passed: false, error: String(error) });
     try { await env.DB.prepare("UPDATE platform_admins SET status='suspended' WHERE admin_id=?1").bind(adminId).run(); } catch {}
+  }
+
+
+  // Hashes above the Workers Web Crypto limit must be rejected cleanly.
+  const highEmail = `selftest-overlimit-${crypto.randomUUID()}@example.invalid`;
+  const highAdminId = crypto.randomUUID();
+  const highSalt = crypto.getRandomValues(new Uint8Array(16));
+  const highHash = "pbkdf2-sha256$310000$" + b64url(highSalt) + "$" + b64url(crypto.getRandomValues(new Uint8Array(32)));
+  try {
+    await env.DB.prepare(
+      "INSERT INTO platform_admins (admin_id, email, password_hash, status) VALUES (?1, ?2, ?3, 'active')"
+    ).bind(highAdminId, highEmail, highHash).run();
+    const rejected = await dispatch(new Request(new URL("/api/admin/login", origin), {
+      method: "POST",
+      headers: { "Origin": origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ email: highEmail, password: "Any-Valid-Length-Password-123!" })
+    }), { ...env, DASHBOARD_ORIGIN: origin });
+    steps.push({
+      name: "pbkdf2_over_100000_rejected_without_crash",
+      passed: rejected.status === 401,
+      response: { login_status: rejected.status }
+    });
+    await env.DB.prepare("UPDATE platform_admins SET status='suspended' WHERE admin_id=?1").bind(highAdminId).run();
+  } catch {
+    steps.push({ name: "pbkdf2_over_100000_rejected_without_crash", passed: false, error: "over_limit_hash_test_failed" });
+    try { await env.DB.prepare("UPDATE platform_admins SET status='suspended' WHERE admin_id=?1").bind(highAdminId).run(); } catch {}
   }
 
   // A missing notifications endpoint is not part of the baseline contract.
