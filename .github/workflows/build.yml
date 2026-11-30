@@ -28,12 +28,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Clean up old artifacts
-        uses: c-hive/gha-remove-artifacts@v1
-        with:
-          age: '1 day'
-          skip-recent: 2
-
       - name: Verify SnapDragon Cloudflare customer endpoints
         env:
           SNAPDRAGON_API_BASE_URL: https://snapdragon.bbtt77290.workers.dev
@@ -45,15 +39,6 @@ jobs:
           echo "Full /api/app/release response:"
           cat release_response.json
           echo "SnapDragon Cloudflare health, app config, and release metadata checks passed."
-      - name: Upload release endpoint JSON
-        if: always()
-        uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: snapdragon-release-response
-          path: release_response.json
-          if-no-files-found: warn
-          retention-days: 7
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -89,14 +74,6 @@ jobs:
         run: bash assemble-apk.sh
       - name: Diagnose original About and download routing
         run: bash scripts/diagnose-snapdragon.sh
-      - name: Upload original APK diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: snapdragon-original-diagnostics
-          path: diagnostics/
-          retention-days: 7
       - name: Resolve APK version from GitHub Releases
         id: release_version
         env:
@@ -161,35 +138,6 @@ jobs:
           echo "=== Matching lines: $(wc -l < "$audit_file") ==="
           head -40 "$audit_file" || true
 
-      - name: Upload AdMob audit
-        if: always()
-        uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: admob-audit
-          path: /tmp/admob_audit.txt
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Upload forced-update text diagnostic
-        if: always()
-        uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: force-update-text-diagnostic
-          path: force_update_diagnostic.txt
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Upload force-upgrade flow diagnostic
-        if: always()
-        uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: force-upgrade-flow-diagnostic
-          path: force_update_flow_diagnostic.txt
-          if-no-files-found: warn
-          retention-days: 14
-
       - name: Audit About page SnapTube content
         shell: bash
         run: |
@@ -205,26 +153,6 @@ jobs:
             echo "=== SnapTube URL values ==="
             grep -r "https://www.snaptube\\|http://www.snaptube\\|snaptubeapp.com" apk_work/res --include="*.xml" | head -20 || true
           } | tee about_page_audit.txt
-      - name: Upload About page audit
-        if: always()
-        uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: about-page-audit
-          path: about_page_audit.txt
-          if-no-files-found: warn
-          retention-days: 30
-
-      - name: Upload PhoenixApplication class audit
-        if: always()
-        uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: phoenix-application-class-audit
-          path: apk_work/PhoenixApplication_class_audit.txt
-          if-no-files-found: warn
-          retention-days: 30
-
       - name: Inventory URLs from decompiled APK
         shell: bash
         run: |
@@ -236,36 +164,10 @@ jobs:
           echo "Found $(wc -l < url_inventory.txt) unique URL strings."
           cat url_inventory.txt
 
-      - name: Upload full APK URL inventory
-        if: always()
-        uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: snapdragon-full-url-inventory
-          path: url_inventory.txt
-          if-no-files-found: error
-          retention-days: 14
-      - name: Upload SnapDragon namespace rename map
-        if: always()
-        uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: snapdragon-namespace-rename-map
-          path: reports/namespace-rename-map.txt
-          if-no-files-found: warn
-          retention-days: 30
-
       - name: Audit legacy customer branding
         run: |
           mkdir -p reports
           python3 scripts/audit-customer-branding.py apk_work reports/customer-brand-audit.txt
-      - name: Upload customer branding audit
-        uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: snapdragon-customer-brand-audit
-          path: reports/customer-brand-audit.txt
-          retention-days: 14
       - name: Verify SnapDragon identity, Firebase resources, and updater
         shell: bash
         run: |
@@ -336,30 +238,3 @@ jobs:
           gh release create "$RELEASE_TAG" snapdragon_signed.apk --repo xo6000/SnapDragon-Releases \
             --title "SnapDragon $RELEASE_TAG" \
             --notes "SnapDragon customer APK. APK versionCode matches release tag. Built from private repository workflow run $GITHUB_RUN_NUMBER."
-      - name: Delete old artifacts
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const artifacts = await github.rest.actions.listArtifactsForRepo({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              per_page: 100
-            });
-            for (const artifact of artifacts.data.artifacts) {
-              if (artifact.name === 'snapdragon-signed-apk') {
-                await github.rest.actions.deleteArtifact({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  artifact_id: artifact.id
-                });
-              }
-            }
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: snapdragon-signed-apk
-          path: snapdragon_signed.apk
-          retention-days: 30
-
