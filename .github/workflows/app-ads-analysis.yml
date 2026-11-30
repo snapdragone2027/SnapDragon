@@ -1,0 +1,114 @@
+name: Analyze APK ad paths
+
+on:
+  push:
+    branches:
+      - feature/app-ads
+    paths:
+      - "assemble-apk.sh"
+      - "SNAPDRAGON_AD_REMOVAL_INTEGRATED.patch"
+      - ".github/workflows/app-ads-analysis.yml"
+      - "base.apk.part*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Apktool
+        run: |
+          wget -q https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -O apktool.jar
+          printf '#!/bin/sh\nexec java -jar "$GITHUB_WORKSPACE/apktool.jar" "$@"\n' > apktool
+          chmod +x apktool
+          sudo mv apktool /usr/local/bin/apktool
+
+      - name: Assemble and verify original APK
+        run: bash assemble-apk.sh
+
+      - name: Decode APK and apply current ad-removal patch
+        run: |
+          set -euo pipefail
+          apktool d base.apk -o apk_work -f
+          (cd apk_work && patch -p1 < ../SNAPDRAGON_AD_REMOVAL_INTEGRATED.patch)
+
+      - name: Inventory remaining ad call sites and export focused Smali
+        run: |
+          set -euo pipefail
+          mkdir -p analysis-output/smali
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, shutil
+
+          root = Path("apk_work")
+          out = Path("analysis-output")
+          patterns = re.compile(
+              r"AdsPos|com/snaptube/ads|AdView|NativeAd|Interstitial|"
+              r"showAd|loadAd|requestAd|ad_request|adpos_|"
+              r"pubnative|inmobi|vungle|pangle|admob|applovin|mopub",
+              re.I,
+          )
+          report = []
+          report.append("SnapDragon APK ad-path audit")
+          report.append("Input: base.apk assembled and SHA-256/size verified by assemble-apk.sh")
+          report.append("Transformation: Apktool decode, then SNAPDRAGON_AD_REMOVAL_INTEGRATED.patch")
+          report.append("")
+          hits = 0
+          for file in sorted(root.glob("smali*/**/*.smali")):
+              try:
+                  lines = file.read_text(encoding="utf-8", errors="replace").splitlines()
+              except OSError:
+                  continue
+              matched = [i for i, line in enumerate(lines) if patterns.search(line)]
+              if not matched:
+                  continue
+              hits += len(matched)
+              report.append(f"FILE {file} ({len(matched)} matching lines)")
+              shown = set()
+              for i in matched:
+                  lo, hi = max(0, i-3), min(len(lines), i+4)
+                  for j in range(lo, hi):
+                      if j not in shown:
+                          report.append(f"{j+1}: {lines[j]}")
+                          shown.add(j)
+                  report.append("---")
+          report.insert(4, f"Smali files with matches: {sum(1 for p in root.glob('smali*/**/*.smali') if patterns.search(p.read_text(encoding='utf-8', errors='replace')))}")
+          report.insert(5, f"Matching source lines: {hits}")
+          (out / "remaining-ad-call-sites.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
+
+          patch = Path("SNAPDRAGON_AD_REMOVAL_INTEGRATED.patch").read_text(encoding="utf-8")
+          paths = []
+          for line in patch.splitlines():
+              if line.startswith("--- a/"):
+                  path = line[6:]
+                  if path not in paths:
+                      paths.append(path)
+          for rel in paths:
+              src = root / rel.removeprefix("smali_classes4/").removeprefix("smali_classes5/")
+              # Preserve the original dex tree path exactly.
+              src = root / rel
+              if src.is_file():
+                  shutil.copy2(src, out / "smali" / (rel.replace("/", "__")))
+          shutil.copy2(root / "AndroidManifest.xml", out / "AndroidManifest.xml")
+          shutil.copy2(Path("SNAPDRAGON_AD_REMOVAL_INTEGRATED.patch"), out / "current-ad-removal.patch")
+          print(f"Exported {len(paths)} patch-target classes; {hits} matching Smali lines.")
+          PY
+
+      - name: Upload analysis evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-app-ads-analysis
+          path: analysis-output/
+          if-no-files-found: error
+          retention-days: 7
