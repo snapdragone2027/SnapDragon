@@ -1,3 +1,5 @@
+-- Additive campaign-schema reconciliation for environments still on the legacy table.
+-- This is the existing pending migration for production; do not add a duplicate 0008.
 -- Link-based media only. No R2 bucket, binding, upload route, or object storage.
 -- starts_at and ends_at already exist in the live platform_ad_campaigns table,
 -- so this migration preserves them rather than attempting duplicate ALTER TABLEs.
