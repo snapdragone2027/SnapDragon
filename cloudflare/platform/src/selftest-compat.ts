@@ -17,6 +17,7 @@ export async function runSelfTestCompat(env: Env, dispatch: Dispatch): Promise<R
 
   // The base test creates a synthetic 100k admin. Verify the same legacy format
   // and confirm out-of-range hashes are rejected without invoking deriveBits.
+  const origin = "https://selftest.invalid";
   const legacyEmail = `selftest-legacy-${crypto.randomUUID()}@example.invalid`;
   const legacyPassword = `Legacy-Test-${crypto.randomUUID()}-Aa9!`;
   const adminId = crypto.randomUUID();
@@ -33,7 +34,6 @@ export async function runSelfTestCompat(env: Env, dispatch: Dispatch): Promise<R
     await env.DB.prepare(
       "INSERT INTO platform_admins (admin_id, email, password_hash, status) VALUES (?1, ?2, ?3, 'active')"
     ).bind(adminId, legacyEmail, encoded).run();
-    const origin = "https://selftest.invalid";
     const login = await dispatch(new Request(new URL("/api/admin/login", origin), {
       method: "POST",
       headers: { "Origin": origin, "Content-Type": "application/json" },
