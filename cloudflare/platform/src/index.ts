@@ -40,8 +40,7 @@ function withHeaders(response: Response, origin?: string, allowedOrigin?: string
   });
 }
 
-export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+async function handleRequest(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") ?? undefined;
     const allowedOrigin = env.DASHBOARD_ORIGIN;
@@ -196,4 +195,5 @@ export default {
 
     return withHeaders(await env.ASSETS.fetch(request), origin, allowedOrigin);
   }
-} satisfies ExportedHandler<Env>;
+
+export default { fetch: handleRequest } satisfies ExportedHandler<Env>;

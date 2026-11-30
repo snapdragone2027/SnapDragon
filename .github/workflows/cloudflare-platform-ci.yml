@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - cloudflare/snapdragon-platform-foundation
+      - feature/ads-admin
     paths:
       - "cloudflare/platform/**"
       - ".github/workflows/cloudflare-platform-ci.yml"
@@ -143,22 +144,48 @@ jobs:
           PY
       - name: Apply migrations to local D1 only
         run: npx wrangler d1 migrations apply snapdragon-cloud-control-plane --local
-      - name: Smoke-test local Wrangler dev (no production deployment)
+      - name: Configure local-only admin test secrets
+        run: |
+          cat > .dev.vars <<'VARS'
+          DASHBOARD_ORIGIN="https://127.0.0.1:8787"
+          BOOTSTRAP_SECRET="local-ci-bootstrap-secret-0123456789-abcdef"
+          VARS
+      - name: Smoke-test local Wrangler dev and ad lifecycle (no production deployment)
         shell: bash
         run: |
           set -euo pipefail
-          npx wrangler dev --local --ip 127.0.0.1 --port 8787 > /tmp/snapdragon-wrangler.log 2>&1 &
+          npx wrangler dev --local --local-protocol https --ip 127.0.0.1 --port 8787 > /tmp/snapdragon-wrangler.log 2>&1 &
           server_pid=$!
           cleanup() { kill "$server_pid" 2>/dev/null || true; }
           trap cleanup EXIT
-          for attempt in $(seq 1 40); do
+          for attempt in $(seq 1 60); do
             if curl --silent --fail http://127.0.0.1:8787/health >/dev/null; then break; fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then cat /tmp/snapdragon-wrangler.log; exit 1; fi
             sleep 1
           done
-          curl --silent --show-error --fail http://127.0.0.1:8787/health | grep -q '"status":"ok"'
-          curl --silent --show-error --fail http://127.0.0.1:8787/health/database | grep -q '"schema":"ready"'
-          curl --silent --show-error --fail http://127.0.0.1:8787/api/app/config | grep -q '"/api/app/ads"'
-          curl --silent --show-error --fail http://127.0.0.1:8787/api/app/ads | grep -q '"ads"'
-          status=$(curl --silent -o /tmp/admin-ads.json -w '%{http_code}' http://127.0.0.1:8787/api/admin/ads)
+          curl() { command curl --insecure "$@"; }
+          BASE=https://127.0.0.1:8787
+          ORIGIN=https://127.0.0.1:8787
+          curl --silent --show-error --fail "$BASE/health" | grep -q '"status":"ok"'
+          curl --silent --show-error --fail "$BASE/health/database" | grep -q '"schema":"ready"'
+          curl --silent --show-error --fail "$BASE/api/app/config" | grep -q '"/api/app/ads"'
+          curl --silent --show-error --fail "$BASE/api/app/ads" | grep -q '"ads"'
+          status=$(curl --silent -o /tmp/unauthorized.json -w '%{http_code}' "$BASE/api/admin/ads")
           test "$status" = "401"
-          echo "Local Wrangler dev health, D1 schema, public ads, and admin authentication smoke tests passed."
+          curl --silent --show-error --fail -H "Origin: $ORIGIN" -H "X-SnapDragon-Bootstrap: local-ci-bootstrap-secret-0123456789-abcdef" -H 'Content-Type: application/json' -d '{"email":"ci-admin@example.invalid"}' "$BASE/api/admin/bootstrap-invite" > /tmp/invite.json
+          INVITE=$(python -c 'import json; print(json.load(open("/tmp/invite.json"))["invite_token"])')
+          curl --silent --show-error --fail -H "Origin: $ORIGIN" -H 'Content-Type: application/json' -d "{\"email\":\"ci-admin@example.invalid\",\"invite_token\":\"$INVITE\",\"password\":\"CI-Only-Password-12345\"}" "$BASE/api/admin/enroll" >/tmp/enroll.json
+          curl --silent --show-error --fail -c /tmp/snapdragon-cookies -H "Origin: $ORIGIN" -H 'Content-Type: application/json' -d '{"email":"ci-admin@example.invalid","password":"CI-Only-Password-12345"}' "$BASE/api/admin/login" >/tmp/login.json
+          curl --silent --show-error --fail -b /tmp/snapdragon-cookies "$BASE/api/admin/me" | grep -q '"status":"ok"'
+          curl --silent --show-error --fail -b /tmp/snapdragon-cookies -H 'Content-Type: application/json' -d '{"title":"CI ad","type":"banner","placement":"home_top","priority":25,"media_url":"https://example.invalid/ci.png","media_type":"image","target_url":"https://example.invalid/landing","status":"active"}' "$BASE/api/admin/ads" >/tmp/ad-create.json
+          AD_ID=$(python -c 'import json; print(json.load(open("/tmp/ad-create.json"))["id"])')
+          curl --silent --show-error --fail -b /tmp/snapdragon-cookies -X PUT -H 'Content-Type: application/json' -d '{"title":"CI ad updated","priority":30,"status":"active"}' "$BASE/api/admin/ads/$AD_ID" >/tmp/ad-update.json
+          curl --silent --show-error --fail "$BASE/api/app/ads" | python -c 'import json,sys; d=json.load(sys.stdin); assert any(a["id"]=="'"$AD_ID"'" and a["title"]=="CI ad updated" for a in d["ads"])'
+          curl --silent --show-error --fail -X POST "$BASE/api/app/ads/$AD_ID/impression" | grep -q '"status":"ok"'
+          curl --silent --show-error --fail -X POST "$BASE/api/app/ads/$AD_ID/click" | grep -q '"status":"ok"'
+          curl --silent --show-error --fail -b /tmp/snapdragon-cookies "$BASE/api/admin/ads" | python -c 'import json,sys; d=json.load(sys.stdin); a=next(x for x in d["ads"] if x["id"]=="'"$AD_ID"'"); assert a["impressions"]==1 and a["clicks"]==1'
+          curl --silent --show-error --fail -b /tmp/snapdragon-cookies -X DELETE "$BASE/api/admin/ads/$AD_ID" >/tmp/ad-archive.json
+          curl --silent --show-error --fail -b /tmp/snapdragon-cookies "$BASE/api/admin/ads" | python -c 'import json,sys; d=json.load(sys.stdin); a=next(x for x in d["ads"] if x["id"]=="'"$AD_ID"'"); assert a["status"]=="archived"'
+          if grep -q 'function preview()' dashboard/app.js && grep -q "media-src 'self' https:" src/index.ts; then echo "Admin media preview code and HTTPS media CSP verified"; else exit 1; fi
+          echo "PASS: local Wrangler health, D1 schema, admin login, create, update, public delivery, impression, click, archive, and media-preview wiring."
+          rm -f .dev.vars
