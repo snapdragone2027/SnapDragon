@@ -1,7 +1,6 @@
 name = "snapdragon-ads-test"
 main = "src/index.ts"
 compatibility_date = "2025-11-25"
-workers_dev = true
 
 [vars]
 DASHBOARD_ORIGIN = "https://snapdragon-ads-test.bbtt77290.workers.dev"
