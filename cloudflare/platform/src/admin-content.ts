@@ -171,8 +171,8 @@ export async function handleAdminContent(request: Request, env: Env, pathname: s
     const contentType=request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase()??"";
     const allowed=new Set(["image/jpeg","image/png","image/webp","image/gif","video/mp4","video/webm"]);
     if(!allowed.has(contentType))return json({error:"unsupported_media_type"},415);
-    const length=Number(request.headers.get("Content-Length")??"0");
-    if(length<1||length>20*1024*1024)return json({error:"media_size_limit_20mb"},413);
+    const lengthHeader=request.headers.get("Content-Length");
+    if(lengthHeader&&(!/^\d+$/.test(lengthHeader)||Number(lengthHeader)>20*1024*1024))return json({error:"media_size_limit_20mb"},413);
     const bytes=await request.arrayBuffer();
     if(bytes.byteLength<1||bytes.byteLength>20*1024*1024)return json({error:"media_size_limit_20mb"},413);
     const extension=contentType.split("/")[1].replace("jpeg","jpg");
