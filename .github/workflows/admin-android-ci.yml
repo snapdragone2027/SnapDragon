@@ -3,6 +3,7 @@ name: SnapDragon Admin Android CI
 on:
   push:
     branches:
+      - main
       - admin/snapdragon-control-center
     paths:
       - "admin-android/**"
