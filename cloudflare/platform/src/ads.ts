@@ -141,6 +141,10 @@ const ACTIVE_WHERE = `status = 'active'
 
 export async function handleAds(request: Request, env: Env, pathname: string): Promise<Response | null> {
   if (pathname === "/api/app/ads" && request.method === "GET") {
+    const setting = await env.DB.prepare(
+      "SELECT setting_value FROM platform_app_settings WHERE setting_key='ads_enabled'"
+    ).first<{ setting_value: string }>();
+    if (setting?.setting_value === "false") return json({ status: "ok", ads: [] });
     const result = await env.DB.prepare(
       `SELECT campaign_id AS id, title, message, placement, target_url, media_url, media_type, ad_format AS type, priority
        FROM platform_ad_campaigns WHERE ${ACTIVE_WHERE}
