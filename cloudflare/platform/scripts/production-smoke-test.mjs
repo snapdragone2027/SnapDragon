@@ -43,7 +43,7 @@ await checkGet("/health", 200);
 await checkGet("/health/database", 200);
 await checkGet("/api/app/config", 200);
 await checkGet("/api/app/ads", 200);
-await checkGet("/api/app/release", 503);
+await checkGet("/api/app/release", 200);
 await checkGet("/__selftest", 404);
 await checkWrongPassword();
 console.log("Production smoke test passed: all endpoints returned the expected status in 3 consecutive requests.");
