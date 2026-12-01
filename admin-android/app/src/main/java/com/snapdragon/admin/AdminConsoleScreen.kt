@@ -228,7 +228,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     )
     if(showRelease)AlertDialog(onDismissRequest={showRelease=false},title={Text("إضافة إصدار")},
         text={Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState())){
-            OutlinedTextField(releaseApp,{releaseApp=it},label={Text("com.snapdragon.admin أو com.snapdragon.client")})
+            OutlinedTextField(releaseApp,{releaseApp=it},label={Text("com.snapdragon.admin أو com.snapdragon.customer")})
             OutlinedTextField(releaseVersion,{releaseVersion=it},label={Text("رقم الإصدار")})
             OutlinedTextField(releaseCode,{releaseCode=it},label={Text("Version code")})
             OutlinedTextField(releaseUrl,{releaseUrl=it},label={Text("رابط APK HTTPS")})
