@@ -15,3 +15,7 @@ binding = "DB"
 database_name = "snapdragon-cloud-control-plane"
 database_id = "8362dc50-794f-4e15-8a92-f3609b311719"
 migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "snapdragon-admin-media"
