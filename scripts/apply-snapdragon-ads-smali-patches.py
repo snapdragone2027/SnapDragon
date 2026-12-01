@@ -38,7 +38,7 @@ def replace_in_method(relative_path: str, signature: str, old: str, new: str) ->
     if not path.is_file():
         raise SystemExit(f"Required Smali file is missing: {relative_path}")
     source = path.read_text(encoding="utf-8")
-    matches = list(re.finditer(r"(?m)^" + re.escape(signature) + r"\\s*$", source))
+    matches = list(re.finditer(r"(?m)^" + re.escape(signature) + r"\s*$", source))
     if len(matches) != 1:
         raise SystemExit(
             f"Expected exactly one {signature!r} in {relative_path}, found {len(matches)}"
@@ -112,7 +112,7 @@ for required in (clean_activity, splash_activity, explore_activity, listener, sw
 switch_text = (root / switch_map).read_text(encoding="utf-8")
 finish_pos = switch_text.find("TaskStatus;->FINISH")
 if finish_pos < 0 or not re.search(
-    r"const/4\\s+\\w+,\\s*0x2[\\s\\S]{0,120}?aput",
+    r"const/4\s+\w+,\s*0x2[\s\S]{0,120}?aput",
     switch_text[finish_pos:finish_pos + 320],
 ):
     raise SystemExit("TaskStatus.FINISH is not verified as switch-map case 2")
@@ -132,7 +132,7 @@ splash_bypass = """    instance-of v0, p0, Lcom/snaptube/premium/activity/CleanS
     return-void
 
     :snapdragon_continue_splash"""
-replace_in_method(splash_activity, splash_signature, base_on_create, base_on_create + "\\n" + splash_bypass)
+replace_in_method(splash_activity, splash_signature, base_on_create, base_on_create + "\n" + splash_bypass)
 
 # Interstitial only in the verified FINISH switch branch (case 2). Require a live,
 # resumed Fragment/Activity. SnapDragonAds also enforces an atomic 3-minute placement cooldown.
