@@ -33,7 +33,7 @@ def replace_method(relative_path: str, signature: str, replacement: str) -> None
 def no_op(relative_path: str, signature: str) -> None:
     replace_method(relative_path, signature, signature + "\n    .locals 0\n\n    return-void\n.end method")
 
-# Stop Pangle mediation before any network SDK adapter is instantiated.
+# Stop Pangle mediation entry points before they create or load Pangle ad objects.
 pangle = "smali_classes2/com/bytedance/sdk/openadsdk/adapter/PangleMediationAdapter.smali"
 for signature in (
     ".method public loadAppOpenAd(Lcom/bytedance/sdk/openadsdk/mediation/adapter/appopenad/PAGMAppOpenAdConfiguration;Lcom/bytedance/sdk/openadsdk/mediation/adapter/PAGMAdLoadCallback;)V",
