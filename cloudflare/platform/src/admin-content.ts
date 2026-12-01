@@ -46,7 +46,16 @@ const safeHttps = (v: unknown) => {
 };
 
 export async function handleAdminContent(request: Request, env: Env, pathname: string): Promise<Response | null> {
-  if (!pathname.startsWith("/api/admin/")) return null;
+  const isAdminContentRoute =
+    pathname === "/api/admin/overview" ||
+    pathname === "/api/admin/users" ||
+    /^\/api\/admin\/users\/[A-Za-z0-9-]{1,64}$/.test(pathname) ||
+    pathname === "/api/admin/notifications" ||
+    /^\/api\/admin\/notifications\/[A-Za-z0-9-]{1,64}$/.test(pathname) ||
+    pathname === "/api/admin/releases" ||
+    /^\/api\/admin\/releases\/[A-Za-z0-9-]{1,64}$/.test(pathname) ||
+    pathname === "/api/admin/settings";
+  if (!isAdminContentRoute) return null;
   const admin = await currentAdmin(request, env);
   if (!admin) return json({ error: "unauthorized" }, 401);
 
