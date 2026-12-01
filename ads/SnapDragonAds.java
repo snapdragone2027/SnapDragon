@@ -319,12 +319,15 @@ public final class SnapDragonAds {
 
     /** Show a full-screen interstitial at a caller-selected natural transition. */
     public static void showInterstitial(final Activity activity, final String placement) {
-        if (activity == null || activity.isFinishing() || placement == null
-                || placement.length() == 0) return;
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()
+                || placement == null || placement.length() == 0) return;
         final long now = System.currentTimeMillis();
-        Long last = LAST_INTERSTITIAL.get(placement);
-        if (last != null && now - last.longValue() < INTERSTITIAL_COOLDOWN_MS) return;
-        LAST_INTERSTITIAL.put(placement, Long.valueOf(now));
+        // Serialize the check-and-set so concurrent FINISH callbacks cannot both pass.
+        synchronized (LAST_INTERSTITIAL) {
+            Long last = LAST_INTERSTITIAL.get(placement);
+            if (last != null && now - last.longValue() < INTERSTITIAL_COOLDOWN_MS) return;
+            LAST_INTERSTITIAL.put(placement, Long.valueOf(now));
+        }
 
         IO.execute(new Runnable() {
             @Override public void run() {
