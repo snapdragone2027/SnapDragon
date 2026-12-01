@@ -166,7 +166,7 @@ export async function handleAdminContent(request: Request, env: Env, pathname: s
     const body=await bodyObject(request);
     const allowed=new Set(["maintenance_mode","maintenance_message","ads_enabled","allow_registration","force_update"]);
     if(!body||Object.keys(body).length===0||Object.keys(body).some(k=>!allowed.has(k)))return json({error:"invalid_settings"},400);
-    const statements=[];
+    const statements: D1PreparedStatement[] = [];
     for(const [key,value] of Object.entries(body)){
       if(["maintenance_mode","ads_enabled","allow_registration","force_update"].includes(key)&&typeof value!=="boolean")return json({error:"invalid_setting_value",key},400);
       if(key==="maintenance_message"&&(typeof value!=="string"||value.length>500))return json({error:"invalid_setting_value",key},400);
