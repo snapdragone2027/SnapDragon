@@ -38,6 +38,27 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
         val provisioningUri: String, val provisioningSecret: String,
     )
 
+    suspend fun bootstrapOwner(email: String, password: String, bootstrapSecret: String) = withContext(Dispatchers.IO) {
+        val normalizedEmail = email.trim().lowercase()
+        require(normalizedEmail.contains("@")) { "اكتب بريدًا إلكترونيًا صحيحًا." }
+        require(password.length >= 12) { "كلمة المرور يجب ألا تقل عن 12 حرفًا." }
+        require(bootstrapSecret.length >= 32) { "رمز التهيئة يجب أن يكون 32 حرفًا على الأقل." }
+        val invite = request(
+            "/api/admin/bootstrap-invite",
+            "POST",
+            JSONObject().put("email", normalizedEmail),
+            null,
+            mapOf("X-SnapDragon-Bootstrap" to bootstrapSecret),
+        )
+        val token = invite.getString("invite_token")
+        request(
+            "/api/admin/enroll",
+            "POST",
+            JSONObject().put("email", normalizedEmail).put("invite_token", token).put("password", password),
+            null,
+        )
+    }
+
     suspend fun prepareLogin(context: Context, email: String, password: String): LoginPreparation = withContext(Dispatchers.IO) {
         require(email.isNotBlank()) { "اكتب البريد الإلكتروني" }
         require(password.isNotEmpty()) { "اكتب كلمة المرور" }
@@ -156,7 +177,7 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
     private fun post(path: String, body: JSONObject, bearer: String? = null): JSONObject = request(path, "POST", body, bearer)
     private fun get(path: String, bearer: String): JSONObject = request(path, "GET", null, bearer)
 
-    private fun request(path: String, method: String, body: JSONObject?, bearer: String?): JSONObject {
+    private fun request(path: String, method: String, body: JSONObject?, bearer: String?, extraHeaders: Map<String, String> = emptyMap()): JSONObject {
         val origin = baseUrl.trim().trimEnd('/')
         require(origin.startsWith("https://", ignoreCase = true)) { "عنوان السيرفر الآمن غير مضبوط" }
         val parsed = URL(origin)
@@ -168,6 +189,7 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
             // Cloudflare only accepts bootstrap/login requests from the configured
             // SnapDragon Admin origin. This is a public origin value, not a secret.
             setRequestProperty("Origin", BuildConfig.ADMIN_DASHBOARD_ORIGIN)
+            extraHeaders.forEach { (name, value) -> setRequestProperty(name, value) }
             if (body != null) { doOutput = true; setRequestProperty("Content-Type", "application/json; charset=utf-8") }
             if (!bearer.isNullOrBlank()) setRequestProperty("Authorization", "Bearer $bearer")
             useCaches = false
