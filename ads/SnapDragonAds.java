@@ -46,7 +46,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * never block the caller's UI thread or app navigation.
  */
 public final class SnapDragonAds {
-    private static final String API = "https://snapdragon.bbtt77290.workers.dev";
+    private static final String ADS_CONFIG_ASSET = "snapdragon_ads_config.json";
+    private static final String BANNER_TAG_PREFIX = "snapdragon_ads_banner:";
     private static final int CONNECT_TIMEOUT_MS = 1800;
     private static final int READ_TIMEOUT_MS = 2200;
     private static final int MAX_JSON_BYTES = 256 * 1024;
@@ -100,11 +101,45 @@ public final class SnapDragonAds {
         }
     }
 
-    private static List<Ad> fetchAds() {
+    private static String serverBase(Context context) {
+        if (context == null) return "";
+        InputStream input = null;
+        try {
+            input = context.getAssets().open(ADS_CONFIG_ASSET);
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            byte[] buffer = new byte[1024];
+            int total = 0;
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                total += count;
+                if (total > 4096) return "";
+                output.write(buffer, 0, count);
+            }
+            JSONObject config = new JSONObject(new String(output.toByteArray(), "UTF-8"));
+            String base = config.optString("server_url", "").trim();
+            if (base.length() == 0 || base.length() > 512) return "";
+            Uri uri = Uri.parse(base);
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
+                    || uri.getUserInfo() != null || uri.getQuery() != null
+                    || uri.getFragment() != null) return "";
+            String path = uri.getPath();
+            if (path != null && path.length() > 0 && !"/".equals(path)) return "";
+            while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+            return base;
+        } catch (Throwable ignored) {
+            return "";
+        } finally {
+            try { if (input != null) input.close(); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static List<Ad> fetchAds(Context context) {
         HttpURLConnection connection = null;
         InputStream input = null;
         try {
-            connection = (HttpURLConnection) new URL(API + "/api/app/ads").openConnection();
+            String api = serverBase(context);
+            if (api.length() == 0) return new ArrayList<Ad>();
+            connection = (HttpURLConnection) new URL(api + "/api/app/ads").openConnection();
             connection.setRequestMethod("GET");
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
             connection.setReadTimeout(READ_TIMEOUT_MS);
@@ -154,13 +189,15 @@ public final class SnapDragonAds {
         return null;
     }
 
-    private static void postEvent(final String adId, final String event) {
+    private static void postEvent(final Context context, final String adId, final String event) {
         if (adId == null || !adId.matches("[A-Za-z0-9-]{1,64}")) return;
         IO.execute(new Runnable() {
             @Override public void run() {
                 HttpURLConnection connection = null;
                 try {
-                    URL url = new URL(API + "/api/app/ads/" + adId + "/" + event);
+                    String api = serverBase(context);
+                    if (api.length() == 0) return;
+                    URL url = new URL(api + "/api/app/ads/" + adId + "/" + event);
                     connection = (HttpURLConnection) url.openConnection();
                     connection.setRequestMethod("POST");
                     connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
@@ -184,30 +221,37 @@ public final class SnapDragonAds {
         if (context == null || host == null || placement == null || placement.length() == 0) return;
         IO.execute(new Runnable() {
             @Override public void run() {
-                final Ad ad = select(fetchAds(), placement, false);
+                final Ad ad = select(fetchAds(context), placement, false);
                 if (ad == null) return;
                 try {
                     host.post(new Runnable() {
                         @Override public void run() {
                             try {
                                 if (!host.isAttachedToWindow() || host.getWindowToken() == null) return;
+                                final String tag = BANNER_TAG_PREFIX + placement;
+                                if (host.findViewWithTag(tag) != null) return;
+                                final FrameLayout slot = new FrameLayout(context);
+                                slot.setTag(tag);
                                 final View banner = createBanner(context, ad);
+                                slot.addView(banner, new FrameLayout.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ViewGroup.LayoutParams.MATCH_PARENT));
                                 ViewGroup.LayoutParams params = new ViewGroup.LayoutParams(
                                         ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 176));
                                 final AtomicBoolean counted = new AtomicBoolean(false);
                                 banner.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                                     @Override public void onViewAttachedToWindow(View view) {
                                         if (view.isShown() && counted.compareAndSet(false, true)) {
-                                            postEvent(ad.id, "impression");
+                                            postEvent(context, ad.id, "impression");
                                         }
                                     }
                                     @Override public void onViewDetachedFromWindow(View view) {}
                                 });
-                                host.addView(banner, params);
+                                host.addView(slot, params);
                                 banner.post(new Runnable() {
                                     @Override public void run() {
                                         if (banner.isShown() && counted.compareAndSet(false, true)) {
-                                            postEvent(ad.id, "impression");
+                                            postEvent(context, ad.id, "impression");
                                         }
                                     }
                                 });
@@ -284,7 +328,7 @@ public final class SnapDragonAds {
 
         IO.execute(new Runnable() {
             @Override public void run() {
-                final Ad ad = select(fetchAds(), placement, true);
+                final Ad ad = select(fetchAds(activity), placement, true);
                 if (ad == null) {
                     LAST_INTERSTITIAL.remove(placement);
                     return;
@@ -383,7 +427,7 @@ public final class SnapDragonAds {
         }
         dialog.setOnShowListener(null);
         dialog.show();
-        postEvent(ad.id, "impression");
+        postEvent(activity, ad.id, "impression");
     }
 
     private static void addMedia(final Context context, final FrameLayout target,
@@ -449,7 +493,7 @@ public final class SnapDragonAds {
 
     private static void openAd(Context context, Ad ad) {
         if (ad == null || ad.targetUrl.length() == 0) return;
-        postEvent(ad.id, "click");
+        postEvent(context, ad.id, "click");
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(ad.targetUrl));
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
