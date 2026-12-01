@@ -16,16 +16,31 @@ if [[ -z "${SNAPDRAGON_KEY_PASSWORD:-}" ]]; then
   export SNAPDRAGON_KEY_PASSWORD="$SNAPDRAGON_KEYSTORE_PASSWORD"
 fi
 
-ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android-sdk}}"
+if [[ -z "${ANDROID_HOME:-}" && -n "${ANDROID_SDK_ROOT:-}" ]]; then
+  ANDROID_HOME="$ANDROID_SDK_ROOT"
+fi
+if [[ -z "${ANDROID_HOME:-}" && -n "${PREFIX:-}" ]]; then
+  ANDROID_HOME="$PREFIX/opt/android-sdk"
+fi
+ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"
 ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
 export ANDROID_HOME ANDROID_SDK_ROOT
 
-for command_name in apktool patch python3 javac jar unzip; do
+for command_name in java patch python3 javac jar unzip sha256sum sed find sort; do
   command -v "$command_name" >/dev/null 2>&1 || {
     echo "Required command not found: $command_name" >&2
     exit 1
   }
 done
+
+if [[ -n "${APKTOOL_JAR:-}" ]]; then
+  test -f "$APKTOOL_JAR" || { echo "APKTOOL_JAR not found: $APKTOOL_JAR" >&2; exit 1; }
+else
+  command -v apktool >/dev/null 2>&1 || {
+    echo "apktool not found. Install Termux apktool or set APKTOOL_JAR." >&2
+    exit 1
+  }
+fi
 
 BUILD_TOOLS_ROOT="$ANDROID_HOME/build-tools"
 if [[ -z "${ANDROID_BUILD_TOOLS_VERSION:-}" ]]; then
@@ -42,6 +57,11 @@ if [[ -z "${ANDROID_JAR:-}" ]]; then
   fi
 fi
 : "${ANDROID_JAR:?No Android platform android.jar found; set ANDROID_JAR}"
+
+# Prefer Termux-native tools from PATH; SDK ELF binaries may not run on Android's bionic libc.
+D8="${D8:-$(command -v d8 2>/dev/null || true)}"
+ZIPALIGN="${ZIPALIGN:-$(command -v zipalign 2>/dev/null || true)}"
+APKSIGNER="${APKSIGNER:-$(command -v apksigner 2>/dev/null || true)}"
 D8="${D8:-$BUILD_TOOLS/d8}"
 ZIPALIGN="${ZIPALIGN:-$BUILD_TOOLS/zipalign}"
 APKSIGNER="${APKSIGNER:-$BUILD_TOOLS/apksigner}"
@@ -55,8 +75,17 @@ test -x "$D8" || { echo "D8 is not executable: $D8" >&2; exit 1; }
 test -x "$ZIPALIGN" || { echo "zipalign is not executable: $ZIPALIGN" >&2; exit 1; }
 test -x "$APKSIGNER" || { echo "apksigner is not executable: $APKSIGNER" >&2; exit 1; }
 
-export ANDROID_BUILD_TOOLS_VERSION ANDROID_JAR D8 ZIPALIGN APKSIGNER
+SNAPDRAGON_AAPT2="${SNAPDRAGON_AAPT2:-$(command -v aapt2 2>/dev/null || true)}"
+if [[ -n "${PREFIX:-}" && -z "$SNAPDRAGON_AAPT2" ]]; then
+  echo "Termux native aapt2 not found. Install it with: pkg install aapt2" >&2
+  exit 1
+fi
+if [[ -n "$SNAPDRAGON_AAPT2" ]]; then
+  test -x "$SNAPDRAGON_AAPT2" || { echo "AAPT2 is not executable: $SNAPDRAGON_AAPT2" >&2; exit 1; }
+  export SNAPDRAGON_AAPT2
+fi
 
+export ANDROID_BUILD_TOOLS_VERSION ANDROID_JAR D8 ZIPALIGN APKSIGNER APKTOOL_JAR
 certificate_sha256() {
   local apk="$1"
   local report digest
