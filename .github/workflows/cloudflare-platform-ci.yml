@@ -78,7 +78,7 @@ jobs:
           if missing:
               raise SystemExit(f"Missing schema objects: {sorted(missing)}")
           campaign_columns = {row[1] for row in db.execute("PRAGMA table_info(platform_ad_campaigns)")}
-          expected_campaign_columns = {"starts_at", "ends_at", "media_url", "media_type", "ad_format", "priority", "impressions", "clicks"}
+          expected_campaign_columns = {"starts_at", "ends_at", "media_url", "media_type", "ad_format", "priority", "impressions", "clicks", "advertiser_name", "source_type", "provider_name", "campaign_ref"}
           if not expected_campaign_columns.issubset(campaign_columns):
               raise SystemExit(f"Missing ad campaign columns: {sorted(expected_campaign_columns - campaign_columns)}")
           db.execute("INSERT INTO platform_ad_campaigns (campaign_id,title,media_url,media_type,ad_format,priority) VALUES ('ad-test','CI ad','https://example.invalid/ad.png','image','banner',10)")
