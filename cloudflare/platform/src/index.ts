@@ -140,7 +140,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
 
     if (url.pathname === "/api/app/release" && request.method === "GET") {
       const managedRelease = await env.DB.prepare(
-        "SELECT version_name, apk_url, sha256, release_notes FROM platform_app_releases WHERE application_id='com.snapdragon.client' AND status='published' ORDER BY version_code DESC LIMIT 1"
+        "SELECT version_name, apk_url, sha256, release_notes FROM platform_app_releases WHERE application_id='com.snapdragon.customer' AND status='published' ORDER BY version_code DESC LIMIT 1"
       ).first<{ version_name: string; apk_url: string; sha256: string; release_notes: string }>();
       const version = managedRelease?.version_name?.trim() || env.UPDATE_VERSION?.trim();
       const apkUrl = managedRelease?.apk_url?.trim() || env.UPDATE_APK_URL?.trim();
