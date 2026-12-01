@@ -43,11 +43,13 @@ else
 fi
 
 BUILD_TOOLS_ROOT="$ANDROID_HOME/build-tools"
-if [[ -z "${ANDROID_BUILD_TOOLS_VERSION:-}" ]]; then
+if [[ -z "${ANDROID_BUILD_TOOLS_VERSION:-}" && -d "$BUILD_TOOLS_ROOT" ]]; then
   ANDROID_BUILD_TOOLS_VERSION="$(find "$BUILD_TOOLS_ROOT" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sed 's#.*/##' | sort -V | tail -n 1)"
 fi
-: "${ANDROID_BUILD_TOOLS_VERSION:?No Android Build-Tools version found under $BUILD_TOOLS_ROOT}"
-BUILD_TOOLS="$BUILD_TOOLS_ROOT/$ANDROID_BUILD_TOOLS_VERSION"
+BUILD_TOOLS=""
+if [[ -n "${ANDROID_BUILD_TOOLS_VERSION:-}" ]]; then
+  BUILD_TOOLS="$BUILD_TOOLS_ROOT/$ANDROID_BUILD_TOOLS_VERSION"
+fi
 
 if [[ -z "${ANDROID_JAR:-}" ]]; then
   if [[ -f "$ANDROID_HOME/platforms/android-35/android.jar" ]]; then
@@ -58,27 +60,16 @@ if [[ -z "${ANDROID_JAR:-}" ]]; then
 fi
 : "${ANDROID_JAR:?No Android platform android.jar found; set ANDROID_JAR}"
 
-# On Termux, require native alignment/signing tools instead of falling back to host SDK ELF binaries.
-if [[ -n "${PREFIX:-}" ]]; then
-  command -v zipalign >/dev/null 2>&1 || {
-    echo "Termux zipalign is missing. Install it with: pkg install zipalign" >&2
-    exit 1
-  }
-  command -v apksigner >/dev/null 2>&1 || {
-    echo "Termux apksigner is missing. Install it with: pkg install apksigner" >&2
-    exit 1
-  }
-fi
-# Prefer Termux-native tools from PATH; SDK ELF binaries may not run on Android's bionic libc.
+# Prefer native Termux tools from PATH, then fall back to the selected SDK Build-Tools.
 D8="${D8:-$(command -v d8 2>/dev/null || true)}"
 ZIPALIGN="${ZIPALIGN:-$(command -v zipalign 2>/dev/null || true)}"
 APKSIGNER="${APKSIGNER:-$(command -v apksigner 2>/dev/null || true)}"
 D8="${D8:-$BUILD_TOOLS/d8}"
 ZIPALIGN="${ZIPALIGN:-$BUILD_TOOLS/zipalign}"
 APKSIGNER="${APKSIGNER:-$BUILD_TOOLS/apksigner}"
-for tool_path in "$ANDROID_JAR" "$D8" "$ZIPALIGN" "$APKSIGNER"; do
+for tool_path in "$D8" "$ZIPALIGN" "$APKSIGNER"; do
   test -f "$tool_path" || {
-    echo "Android SDK tool/file not found: $tool_path" >&2
+    echo "Android SDK tool not found: $tool_path" >&2
     exit 1
   }
 done
