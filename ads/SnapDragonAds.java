@@ -1,0 +1,462 @@
+package com.snapdragon.customer.ads;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.VideoView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * First-party SnapDragon ad client and presentation layer.
+ *
+ * Public entry points:
+ *   loadBanner(context, host, placement)
+ *   showInterstitial(activity, placement)
+ *
+ * All network/media failures are deliberately fail-open: they are swallowed and
+ * never block the caller's UI thread or app navigation.
+ */
+public final class SnapDragonAds {
+    private static final String API = "https://snapdragon.bbtt77290.workers.dev";
+    private static final int CONNECT_TIMEOUT_MS = 1800;
+    private static final int READ_TIMEOUT_MS = 2200;
+    private static final int MAX_JSON_BYTES = 256 * 1024;
+    private static final int MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+    private static final ExecutorService IO = Executors.newFixedThreadPool(2);
+    private static final ConcurrentHashMap<String, Long> LAST_INTERSTITIAL =
+            new ConcurrentHashMap<String, Long>();
+    private static final long INTERSTITIAL_COOLDOWN_MS = 3 * 60 * 1000L;
+
+    private SnapDragonAds() {}
+
+    private static final class Ad {
+        String id;
+        String title;
+        String message;
+        String placement;
+        String mediaUrl;
+        String mediaType;
+        String targetUrl;
+        String type;
+
+        static Ad fromJson(JSONObject value) {
+            Ad ad = new Ad();
+            ad.id = value.optString("id", "");
+            ad.title = value.optString("title", "");
+            ad.message = value.optString("message", "");
+            ad.placement = value.optString("placement", "");
+            ad.mediaUrl = https(value.optString("media_url", ""));
+            ad.mediaType = value.optString("media_type", "");
+            ad.targetUrl = https(value.optString("target_url", ""));
+            ad.type = value.optString("type", "");
+            if (ad.id.length() == 0 || ad.id.length() > 64) return null;
+            if (ad.title.length() > 160) ad.title = ad.title.substring(0, 160);
+            if (ad.message.length() > 2000) ad.message = ad.message.substring(0, 2000);
+            if (!"image".equals(ad.mediaType) && !"video".equals(ad.mediaType)) {
+                ad.mediaType = "";
+            }
+            return ad;
+        }
+    }
+
+    private static String https(String value) {
+        if (value == null || value.length() == 0 || value.length() > 2048) return "";
+        try {
+            Uri uri = Uri.parse(value);
+            if (!"https".equalsIgnoreCase(uri.getScheme())) return "";
+            if (uri.getHost() == null || uri.getUserInfo() != null) return "";
+            return uri.toString();
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private static List<Ad> fetchAds() {
+        HttpURLConnection connection = null;
+        InputStream input = null;
+        try {
+            connection = (HttpURLConnection) new URL(API + "/api/app/ads").openConnection();
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            connection.setReadTimeout(READ_TIMEOUT_MS);
+            connection.setUseCaches(false);
+            connection.setInstanceFollowRedirects(false);
+            connection.setRequestProperty("Accept", "application/json");
+            if (connection.getResponseCode() != 200) return new ArrayList<Ad>();
+            input = connection.getInputStream();
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            int total = 0;
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                total += count;
+                if (total > MAX_JSON_BYTES) return new ArrayList<Ad>();
+                output.write(buffer, 0, count);
+            }
+            JSONObject root = new JSONObject(new String(output.toByteArray(), "UTF-8"));
+            JSONArray array = root.optJSONArray("ads");
+            List<Ad> result = new ArrayList<Ad>();
+            if (array == null) return result;
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject item = array.optJSONObject(i);
+                if (item == null) continue;
+                Ad ad = Ad.fromJson(item);
+                if (ad != null) result.add(ad);
+            }
+            return result;
+        } catch (Throwable ignored) {
+            return new ArrayList<Ad>();
+        } finally {
+            try { if (input != null) input.close(); } catch (Throwable ignored) {}
+            try { if (connection != null) connection.disconnect(); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static Ad select(List<Ad> ads, String placement, boolean interstitial) {
+        for (Ad ad : ads) {
+            if (!placement.equals(ad.placement)) continue;
+            if (interstitial) {
+                if ("interstitial".equals(ad.type)) return ad;
+            } else if ("banner".equals(ad.type) || "native".equals(ad.type)
+                    || "video".equals(ad.type)) {
+                return ad;
+            }
+        }
+        return null;
+    }
+
+    private static void postEvent(final String adId, final String event) {
+        if (adId == null || !adId.matches("[A-Za-z0-9-]{1,64}")) return;
+        IO.execute(new Runnable() {
+            @Override public void run() {
+                HttpURLConnection connection = null;
+                try {
+                    URL url = new URL(API + "/api/app/ads/" + adId + "/" + event);
+                    connection = (HttpURLConnection) url.openConnection();
+                    connection.setRequestMethod("POST");
+                    connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+                    connection.setReadTimeout(READ_TIMEOUT_MS);
+                    connection.setUseCaches(false);
+                    connection.setDoOutput(true);
+                    connection.setFixedLengthStreamingMode(0);
+                    connection.getResponseCode();
+                } catch (Throwable ignored) {
+                    // Analytics are best-effort and must never affect navigation.
+                } finally {
+                    try { if (connection != null) connection.disconnect(); } catch (Throwable ignored) {}
+                }
+            }
+        });
+    }
+
+    /** Fetch and attach a banner without blocking the caller. */
+    public static void loadBanner(final Context context, final ViewGroup host,
+                                  final String placement) {
+        if (context == null || host == null || placement == null || placement.length() == 0) return;
+        IO.execute(new Runnable() {
+            @Override public void run() {
+                final Ad ad = select(fetchAds(), placement, false);
+                if (ad == null) return;
+                try {
+                    host.post(new Runnable() {
+                        @Override public void run() {
+                            try {
+                                if (!host.isAttachedToWindow() || host.getWindowToken() == null) return;
+                                final View banner = createBanner(context, ad);
+                                ViewGroup.LayoutParams params = new ViewGroup.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 176));
+                                host.addView(banner, params);
+                                final AtomicBoolean counted = new AtomicBoolean(false);
+                                banner.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                                    @Override public void onViewAttachedToWindow(View view) {
+                                        if (counted.compareAndSet(false, true)) postEvent(ad.id, "impression");
+                                    }
+                                    @Override public void onViewDetachedFromWindow(View view) {}
+                                });
+                                if (banner.getWindowVisibility() == View.VISIBLE
+                                        && counted.compareAndSet(false, true)) {
+                                    postEvent(ad.id, "impression");
+                                }
+                            } catch (Throwable ignored) {}
+                        }
+                    });
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    private static View createBanner(final Context context, final Ad ad) {
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(context, 10), dp(context, 8), dp(context, 10), dp(context, 8));
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(Color.rgb(28, 31, 38));
+        background.setCornerRadius(dp(context, 12));
+        card.setBackground(background);
+
+        FrameLayout media = new FrameLayout(context);
+        LinearLayout.LayoutParams mediaParams = new LinearLayout.LayoutParams(dp(context, 112),
+                ViewGroup.LayoutParams.MATCH_PARENT);
+        mediaParams.rightMargin = dp(context, 10);
+        card.addView(media, mediaParams);
+        addMedia(context, media, ad, false);
+
+        LinearLayout copy = new LinearLayout(context);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        copy.setGravity(Gravity.CENTER_VERTICAL);
+        card.addView(copy, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+
+        TextView title = new TextView(context);
+        title.setText(ad.title);
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(14);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        copy.addView(title);
+
+        if (ad.message.length() > 0) {
+            TextView message = new TextView(context);
+            message.setText(ad.message);
+            message.setTextColor(Color.LTGRAY);
+            message.setTextSize(12);
+            message.setMaxLines(3);
+            copy.addView(message);
+        }
+
+        TextView label = new TextView(context);
+        label.setText("Sponsored");
+        label.setTextColor(Color.rgb(170, 180, 195));
+        label.setTextSize(10);
+        LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        labelParams.topMargin = dp(context, 4);
+        copy.addView(label, labelParams);
+
+        card.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) { openAd(context, ad); }
+        });
+        return card;
+    }
+
+    /** Show a full-screen interstitial at a caller-selected natural transition. */
+    public static void showInterstitial(final Activity activity, final String placement) {
+        if (activity == null || activity.isFinishing() || placement == null
+                || placement.length() == 0) return;
+        final long now = System.currentTimeMillis();
+        Long last = LAST_INTERSTITIAL.get(placement);
+        if (last != null && now - last.longValue() < INTERSTITIAL_COOLDOWN_MS) return;
+        LAST_INTERSTITIAL.put(placement, Long.valueOf(now));
+
+        IO.execute(new Runnable() {
+            @Override public void run() {
+                final Ad ad = select(fetchAds(), placement, true);
+                if (ad == null) {
+                    LAST_INTERSTITIAL.remove(placement);
+                    return;
+                }
+                activity.runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        try {
+                            if (activity.isFinishing() || activity.isDestroyed()) return;
+                            showDialog(activity, ad);
+                        } catch (Throwable ignored) {
+                            LAST_INTERSTITIAL.remove(placement);
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    private static void showDialog(final Activity activity, final Ad ad) {
+        final Dialog dialog = new Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        FrameLayout root = new FrameLayout(activity);
+        root.setBackgroundColor(Color.rgb(12, 14, 18));
+
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER);
+        content.setPadding(dp(activity, 24), dp(activity, 48), dp(activity, 24), dp(activity, 24));
+        FrameLayout.LayoutParams contentParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        root.addView(content, contentParams);
+
+        FrameLayout media = new FrameLayout(activity);
+        content.addView(media, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        addMedia(activity, media, ad, true);
+
+        TextView title = new TextView(activity);
+        title.setText(ad.title);
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(22);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        title.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        titleParams.topMargin = dp(activity, 18);
+        content.addView(title, titleParams);
+
+        if (ad.message.length() > 0) {
+            TextView message = new TextView(activity);
+            message.setText(ad.message);
+            message.setTextColor(Color.LTGRAY);
+            message.setTextSize(15);
+            message.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams messageParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            messageParams.topMargin = dp(activity, 8);
+            content.addView(message, messageParams);
+        }
+
+        TextView sponsored = new TextView(activity);
+        sponsored.setText("Sponsored");
+        sponsored.setTextColor(Color.GRAY);
+        sponsored.setTextSize(11);
+        content.addView(sponsored);
+
+        TextView close = new TextView(activity);
+        close.setText("×");
+        close.setTextColor(Color.WHITE);
+        close.setTextSize(34);
+        close.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams closeParams = new FrameLayout.LayoutParams(dp(activity, 52),
+                dp(activity, 52), Gravity.TOP | Gravity.RIGHT);
+        root.addView(close, closeParams);
+        close.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) { dialog.dismiss(); }
+        });
+
+        root.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                // The media/copy area is clickable through its own listener below.
+            }
+        });
+        content.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) { openAd(activity, ad); dialog.dismiss(); }
+        });
+        media.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) { openAd(activity, ad); dialog.dismiss(); }
+        });
+
+        dialog.setContentView(root);
+        dialog.setCancelable(true);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT);
+        }
+        dialog.setOnShowListener(null);
+        dialog.show();
+        postEvent(ad.id, "impression");
+    }
+
+    private static void addMedia(final Context context, final FrameLayout target,
+                                 final Ad ad, boolean large) {
+        if (ad.mediaUrl.length() == 0) return;
+        if ("video".equals(ad.mediaType)) {
+            try {
+                VideoView video = new VideoView(context);
+                target.addView(video, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                video.setVideoURI(Uri.parse(ad.mediaUrl));
+                video.setOnPreparedListener(player -> {
+                    try {
+                        player.setLooping(true);
+                        player.setVolume(0f, 0f);
+                        player.start();
+                    } catch (Throwable ignored) {}
+                });
+                video.setOnErrorListener((player, what, extra) -> true);
+            } catch (Throwable ignored) {}
+            return;
+        }
+        final ImageView image = new ImageView(context);
+        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        target.addView(image, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        IO.execute(new Runnable() {
+            @Override public void run() {
+                HttpURLConnection connection = null;
+                InputStream input = null;
+                try {
+                    connection = (HttpURLConnection) new URL(ad.mediaUrl).openConnection();
+                    connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+                    connection.setReadTimeout(READ_TIMEOUT_MS);
+                    connection.setInstanceFollowRedirects(false);
+                    connection.setUseCaches(true);
+                    if (connection.getResponseCode() != 200) return;
+                    input = connection.getInputStream();
+                    ByteArrayOutputStream output = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[8192];
+                    int total = 0;
+                    int count;
+                    while ((count = input.read(buffer)) != -1) {
+                        total += count;
+                        if (total > MAX_IMAGE_BYTES) return;
+                        output.write(buffer, 0, count);
+                    }
+                    final Bitmap bitmap = BitmapFactory.decodeByteArray(output.toByteArray(),
+                            0, output.size());
+                    if (bitmap != null) image.post(new Runnable() {
+                        @Override public void run() {
+                            try { image.setImageBitmap(bitmap); } catch (Throwable ignored) {}
+                        }
+                    });
+                } catch (Throwable ignored) {
+                } finally {
+                    try { if (input != null) input.close(); } catch (Throwable ignored) {}
+                    try { if (connection != null) connection.disconnect(); } catch (Throwable ignored) {}
+                }
+            }
+        });
+    }
+
+    private static void openAd(Context context, Ad ad) {
+        if (ad == null || ad.targetUrl.length() == 0) return;
+        postEvent(ad.id, "click");
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(ad.targetUrl));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+        } catch (Throwable ignored) {}
+    }
+
+    private static int dp(Context context, int value) {
+        try {
+            return (int) (value * context.getResources().getDisplayMetrics().density + 0.5f);
+        } catch (Throwable ignored) {
+            return value;
+        }
+    }
+}
