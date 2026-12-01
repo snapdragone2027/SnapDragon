@@ -66,6 +66,20 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     // First-party customer app bootstrap. No Firebase or legacy-provider credentials
     // are returned to the client; the app talks directly to this SnapDragon API.
     if (url.pathname === "/api/app/config" && request.method === "GET") {
+      const settingRows = await env.DB.prepare(
+        "SELECT setting_key, setting_value FROM platform_app_settings"
+      ).all();
+      const appSettings: Record<string, string> = {};
+      for (const row of settingRows.results ?? []) appSettings[String(row.setting_key)] = String(row.setting_value);
+      const adsEnabled = appSettings.ads_enabled !== "false";
+      const appAds = adsEnabled ? (await env.DB.prepare(
+          `SELECT campaign_id AS id, title, ad_format AS type, placement, media_url, media_type, target_url, priority
+           FROM platform_ad_campaigns
+           WHERE status = 'active'
+             AND (starts_at IS NULL OR starts_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+             AND (ends_at IS NULL OR ends_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+           ORDER BY priority DESC, created_at ASC LIMIT 100`
+        ).all()).results ?? [] : [];
       return withHeaders(Response.json({
         app: "SnapDragon",
         api_version: "v1",
@@ -77,14 +91,14 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           release: "/api/app/release",
           ads: "/api/app/ads"
         },
-        ads: (await env.DB.prepare(
-          `SELECT campaign_id AS id, title, ad_format AS type, placement, media_url, media_type, target_url, priority
-           FROM platform_ad_campaigns
-           WHERE status = 'active'
-             AND (starts_at IS NULL OR starts_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-             AND (ends_at IS NULL OR ends_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-           ORDER BY priority DESC, created_at ASC LIMIT 100`
-        ).all()).results ?? [],
+        ads: appAds,
+        settings: {
+          maintenance_mode: appSettings.maintenance_mode === "true",
+          maintenance_message: appSettings.maintenance_message ?? "",
+          ads_enabled: adsEnabled,
+          allow_registration: appSettings.allow_registration !== "false",
+          force_update: appSettings.force_update === "true"
+        },
         capabilities: {
           remote_config: true,
           release_metadata: true,
@@ -98,8 +112,11 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     }
 
     if (url.pathname === "/api/app/release" && request.method === "GET") {
-      const version = env.UPDATE_VERSION?.trim();
-      const apkUrl = env.UPDATE_APK_URL?.trim();
+      const managedRelease = await env.DB.prepare(
+        "SELECT version_name, apk_url, sha256, release_notes FROM platform_app_releases WHERE application_id='com.snapdragon.client' AND status='published' ORDER BY version_code DESC LIMIT 1"
+      ).first<{ version_name: string; apk_url: string; sha256: string; release_notes: string }>();
+      const version = managedRelease?.version_name?.trim() || env.UPDATE_VERSION?.trim();
+      const apkUrl = managedRelease?.apk_url?.trim() || env.UPDATE_APK_URL?.trim();
       if (!version || !apkUrl || !apkUrl.startsWith("https://")) {
         return withHeaders(Response.json({ error: "updates_not_configured" }, { status: 503 }), origin, allowedOrigin);
       }
@@ -108,7 +125,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         package_name: env.CUSTOMER_APP_PACKAGE?.trim() || null,
         version,
         apk_url: apkUrl,
-        notes: env.UPDATE_NOTES ?? ""
+        notes: managedRelease?.release_notes ?? env.UPDATE_NOTES ?? "",
+        sha256: managedRelease?.sha256 ?? null
       }), origin, allowedOrigin);
     }
 
