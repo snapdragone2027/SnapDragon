@@ -56,16 +56,6 @@ def fitted_font(draw, text, max_width, start_size):
     # A missing/fallback font must never abort the APK branding pass.
     return None, None
 
-def fitted_font(draw, text, max_width, start_size):
-    size = start_size
-    while size > 8:
-        font = ImageFont.truetype(str(font_path), size)
-        box = draw.textbbox((0, 0), text, font=font)
-        if box[2] - box[0] <= max_width:
-            return font, box
-        size -= 1
-    raise SystemExit('Could not fit SnapDragon wordmark')
-
 def wordmark_image(width, height, color=(255, 160, 0, 255)):
     image = Image.new('RGBA', (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
