@@ -59,6 +59,20 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
         )
     }
 
+    suspend fun resetOwnerPassword(email: String, newPassword: String, bootstrapSecret: String) = withContext(Dispatchers.IO) {
+        val normalizedEmail = email.trim().lowercase()
+        require(normalizedEmail.contains("@")) { "اكتب بريدًا إلكترونيًا صحيحًا." }
+        require(newPassword.length >= 12) { "كلمة المرور يجب ألا تقل عن 12 حرفًا." }
+        require(bootstrapSecret.length >= 32) { "رمز Cloudflare يجب أن يكون 32 حرفًا على الأقل." }
+        request(
+            "/api/admin/password-reset",
+            "POST",
+            JSONObject().put("email", normalizedEmail).put("new_password", newPassword),
+            null,
+            mapOf("X-SnapDragon-Bootstrap" to bootstrapSecret),
+        )
+    }
+
     suspend fun prepareLogin(context: Context, email: String, password: String): LoginPreparation = withContext(Dispatchers.IO) {
         require(email.isNotBlank()) { "اكتب البريد الإلكتروني" }
         require(password.isNotEmpty()) { "اكتب كلمة المرور" }
