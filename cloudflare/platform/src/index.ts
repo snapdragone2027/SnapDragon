@@ -108,7 +108,6 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           push_notifications: false,
           remote_ads: true,
           notifications: true,
-          push_notifications: false,
           ad_impression_tracking: true,
           ad_click_tracking: true
         }
