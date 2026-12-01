@@ -44,9 +44,12 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     var adSource by remember{mutableStateOf("first_party")}
     var adProvider by remember{mutableStateOf("")}
     var adCampaignRef by remember{mutableStateOf("")}
+    var adStartsAt by remember{mutableStateOf("")}
+    var adEndsAt by remember{mutableStateOf("")}
     var showNotice by remember{mutableStateOf(false)}
     var noticeTitle by remember{mutableStateOf("")}
     var noticeBody by remember{mutableStateOf("")}
+    var noticeScheduledAt by remember{mutableStateOf("")}
     var showRelease by remember{mutableStateOf(false)}
     var releaseApp by remember{mutableStateOf("com.snapdragon.admin")}
     var releaseVersion by remember{mutableStateOf("")}
@@ -79,7 +82,8 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
         adId=a?.id;adTitle=a?.title.orEmpty();adType=a?.type?:"banner";adPlacement=a?.placement?:"home_top"
         adPriority=(a?.priority?:0).toString();adStatus=a?.status?:"paused";adMedia=a?.mediaUrl.orEmpty()
         adMediaType=a?.mediaType?:"image";adTarget=a?.targetUrl.orEmpty();adAdvertiser=a?.advertiserName.orEmpty()
-        adSource=a?.sourceType?:"first_party";adProvider=a?.providerName.orEmpty();adCampaignRef=a?.campaignRef.orEmpty();showAd=true
+        adSource=a?.sourceType?:"first_party";adProvider=a?.providerName.orEmpty();adCampaignRef=a?.campaignRef.orEmpty()
+        adStartsAt=a?.startsAt.orEmpty();adEndsAt=a?.endsAt.orEmpty();showAd=true
     }
     LaunchedEffect(Unit){load("all")}
     Scaffold(
@@ -93,7 +97,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                 Column{Text("SnapDragon Admin",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold);Text("مركز التحكم الخاص • جلسة " + sessionId.take(8),style=MaterialTheme.typography.bodySmall)}
-                TextButton(onClick={load()}){Text("تحديث")}
+                TextButton(onClick={load(if(section=="more")moreSection else section)}){Text("تحديث")}
             }
             if(recoveryCodes.isNotEmpty())Panel("رموز الاسترداد","احفظ الرموز التالية خارج الهاتف؛ لن تظهر مرة أخرى: " + recoveryCodes.joinToString(" • "))
             error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
@@ -121,7 +125,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                         Text("المعلن: "+(a.advertiserName?:"غير محدد")+" • المصدر: "+a.sourceType+" • الشبكة: "+(a.providerName?:"—"),style=MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                             OutlinedButton(onClick={editAd(a)}){Text("تعديل")}
-                            OutlinedButton(onClick={scope.launch{try{api.saveAd(accessToken,a.id,a.title,a.type,a.placement,a.priority,if(a.status=="active")"paused" else "active",a.mediaUrl,a.mediaType,a.targetUrl,a.advertiserName,a.sourceType,a.providerName,a.campaignRef);load("ads")}catch(e:Exception){error=e.message}}}){Text(if(a.status=="active")"إيقاف" else "تشغيل")}
+                            OutlinedButton(onClick={scope.launch{try{api.saveAd(accessToken,a.id,a.title,a.type,a.placement,a.priority,if(a.status=="active")"paused" else "active",a.mediaUrl,a.mediaType,a.targetUrl,a.advertiserName,a.sourceType,a.providerName,a.campaignRef,a.startsAt,a.endsAt);load("ads")}catch(e:Exception){error=e.message}}}){Text(if(a.status=="active")"إيقاف" else "تشغيل")}
                             TextButton(onClick={scope.launch{try{api.archiveAd(accessToken,a.id);load("ads")}catch(e:Exception){error=e.message}}}){Text("أرشفة")}
                         }
                     }}}
@@ -137,7 +141,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                     if(users.isEmpty()&&!busy)Text("لا توجد حسابات مسجلة في قاعدة بيانات المنصة.")
                 }
                 "notices"->{
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("الرسائل والإشعارات",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Button(onClick={noticeTitle="";noticeBody="";showNotice=true}){Text("＋ رسالة")}}
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("الرسائل والإشعارات",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Button(onClick={noticeTitle="";noticeBody="";noticeScheduledAt="";showNotice=true}){Text("＋ رسالة")}}
                     notices.forEach{n->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(n.title,fontWeight=FontWeight.Bold);Status(n.status)}
                         Text(n.body)
@@ -189,14 +193,16 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
             OutlinedTextField(adSource,{adSource=it},label={Text("المصدر: first_party أو third_party أو network")})
             OutlinedTextField(adProvider,{adProvider=it},label={Text("اسم الشبكة أو المزود")})
             OutlinedTextField(adCampaignRef,{adCampaignRef=it},label={Text("معرّف الحملة لدى المعلن")})
+            OutlinedTextField(adStartsAt,{adStartsAt=it},label={Text("بداية العرض ISO-8601 اختياري")})
+            OutlinedTextField(adEndsAt,{adEndsAt=it},label={Text("نهاية العرض ISO-8601 اختياري")})
             OutlinedTextField(adStatus,{adStatus=it},label={Text("active أو paused أو draft")})
         }},
-        confirmButton={Button(enabled=adTitle.isNotBlank()&&adPlacement.isNotBlank(),onClick={scope.launch{try{api.saveAd(accessToken,adId,adTitle,adType,adPlacement,adPriority.toIntOrNull()?:0,adStatus,adMedia.ifBlank{null},adMediaType,adTarget.ifBlank{null},adAdvertiser.ifBlank{null},adSource,adProvider.ifBlank{null},adCampaignRef.ifBlank{null});showAd=false;load("ads");info="تم حفظ الإعلان."}catch(e:Exception){error=e.message}}}){Text("حفظ")}},
+        confirmButton={Button(enabled=adTitle.isNotBlank()&&adPlacement.isNotBlank(),onClick={scope.launch{try{api.saveAd(accessToken,adId,adTitle,adType,adPlacement,adPriority.toIntOrNull()?:0,adStatus,adMedia.ifBlank{null},adMediaType,adTarget.ifBlank{null},adAdvertiser.ifBlank{null},adSource,adProvider.ifBlank{null},adCampaignRef.ifBlank{null},adStartsAt.ifBlank{null},adEndsAt.ifBlank{null});showAd=false;load("ads");info="تم حفظ الإعلان."}catch(e:Exception){error=e.message}}}){Text("حفظ")}},
         dismissButton={TextButton(onClick={showAd=false}){Text("إلغاء")}}
     )
     if(showNotice)AlertDialog(onDismissRequest={showNotice=false},title={Text("رسالة جديدة")},
-        text={Column{OutlinedTextField(noticeTitle,{noticeTitle=it},label={Text("العنوان")});OutlinedTextField(noticeBody,{noticeBody=it},label={Text("نص الرسالة")},minLines=3)}},
-        confirmButton={Button(enabled=noticeTitle.isNotBlank()&&noticeBody.isNotBlank(),onClick={scope.launch{try{api.createNotification(accessToken,noticeTitle,noticeBody);showNotice=false;load("notices");info="تم نشر الرسالة في موجز التطبيق."}catch(e:Exception){error=e.message}}}){Text("نشر")}},
+        text={Column{OutlinedTextField(noticeTitle,{noticeTitle=it},label={Text("العنوان")});OutlinedTextField(noticeBody,{noticeBody=it},label={Text("نص الرسالة")},minLines=3);OutlinedTextField(noticeScheduledAt,{noticeScheduledAt=it},label={Text("موعد النشر ISO-8601 اختياري")})}},
+        confirmButton={Button(enabled=noticeTitle.isNotBlank()&&noticeBody.isNotBlank(),onClick={scope.launch{try{api.createNotification(accessToken,noticeTitle,noticeBody,noticeScheduledAt.ifBlank{null});showNotice=false;load("notices");info="تم نشر الرسالة في موجز التطبيق."}catch(e:Exception){error=e.message}}}){Text("نشر")}},
         dismissButton={TextButton(onClick={showNotice=false}){Text("إلغاء")}}
     )
     if(showRelease)AlertDialog(onDismissRequest={showRelease=false},title={Text("إضافة إصدار")},
