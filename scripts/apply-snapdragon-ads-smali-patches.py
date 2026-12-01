@@ -33,6 +33,31 @@ def replace_method(relative_path: str, signature: str, replacement: str) -> None
 def no_op(relative_path: str, signature: str) -> None:
     replace_method(relative_path, signature, signature + "\n    .locals 0\n\n    return-void\n.end method")
 
+def replace_in_method(relative_path: str, signature: str, old: str, new: str) -> None:
+    path = root / relative_path
+    if not path.is_file():
+        raise SystemExit(f"Required Smali file is missing: {relative_path}")
+    source = path.read_text(encoding="utf-8")
+    matches = list(re.finditer(r"(?m)^" + re.escape(signature) + r"\\s*$", source))
+    if len(matches) != 1:
+        raise SystemExit(
+            f"Expected exactly one {signature!r} in {relative_path}, found {len(matches)}"
+        )
+    start = matches[0].start()
+    end_marker = source.find("\n.end method", matches[0].end())
+    if end_marker < 0:
+        raise SystemExit(f"Missing .end method for {signature!r} in {relative_path}")
+    end = end_marker + len("\n.end method")
+    method = source[start:end]
+    if method.count(old) != 1:
+        raise SystemExit(
+            f"Expected exactly one anchor in {signature!r} of {relative_path}, found {method.count(old)}"
+        )
+    updated = method.replace(old, new, 1)
+    path.write_text(source[:start] + updated + source[end:], encoding="utf-8")
+    print(f"PATCHED {relative_path}: {signature}")
+
+
 # Stop Pangle mediation entry points before they create or load Pangle ad objects.
 pangle = "smali_classes2/com/bytedance/sdk/openadsdk/adapter/PangleMediationAdapter.smali"
 for signature in (
@@ -57,6 +82,86 @@ no_op(
     "smali_classes4/com/snaptube/ads/view/SplashAdView.smali",
     ".method public final S1()V",
 )
+
+# Skip only the registered CleanSplashAdActivity subclass. BaseActivity.onCreate
+# still runs, but SplashAdActivity's ad setup and splash timer are bypassed.
+splash_activity = "smali/com/snaptube/ads/activity/SplashAdActivity.smali"
+clean_activity = "smali_classes4/com/snaptube/premium/activity/CleanSplashAdActivity.smali"
+explore_activity = "smali_classes4/com/snaptube/premium/activity/ExploreActivity.smali"
+listener = "smali_classes4/com/snaptube/premium/files/downloaded/DownloadedTaskFragment$downloadingTaskListener$1.smali"
+switch_map = "smali_classes4/com/snaptube/premium/files/downloaded/DownloadedTaskFragment$downloadingTaskListener$1$a.smali"
+
+# Keep the mf3 source snapshots tied to the exact classes being patched.
+repo_root = Path(__file__).resolve().parent.parent
+snapshots = (
+    ("CleanSplashAdActivity.smali", "Lcom/snaptube/premium/activity/CleanSplashAdActivity;"),
+    ("SplashAdActivity.smali", "Lcom/snaptube/ads/activity/SplashAdActivity;"),
+    ("DownloadedTaskFragment$downloadingTaskListener$1.smali",
+     "Lcom/snaptube/premium/files/downloaded/DownloadedTaskFragment$downloadingTaskListener$1;"),
+)
+for snapshot, descriptor in snapshots:
+    snapshot_path = repo_root / snapshot
+    if not snapshot_path.is_file() or descriptor not in snapshot_path.read_text(encoding="utf-8"):
+        raise SystemExit(f"Missing or mismatched mf3 source snapshot: {snapshot}")
+
+for required in (clean_activity, splash_activity, explore_activity, listener, switch_map):
+    if not (root / required).is_file():
+        raise SystemExit(f"Required Smali file is missing: {required}")
+
+# The supplied switch map was inspected: FINISH maps to case 2 in listener.i().
+switch_text = (root / switch_map).read_text(encoding="utf-8")
+finish_pos = switch_text.find("TaskStatus;->FINISH")
+if finish_pos < 0 or not re.search(
+    r"const/4\\s+\\w+,\\s*0x2[\\s\\S]{0,120}?aput",
+    switch_text[finish_pos:finish_pos + 320],
+):
+    raise SystemExit("TaskStatus.FINISH is not verified as switch-map case 2")
+
+splash_signature = ".method public onCreate(Landroid/os/Bundle;)V"
+base_on_create = "    invoke-super {p0, p1}, Lcom/snaptube/base/BaseActivity;->onCreate(Landroid/os/Bundle;)V"
+splash_bypass = """    instance-of v0, p0, Lcom/snaptube/premium/activity/CleanSplashAdActivity;
+    if-eqz v0, :snapdragon_continue_splash
+
+    new-instance v0, Landroid/content/Intent;
+    const-class v1, Lcom/snaptube/premium/activity/ExploreActivity;
+    invoke-direct {v0, p0, v1}, Landroid/content/Intent;-><init>(Landroid/content/Context;Ljava/lang/Class;)V
+    const v1, 0x24000000
+    invoke-virtual {v0, v1}, Landroid/content/Intent;->addFlags(I)Landroid/content/Intent;
+    invoke-virtual {p0, v0}, Landroid/app/Activity;->startActivity(Landroid/content/Intent;)V
+    invoke-virtual {p0}, Landroid/app/Activity;->finish()V
+    return-void
+
+    :snapdragon_continue_splash"""
+replace_in_method(splash_activity, splash_signature, base_on_create, base_on_create + "\\n" + splash_bypass)
+
+# Interstitial only in the verified FINISH switch branch (case 2). Require a live,
+# resumed Fragment/Activity. SnapDragonAds also enforces an atomic 3-minute placement cooldown.
+listener_signature = ".method public i(Lcom/snaptube/taskManager/datasets/TaskInfo;)V"
+replace_in_method(listener, listener_signature, "    .locals 9", "    .locals 12")
+finish_guard = """:cond_3
+    iget-object v9, p0, Lcom/snaptube/premium/files/downloaded/DownloadedTaskFragment$downloadingTaskListener$1;->b:Lcom/snaptube/premium/files/downloaded/DownloadedTaskFragment;
+    if-eqz v9, :snapdragon_finish_ad_done
+    invoke-virtual {v9}, Landroidx/fragment/app/Fragment;->isAdded()Z
+    move-result v10
+    if-eqz v10, :snapdragon_finish_ad_done
+    invoke-virtual {v9}, Landroidx/fragment/app/Fragment;->isResumed()Z
+    move-result v10
+    if-eqz v10, :snapdragon_finish_ad_done
+    invoke-virtual {v9}, Landroidx/fragment/app/Fragment;->getActivity()Landroidx/fragment/app/FragmentActivity;
+    move-result-object v10
+    if-eqz v10, :snapdragon_finish_ad_done
+    invoke-virtual {v10}, Landroid/app/Activity;->isFinishing()Z
+    move-result v11
+    if-nez v11, :snapdragon_finish_ad_done
+    invoke-virtual {v10}, Landroid/app/Activity;->isDestroyed()Z
+    move-result v11
+    if-nez v11, :snapdragon_finish_ad_done
+    const-string v11, "download_complete"
+    invoke-static {v10, v11}, Lcom/snapdragon/customer/ads/SnapDragonAds;->showInterstitial(Landroid/app/Activity;Ljava/lang/String;)V
+
+    :snapdragon_finish_ad_done"""
+replace_in_method(listener, listener_signature, ":cond_3", finish_guard)
+
 
 # Replace the browser's exact legacy-banner setup with a first-party independent banner host.
 browser_method = r""".method public final d5(Landroid/view/View;Z)V
