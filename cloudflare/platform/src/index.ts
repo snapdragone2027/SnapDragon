@@ -14,6 +14,7 @@ export interface Env {
   CUSTOMER_APP_PACKAGE?: string;
   CUSTOMER_CONFIG_VERSION?: string;
   ADMIN_MFA_ENCRYPTION_KEY?: string;
+  ADMIN_API_ENABLED?: string;
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -175,7 +176,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           "platform_services",
           "platform_login_throttles",
           "platform_admin_invites",
-          "platform_ad_campaigns"
+          "platform_ad_campaigns",
+          "platform_app_settings"
         ];
         const checks = await Promise.all(requiredTables.map((table) =>
           env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?1")
@@ -200,17 +202,19 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       }
     }
 
-    const adminContentResponse = await handleAdminContent(request, env, url.pathname);
-    if (adminContentResponse) return withHeaders(adminContentResponse, origin, allowedOrigin);
-
-    const adsResponse = await handleAds(request, env, url.pathname);
+    const adsResponse = await handleAds(request, env, url.pathname, env.ADMIN_API_ENABLED === "true");
     if (adsResponse) return withHeaders(adsResponse, origin, allowedOrigin);
 
-    const securityResponse = await handleAdminSecurity(request, env, url.pathname);
-    if (securityResponse) return withHeaders(securityResponse, origin, allowedOrigin);
+    if (env.ADMIN_API_ENABLED === "true") {
+      const adminContentResponse = await handleAdminContent(request, env, url.pathname);
+      if (adminContentResponse) return withHeaders(adminContentResponse, origin, allowedOrigin);
 
-    const authResponse = await handleAdminAuth(request, env, url.pathname);
-    if (authResponse) return withHeaders(authResponse, origin, allowedOrigin);
+      const securityResponse = await handleAdminSecurity(request, env, url.pathname);
+      if (securityResponse) return withHeaders(securityResponse, origin, allowedOrigin);
+
+      const authResponse = await handleAdminAuth(request, env, url.pathname);
+      if (authResponse) return withHeaders(authResponse, origin, allowedOrigin);
+    }
 
     if (url.pathname.startsWith("/api/")) {
       return withHeaders(Response.json({ error: "not_found" }, { status: 404 }), origin, allowedOrigin);
