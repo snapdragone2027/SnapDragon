@@ -59,7 +59,7 @@ class AdminControlApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
             val status=c.responseCode
             val stream=if(status in 200..299)c.inputStream else c.errorStream
             val response=stream?.let{BufferedReader(InputStreamReader(it,Charsets.UTF_8)).use{reader->reader.readText()}}.orEmpty()
-            if(status !in 200..299)throw AdminApiException(status, runCatching { JSONObject(text).optString("error").takeIf { it.isNotBlank() } }.getOrNull())
+            if(status !in 200..299)throw AdminApiException(status, runCatching { JSONObject(response).optString("error").takeIf { it.isNotBlank() } }.getOrNull())
             val json=JSONObject(response)
             json.getString("media_url") to json.getString("media_type")
         }finally{c.disconnect()}
@@ -124,7 +124,7 @@ class AdminControlApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
             val status=c.responseCode
             val stream=if(status in 200..299)c.inputStream else c.errorStream
             val response=stream?.let{BufferedReader(InputStreamReader(it,Charsets.UTF_8)).use{reader->reader.readText()}}.orEmpty()
-            if(status !in 200..299)throw AdminApiException(status)
+            if(status !in 200..299)throw AdminApiException(status, runCatching { JSONObject(response).optString("error").takeIf { it.isNotBlank() } }.getOrNull())
             return if(response.isBlank())JSONObject().put("status","ok") else JSONObject(response)
         }finally{c.disconnect()}
     }
