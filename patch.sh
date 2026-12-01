@@ -6,13 +6,32 @@ WORK_DIR="apk_work"
 OUT_APK="unsigned_snapdragon.apk"
 NEW_NAME="SnapDragon"
 
+# Use Termux-safe temporary storage when /tmp is unavailable.
+TMP_DIR="${TMPDIR:-$HOME/.cache/snapdragon-tmp}"
+mkdir -p "$TMP_DIR"
+
+# Allow a pinned local Apktool JAR (useful on Termux) without changing repo contents.
+run_apktool() {
+  if [ -n "${APKTOOL_JAR:-}" ]; then
+    java -jar "$APKTOOL_JAR" "$@"
+  else
+    apktool "$@"
+  fi
+}
+
 test -f "$APK" || { echo "Missing APK: $APK" >&2; exit 1; }
 test -f "scripts/set-customer-package.py" || { echo "Missing package rename script" >&2; exit 1; }
 test -f "scripts/rename-customer-namespace.py" || { echo "Missing namespace rename script" >&2; exit 1; }
 test -f "scripts/rebrand-customer-visible-strings.py" || { echo "Missing safe branding script" >&2; exit 1; }
 
-rm -rf "$WORK_DIR" "$OUT_APK"
-apktool d "$APK" -o "$WORK_DIR" -f
+rm -f "$OUT_APK"
+# Reuse a completed Apktool decode when present; never delete a valid working tree.
+if [[ -s "$WORK_DIR/AndroidManifest.xml" && -d "$WORK_DIR/smali" ]]; then
+  echo "Reusing existing decoded APK tree: $WORK_DIR"
+else
+  rm -rf "$WORK_DIR"
+  run_apktool d "$APK" -o "$WORK_DIR" -f
+fi
 
 # Count Smali files containing known ad-network / ad-display markers before the integrated patch.
 count_ad_smali_files() {
@@ -32,6 +51,15 @@ test -s "$AD_REMOVAL_PATCH" || { echo "Missing integrated ad-removal patch: $AD_
 )
 echo "Integrated SnapDragon ad-removal patch applied."
 
+# Apply separate, source-verified SnapDragon Ads Smali patches; keep the integrated patch unchanged.
+python3 scripts/apply-snapdragon-ads-smali-patches.py "$WORK_DIR"
+
+# Bundle the single Worker endpoint configuration consumed by SnapDragonAds.
+test -s "ads/snapdragon_ads_config.json" || { echo "Missing ads/snapdragon_ads_config.json" >&2; exit 1; }
+mkdir -p "$WORK_DIR/assets"
+cp "ads/snapdragon_ads_config.json" "$WORK_DIR/assets/snapdragon_ads_config.json"
+echo "SnapDragon Ads Worker config bundled."
+
 # Repeat the exact file-count diagnostic immediately after patch application.
 AD_FILES_AFTER="$(count_ad_smali_files)"
 echo "AD_SMALI_FILES_AFTER_PATCH=$AD_FILES_AFTER"
@@ -42,17 +70,17 @@ grep -rn "pubnative\|inmobi\|vungle\|pangle" apk_work/ \
   --include="*.smali" \
   | grep "const-string" \
   | grep -v "snapdragon\.bbtt77290" \
-  > /tmp/ad_audit.txt 2>/dev/null || true
+  > "$TMP_DIR/ad_audit.txt" 2>/dev/null || true
 
 echo "=== Ad networks found ==="
-wc -l /tmp/ad_audit.txt 2>/dev/null || echo "0 lines"
-head -30 /tmp/ad_audit.txt 2>/dev/null || true
+wc -l "$TMP_DIR/ad_audit.txt" 2>/dev/null || echo "0 lines"
+head -30 "$TMP_DIR/ad_audit.txt" 2>/dev/null || true
 
 # AdMob audit: capture IDs immediately after decompilation, before any customer patches.
-grep -rn --include="*.smali" --include="*.xml" --include="*.json" -- "ca-app-pub-" "$WORK_DIR" > /tmp/admob_audit.txt 2>&1 || true
+grep -rn --include="*.smali" --include="*.xml" --include="*.json" -- "ca-app-pub-" "$WORK_DIR" > "$TMP_DIR/admob_audit.txt" 2>&1 || true
 
 echo "=== AdMob IDs found ==="
-cat /tmp/admob_audit.txt | head -50
+cat "$TMP_DIR/admob_audit.txt" | head -50
 
 # Diagnostic only: locate any APK-side forced-upgrade text or Snaptube download URL
 # immediately after Apktool decompilation, before any customer patching occurs.
@@ -410,8 +438,14 @@ else:
     print("No literal SnapTube official URL remained in Smali after prior patches.")
 PY
 
-apktool b "$WORK_DIR" -o "$OUT_APK"
+if [ -n "${SNAPDRAGON_AAPT2:-}" ]; then
+  test -x "$SNAPDRAGON_AAPT2" || { echo "AAPT2 is not executable: $SNAPDRAGON_AAPT2" >&2; exit 1; }
+  run_apktool b --use-aapt2 -a "$SNAPDRAGON_AAPT2" "$WORK_DIR" -o "$OUT_APK"
+else
+  run_apktool b "$WORK_DIR" -o "$OUT_APK"
+fi
 bash scripts/inject-github-updater-dex.sh "$OUT_APK"
+bash scripts/inject-snapdragon-ads-dex.sh "$OUT_APK"
 test -s "$OUT_APK"
 unzip -t "$OUT_APK" >/dev/null
 echo "Built unsigned SnapDragon customer APK: $OUT_APK"
