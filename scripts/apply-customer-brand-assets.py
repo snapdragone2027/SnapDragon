@@ -6,6 +6,9 @@ import sys
 
 root = Path(sys.argv[1])
 font_candidates = [
+    # Android system fonts are available directly in Termux on-device.
+    Path('/system/fonts/Roboto-Bold.ttf'),
+    Path('/system/fonts/RobotoCondensed-Bold.ttf'),
     Path('/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf'),
     Path('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'),
     Path('/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf'),
