@@ -183,6 +183,10 @@ jobs:
           test "$status" = "401"
           status=$(curl --silent -o /tmp/legacy-overview.json -w '%{http_code}' -b /tmp/snapdragon-cookies "$BASE/api/admin/overview")
           test "$status" = "401"
+          status=$(curl --silent -o /tmp/legacy-media.json -w '%{http_code}' -X POST -b /tmp/snapdragon-cookies -H 'Content-Type: image/png' --data-binary '' "$BASE/api/admin/media/upload")
+          test "$status" = "401"
+          status=$(curl --silent -o /tmp/missing-media.json -w '%{http_code}' "$BASE/api/media/ads/00000000-0000-0000-0000-000000000000.jpg")
+          test "$status" = "404"
           if grep -q 'الإدارة من التطبيق فقط' dashboard/app.js && ! grep -q 'id="setup"' dashboard/app.js; then
             echo "Browser login and registration are disabled"
           else
