@@ -125,9 +125,9 @@ jar cf "$SMOKE_DIR/smoke.jar" -C "$SMOKE_DIR/classes" .
 "$D8" --min-api 21 --lib "$ANDROID_JAR" --output "$SMOKE_DIR/dex" "$SMOKE_DIR/smoke.jar"
 test -s "$SMOKE_DIR/dex/classes.dex"
 python3 - "$SMOKE_DIR/zipalign-input.zip" <<'PYZIP'
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile, ZIP_STORED
 import sys
-with ZipFile(sys.argv[1], "w", ZIP_DEFLATED) as archive:
+with ZipFile(sys.argv[1], "w", ZIP_STORED) as archive:
     archive.writestr("probe.txt", "SnapDragon zipalign smoke test")
 PYZIP
 "$ZIPALIGN" -f -p 4 "$SMOKE_DIR/zipalign-input.zip" "$SMOKE_DIR/zipalign-output.zip"
