@@ -29,7 +29,7 @@ with ZipFile(apk, "a") as archive:
     names = set(archive.namelist())
     indexes = [1 if name == "classes.dex" else int(match.group(1))
                for name in names
-               if (match := re.fullmatch(r"classes(\\d+)\\.dex", name)) or name == "classes.dex"]
+               if (match := re.fullmatch(r"classes(\d+)\.dex", name)) or name == "classes.dex"]
     target = f"classes{max(indexes or [1]) + 1}.dex"
     if target in names:
         raise SystemExit(f"Refusing to overwrite existing DEX entry: {target}")
