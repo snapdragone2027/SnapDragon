@@ -2,104 +2,138 @@
 set -euo pipefail
 umask 077
 
+# SnapDragon TEST APK: this is signed with a newly generated local test key.
+# Its certificate will differ from the original app, so it CANNOT update/install
+# over the existing SnapDragon APK. No APK is built until this script is run.
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
-: "${SNAPDRAGON_KEYSTORE_PATH:?Set SNAPDRAGON_KEYSTORE_PATH to a local keystore file}"
-: "${SNAPDRAGON_KEYSTORE_PASSWORD:?Set SNAPDRAGON_KEYSTORE_PASSWORD in the local shell environment}"
-: "${SNAPDRAGON_KEY_ALIAS:?Set SNAPDRAGON_KEY_ALIAS in the local shell environment}"
-test -f "$SNAPDRAGON_KEYSTORE_PATH" || {
-  echo "Keystore file not found: $SNAPDRAGON_KEYSTORE_PATH" >&2
+if [[ -z "${PREFIX:-}" || ! -x "${PREFIX}/bin/pkg" ]]; then
+  echo "This script is intended for Termux on Android." >&2
+  exit 1
+fi
+
+echo "SnapDragon TEST BUILD — the new APK will NOT install over the existing signed app."
+
+# Install native Termux tools. The aapt package supplies native zipalign;
+# aapt2, d8, and apksigner are the Termux-native wrappers/packages.
+pkg update -y
+pkg install -y openjdk-21 python curl unzip patch coreutils aapt aapt2 d8 apksigner
+
+export JAVA_HOME="${JAVA_HOME:-$PREFIX/lib/jvm/java-21-openjdk}"
+if [[ -d "$JAVA_HOME" ]]; then export PATH="$JAVA_HOME/bin:$PATH"; fi
+export ANDROID_HOME="${ANDROID_HOME:-$PREFIX/opt/android-sdk}"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+mkdir -p "$ANDROID_HOME"
+
+for command_name in java javac keytool python3 curl unzip sha256sum od tr sed awk grep head patch aapt2 zipalign apksigner d8; do
+  command -v "$command_name" >/dev/null 2>&1 || {
+    echo "Required Termux command is missing after package installation: $command_name" >&2
+    exit 1
+  }
+done
+
+# Install the official Apktool 3.0.3 executable JAR and verify its published SHA-256.
+TOOL_DIR="$HOME/.cache/snapdragon-build-tools"
+mkdir -p "$TOOL_DIR"
+APKTOOL_JAR="$TOOL_DIR/apktool_3.0.3.jar"
+APKTOOL_SHA256="dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423"
+if [[ ! -s "$APKTOOL_JAR" ]] || [[ "$(sha256sum "$APKTOOL_JAR" | awk '{print $1}')" != "$APKTOOL_SHA256" ]]; then
+  curl -fL --retry 3 \
+    "https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar" \
+    -o "$APKTOOL_JAR"
+fi
+echo "$APKTOOL_SHA256  $APKTOOL_JAR" | sha256sum -c -
+
+# Install Google's Android SDK command-line tools only when sdkmanager is absent.
+SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+if [[ ! -x "$SDKMANAGER" ]]; then
+  SDK_TMP="$(mktemp -d)"
+  trap 'rm -rf "$SDK_TMP"' EXIT
+  SDK_ZIP="$SDK_TMP/commandlinetools.zip"
+  SDK_URL="https://dl.google.com/android/repository/commandlinetools-linux-9123335_latest.zip"
+  SDK_SHA256="0bebf59339eaa534f4217f8aa0972d14dc49e7207be225511073c661ae01da0a"
+  curl -fL --retry 3 "$SDK_URL" -o "$SDK_ZIP"
+  echo "$SDK_SHA256  $SDK_ZIP" | sha256sum -c -
+  mkdir -p "$SDK_TMP/extract" "$ANDROID_HOME/cmdline-tools"
+  unzip -q "$SDK_ZIP" -d "$SDK_TMP/extract"
+  rm -rf "$ANDROID_HOME/cmdline-tools/latest"
+  mv "$SDK_TMP/extract/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+  rm -rf "$SDK_TMP"
+  trap - EXIT
+fi
+
+# The Termux d8/apksigner wrappers use the matching Android Build-Tools JARs.
+# sdkmanager obtains the Android platform API JAR and the matching Build-Tools from Google.
+yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
+yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
+  "platforms;android-35" "build-tools;37.0.0" "platform-tools" >/dev/null 2>&1 || true
+
+ANDROID_PLATFORM="android-35"
+ANDROID_JAR="$ANDROID_HOME/platforms/$ANDROID_PLATFORM/android.jar"
+test -s "$ANDROID_JAR" || {
+  echo "Android API 35 android.jar was not installed by sdkmanager." >&2
+  echo "SDK manager path: $SDKMANAGER" >&2
   exit 1
 }
-if [[ -z "${SNAPDRAGON_KEY_PASSWORD:-}" ]]; then
-  export SNAPDRAGON_KEY_PASSWORD="$SNAPDRAGON_KEYSTORE_PASSWORD"
-fi
 
-if [[ -z "${ANDROID_HOME:-}" && -n "${ANDROID_SDK_ROOT:-}" ]]; then
-  ANDROID_HOME="$ANDROID_SDK_ROOT"
-fi
-if [[ -z "${ANDROID_HOME:-}" && -n "${PREFIX:-}" ]]; then
-  ANDROID_HOME="$PREFIX/opt/android-sdk"
-fi
-ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"
-ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-export ANDROID_HOME ANDROID_SDK_ROOT
-
-for command_name in java patch python3 javac jar unzip sha256sum sed find sort; do
-  command -v "$command_name" >/dev/null 2>&1 || {
-    echo "Required command not found: $command_name" >&2
-    exit 1
-  }
-done
-
-if [[ -n "${APKTOOL_JAR:-}" ]]; then
-  test -f "$APKTOOL_JAR" || { echo "APKTOOL_JAR not found: $APKTOOL_JAR" >&2; exit 1; }
-else
-  command -v apktool >/dev/null 2>&1 || {
-    echo "apktool not found. Install Termux apktool or set APKTOOL_JAR." >&2
-    exit 1
-  }
-fi
-
-BUILD_TOOLS_ROOT="$ANDROID_HOME/build-tools"
-if [[ -z "${ANDROID_BUILD_TOOLS_VERSION:-}" && -d "$BUILD_TOOLS_ROOT" ]]; then
-  ANDROID_BUILD_TOOLS_VERSION="$(find "$BUILD_TOOLS_ROOT" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sed 's#.*/##' | sort -V | tail -n 1)"
-fi
-BUILD_TOOLS=""
-if [[ -n "${ANDROID_BUILD_TOOLS_VERSION:-}" ]]; then
-  BUILD_TOOLS="$BUILD_TOOLS_ROOT/$ANDROID_BUILD_TOOLS_VERSION"
-fi
-
-if [[ -z "${ANDROID_JAR:-}" ]]; then
-  if [[ -f "$ANDROID_HOME/platforms/android-35/android.jar" ]]; then
-    ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
-  else
-    ANDROID_JAR="$(find "$ANDROID_HOME/platforms" -type f -name android.jar 2>/dev/null | sort -V | tail -n 1)"
-  fi
-fi
-: "${ANDROID_JAR:?No Android platform android.jar found; set ANDROID_JAR}"
-
-# On Termux, require native zipalign/apksigner packages; SDK ELF binaries may not run under bionic.
-if [[ -n "${PREFIX:-}" ]]; then
-  command -v zipalign >/dev/null 2>&1 || {
-    echo "Install Termux zipalign with: pkg install zipalign" >&2
-    exit 1
-  }
-  command -v apksigner >/dev/null 2>&1 || {
-    echo "Install Termux apksigner with: pkg install apksigner" >&2
-    exit 1
-  }
-fi
-
-# Prefer native Termux tools from PATH, then fall back to the selected SDK Build-Tools.
-D8="${D8:-$(command -v d8 2>/dev/null || true)}"
-ZIPALIGN="${ZIPALIGN:-$(command -v zipalign 2>/dev/null || true)}"
-APKSIGNER="${APKSIGNER:-$(command -v apksigner 2>/dev/null || true)}"
-D8="${D8:-$BUILD_TOOLS/d8}"
-ZIPALIGN="${ZIPALIGN:-$BUILD_TOOLS/zipalign}"
-APKSIGNER="${APKSIGNER:-$BUILD_TOOLS/apksigner}"
-for tool_path in "$D8" "$ZIPALIGN" "$APKSIGNER"; do
-  test -f "$tool_path" || {
-    echo "Android SDK tool not found: $tool_path" >&2
-    exit 1
-  }
-done
-test -x "$D8" || { echo "D8 is not executable: $D8" >&2; exit 1; }
-test -x "$ZIPALIGN" || { echo "zipalign is not executable: $ZIPALIGN" >&2; exit 1; }
-test -x "$APKSIGNER" || { echo "apksigner is not executable: $APKSIGNER" >&2; exit 1; }
-
-SNAPDRAGON_AAPT2="${SNAPDRAGON_AAPT2:-$(command -v aapt2 2>/dev/null || true)}"
-if [[ -n "${PREFIX:-}" && -z "$SNAPDRAGON_AAPT2" ]]; then
-  echo "Termux native aapt2 not found. Install it with: pkg install aapt2" >&2
+APKTOOL_VERSION="$(java -jar "$APKTOOL_JAR" --version 2>&1 | tail -n 1)"
+[[ "$APKTOOL_VERSION" == "3.0.3" ]] || {
+  echo "Unexpected Apktool version: $APKTOOL_VERSION" >&2
   exit 1
-fi
-if [[ -n "$SNAPDRAGON_AAPT2" ]]; then
-  test -x "$SNAPDRAGON_AAPT2" || { echo "AAPT2 is not executable: $SNAPDRAGON_AAPT2" >&2; exit 1; }
-  export SNAPDRAGON_AAPT2
-fi
+}
+aapt2 version >/dev/null
+d8 --version >/dev/null 2>&1 || d8 --help >/dev/null 2>&1
+apksigner version >/dev/null 2>&1
+zipalign -h >/dev/null 2>&1 || true
 
-export ANDROID_BUILD_TOOLS_VERSION ANDROID_JAR D8 ZIPALIGN APKSIGNER APKTOOL_JAR
+export APKTOOL_JAR ANDROID_JAR ANDROID_PLATFORM
+export AAPT2="$(command -v aapt2)"
+export SNAPDRAGON_AAPT2="$AAPT2"
+export D8="$(command -v d8)"
+export ZIPALIGN="$(command -v zipalign)"
+export APKSIGNER="$(command -v apksigner)"
+
+echo "Toolchain checks passed:"
+echo "  Apktool: $(java -jar "$APKTOOL_JAR" --version 2>&1 | tail -n 1)"
+echo "  Java:    $(java -version 2>&1 | head -n 1)"
+echo "  AAPT2:   $AAPT2"
+echo "  D8:      $D8"
+echo "  zipalign:$ZIPALIGN"
+echo "  apksigner:$APKSIGNER"
+echo "  android.jar: $ANDROID_JAR"
+
+# Create a persistent, random local TEST keystore without asking any questions.
+# The private key and password file stay outside the repository.
+SIGN_DIR="${SNAPDRAGON_SIGNING_DIR:-$HOME/.local/share/snapdragon-test-signing}"
+KEYSTORE_PATH="$SIGN_DIR/snapdragon-test.p12"
+PASSWORD_FILE="$SIGN_DIR/keystore-password.txt"
+KEY_ALIAS="snapdragon-test"
+mkdir -p "$SIGN_DIR"
+chmod 700 "$SIGN_DIR"
+if [[ ! -s "$KEYSTORE_PATH" || ! -s "$PASSWORD_FILE" ]]; then
+  rm -f "$KEYSTORE_PATH" "$PASSWORD_FILE"
+  KEYSTORE_PASSWORD="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+  printf '%s' "$KEYSTORE_PASSWORD" > "$PASSWORD_FILE"
+  chmod 600 "$PASSWORD_FILE"
+  keytool -genkeypair -noprompt \
+    -keystore "$KEYSTORE_PATH" \
+    -storetype PKCS12 \
+    -storepass "$KEYSTORE_PASSWORD" \
+    -keypass "$KEYSTORE_PASSWORD" \
+    -alias "$KEY_ALIAS" \
+    -keyalg RSA -keysize 3072 -validity 10000 \
+    -dname "CN=SnapDragon Test Key, OU=Local Testing, O=SnapDragon, C=US"
+  chmod 600 "$KEYSTORE_PATH"
+  echo "Created a new local TEST keystore: $KEYSTORE_PATH"
+else
+  KEYSTORE_PASSWORD="$(cat "$PASSWORD_FILE")"
+  echo "Reusing this device's existing local TEST keystore: $KEYSTORE_PATH"
+fi
+export SNAPDRAGON_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD"
+export SNAPDRAGON_KEY_PASSWORD="$KEYSTORE_PASSWORD"
+
 certificate_sha256() {
   local apk="$1"
   local report digest
@@ -131,30 +165,32 @@ test -s "$UNSIGNED_APK" || {
 }
 
 echo "[3/6] Align the unsigned APK"
-ALIGNED_APK="$ROOT/SnapDragon-aligned.apk"
+ALIGNED_APK="$ROOT/SnapDragon-test-aligned.apk"
 "$ZIPALIGN" -f -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
 "$ZIPALIGN" -c -v 4 "$ALIGNED_APK"
 
-echo "[4/6] Sign with the local keystore (credentials are read from environment only)"
-SIGNED_APK="$ROOT/SnapDragon-signed.apk"
+echo "[4/6] Sign with the automatically generated local TEST keystore"
+SIGNED_APK="$ROOT/SnapDragon-TEST-signed.apk"
 "$APKSIGNER" sign \
-  --ks "$SNAPDRAGON_KEYSTORE_PATH" \
-  --ks-key-alias "$SNAPDRAGON_KEY_ALIAS" \
+  --ks "$KEYSTORE_PATH" \
+  --ks-key-alias "$KEY_ALIAS" \
   --ks-pass env:SNAPDRAGON_KEYSTORE_PASSWORD \
   --key-pass env:SNAPDRAGON_KEY_PASSWORD \
   --out "$SIGNED_APK" \
   "$ALIGNED_APK"
 
-echo "[5/6] Verify the signed APK"
+echo "[5/6] Verify the signed TEST APK"
 "$APKSIGNER" verify --verbose --print-certs "$SIGNED_APK"
 NEW_CERT_SHA256="$(certificate_sha256 "$SIGNED_APK")"
 
 echo "[6/6] Certificate comparison"
 echo "Original APK certificate SHA-256: $ORIGINAL_CERT_SHA256"
-echo "New APK certificate SHA-256:      $NEW_CERT_SHA256"
+echo "New TEST APK certificate SHA-256: $NEW_CERT_SHA256"
 if [[ "$ORIGINAL_CERT_SHA256" == "$NEW_CERT_SHA256" ]]; then
   echo "Certificate result: MATCH"
 else
-  echo "Certificate result: DIFFERENT (Android will not treat this as an in-place update signed by the same key)."
+  echo "Certificate result: DIFFERENT — this TEST APK cannot update the original installation."
 fi
-echo "Signed APK created locally: $SIGNED_APK"
+echo "TEST APK created locally: $SIGNED_APK"
+echo "Local TEST keystore: $KEYSTORE_PATH"
+echo "Keystore password is stored locally at: $PASSWORD_FILE (permissions 600)"
