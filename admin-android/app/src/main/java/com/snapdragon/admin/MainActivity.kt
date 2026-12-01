@@ -145,6 +145,8 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
                         if (setupMode) {
                             require(password.length >= 12 && password == confirmPassword) { "تأكد من تطابق كلمتي المرور وأنهما 12 حرفًا على الأقل." }
                             api.bootstrapOwner(email, password, bootstrapSecret)
+                            bootstrapSecret = ""
+                            confirmPassword = ""
                             setupMode = false
                             preparation = api.prepareLogin(context, email, password)
                             message = "تم إنشاء حساب المالك. أكمل إعداد المصادقة الثنائية الآن."
