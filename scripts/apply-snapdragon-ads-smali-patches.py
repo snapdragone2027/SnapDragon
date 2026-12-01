@@ -85,11 +85,18 @@ no_op(
 
 # Skip only the registered CleanSplashAdActivity subclass. BaseActivity.onCreate
 # still runs, but SplashAdActivity's ad setup and splash timer are bypassed.
-splash_activity = "smali/com/snaptube/ads/activity/SplashAdActivity.smali"
-clean_activity = "smali_classes4/com/snaptube/premium/activity/CleanSplashAdActivity.smali"
-explore_activity = "smali_classes4/com/snaptube/premium/activity/ExploreActivity.smali"
-listener = "smali_classes4/com/snaptube/premium/files/downloaded/DownloadedTaskFragment$downloadingTaskListener$1.smali"
-switch_map = "smali_classes4/com/snaptube/premium/files/downloaded/DownloadedTaskFragment$downloadingTaskListener$1$a.smali"
+def find_class_file(descriptor: str) -> str:
+    relative = descriptor.strip("L;") + ".smali"
+    matches = sorted(root.glob("smali*/" + relative))
+    if len(matches) != 1:
+        raise SystemExit(f"Expected one Smali class {descriptor}, found {len(matches)}")
+    return matches[0].relative_to(root).as_posix()
+
+splash_activity = find_class_file("Lcom/snaptube/ads/activity/SplashAdActivity;")
+clean_activity = find_class_file("Lcom/snaptube/premium/activity/CleanSplashAdActivity;")
+explore_activity = find_class_file("Lcom/snaptube/premium/activity/ExploreActivity;")
+listener = find_class_file("Lcom/snaptube/premium/files/downloaded/DownloadedTaskFragment$downloadingTaskListener$1;")
+switch_map = find_class_file("Lcom/snaptube/premium/files/downloaded/DownloadedTaskFragment$downloadingTaskListener$1$a;")
 
 # Keep the mf3 source snapshots tied to the exact classes being patched.
 repo_root = Path(__file__).resolve().parent.parent
