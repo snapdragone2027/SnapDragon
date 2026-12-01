@@ -110,6 +110,8 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
     var preparation by remember { mutableStateOf<AdminAuthApi.LoginPreparation?>(null) }
     var recoveryPreparation by remember { mutableStateOf<AdminAuthApi.RecoveryPreparation?>(null) }
     var recoveryMode by remember { mutableStateOf(false) }
+    var resetMode by remember { mutableStateOf(false) }
+    var resetSecret by remember { mutableStateOf("") }
     var setupMode by remember { mutableStateOf(false) }
     var bootstrapSecret by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
@@ -119,12 +121,15 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
             Text("SnapDragon Admin", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text(when { setupMode -> "تهيئة حساب المالك لأول مرة من التطبيق"; recoveryMode -> "استرداد حساب الأدمن بجهاز جديد"; else -> "تسجيل الدخول الآمن إلى منصة SnapDragon" }, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp), style = MaterialTheme.typography.titleMedium)
+            Text(when { setupMode -> "تهيئة حساب المالك لأول مرة من التطبيق"; resetMode -> "تغيير كلمة سر حساب المالك"; recoveryMode -> "استرداد حساب الأدمن بجهاز جديد"; else -> "تسجيل الدخول الآمن إلى منصة SnapDragon" }, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp), style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(value = email, onValueChange = { email = it.trim() }, modifier = Modifier.fillMaxWidth(), label = { Text("البريد الإلكتروني") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), enabled = !busy)
-            OutlinedTextField(value = password, onValueChange = { password = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
-            if (setupMode) {
+            OutlinedTextField(value = password, onValueChange = { password = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text(if (resetMode) "كلمة المرور الجديدة" else "كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
+            if (setupMode || resetMode) {
                 OutlinedTextField(value = confirmPassword, onValueChange = { confirmPassword = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("تأكيد كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
-                OutlinedTextField(value = bootstrapSecret, onValueChange = { bootstrapSecret = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز التهيئة السري من Cloudflare") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
+                if (setupMode) OutlinedTextField(value = bootstrapSecret, onValueChange = { bootstrapSecret = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز التهيئة السري من Cloudflare") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
+                if (resetMode) {
+                    OutlinedTextField(value = resetSecret, onValueChange = { resetSecret = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز Cloudflare السري الذي غيّرته") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
+                }
             }
             if (recoveryMode && recoveryPreparation == null) {
                 OutlinedTextField(value = recoveryCode, onValueChange = { recoveryCode = it.trim() }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز الاسترداد") }, singleLine = true, enabled = !busy)
@@ -143,7 +148,12 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
                 busy = true; message = null
                 scope.launch {
                     try {
-                        if (setupMode) {
+                        if (resetMode) {
+                            require(password.length >= 12 && password == confirmPassword) { "تأكد من تطابق كلمتي المرور وأنهما 12 حرفًا على الأقل." }
+                            api.resetOwnerPassword(email, password, resetSecret)
+                            password = ""; confirmPassword = ""; resetSecret = ""; resetMode = false
+                            message = "تم تغيير كلمة السر. ارجع لتسجيل الدخول واستخدم كلمة السر الجديدة."
+                        } else if (setupMode || resetMode) {
                             require(password.length >= 12 && password == confirmPassword) { "تأكد من تطابق كلمتي المرور وأنهما 12 حرفًا على الأقل." }
                             api.bootstrapOwner(email, password, bootstrapSecret)
                             bootstrapSecret = ""
@@ -169,18 +179,19 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
                     } catch (error: Exception) { message = error.message ?: "تعذر إكمال التحقق. راجع البيانات وحاول مرة أخرى." }
                     finally { busy = false }
                 }
-            }, modifier = Modifier.fillMaxWidth().padding(top = 18.dp), enabled = !busy && email.contains("@") && password.isNotEmpty() && (!setupMode || (bootstrapSecret.length >= 32 && confirmPassword == password && password.length >= 12)) && (!recoveryMode || recoveryPreparation != null || recoveryCode.isNotBlank()) && ((setupMode) || (recoveryMode && recoveryPreparation == null) || (!recoveryMode && preparation == null) || totp.length == 6)) {
-                if (busy) CircularProgressIndicator() else Text(when { setupMode -> "إنشاء حساب المالك"; recoveryMode && recoveryPreparation != null -> "تأكيد الاسترداد"; recoveryMode -> "التحقق من رمز الاسترداد"; preparation != null -> "تأكيد الدخول"; else -> "بدء تسجيل الدخول" })
+            }, modifier = Modifier.fillMaxWidth().padding(top = 18.dp), enabled = !busy && email.contains("@") && password.isNotEmpty() && (!setupMode || (bootstrapSecret.length >= 32 && confirmPassword == password && password.length >= 12)) && (!resetMode || (resetSecret.length >= 32 && confirmPassword == password && password.length >= 12)) && (!recoveryMode || recoveryPreparation != null || recoveryCode.isNotBlank()) && ((setupMode || resetMode) || (recoveryMode && recoveryPreparation == null) || (!recoveryMode && preparation == null) || totp.length == 6)) {
+                if (busy) CircularProgressIndicator() else Text(when { setupMode -> "إنشاء حساب المالك"; resetMode -> "تغيير كلمة السر"; recoveryMode && recoveryPreparation != null -> "تأكيد الاسترداد"; recoveryMode -> "التحقق من رمز الاسترداد"; preparation != null -> "تأكيد الدخول"; else -> "بدء تسجيل الدخول" })
             }
-            if (!setupMode && !recoveryMode) {
-                TextButton(onClick = { setupMode = true; preparation = null; bootstrapSecret = ""; confirmPassword = ""; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("تهيئة حساب المالك لأول مرة") }
+            if (!setupMode && !recoveryMode && !resetMode) {
+                TextButton(onClick = { setupMode = true; resetMode = false; preparation = null; bootstrapSecret = ""; confirmPassword = ""; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("تهيئة حساب المالك لأول مرة") }
+                TextButton(onClick = { resetMode = true; setupMode = false; recoveryMode = false; preparation = null; password = ""; confirmPassword = ""; resetSecret = ""; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("نسيت كلمة سر الأدمن؟ تغيير كلمة السر") }
             } else if (setupMode) {
                 TextButton(onClick = { setupMode = false; bootstrapSecret = ""; confirmPassword = ""; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("العودة إلى تسجيل الدخول") }
             } else {
                 Button(onClick = { recoveryMode = false; preparation = null; recoveryPreparation = null; totp = ""; recoveryCode = ""; message = null }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !busy) { Text("العودة إلى تسجيل الدخول") }
             }
             if (!setupMode && !recoveryMode) {
-                TextButton(onClick = { recoveryMode = true; preparation = null; recoveryPreparation = null; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("استرداد الحساب بجهاز جديد") }
+                TextButton(onClick = { recoveryMode = true; resetMode = false; setupMode = false; preparation = null; recoveryPreparation = null; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("استرداد الحساب بجهاز جديد") }
             }
             if (preparation != null || recoveryPreparation != null) {
                 Button(onClick = { preparation = null; recoveryPreparation = null; totp = ""; message = "أعد بدء التحقق من الحساب." }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), enabled = !busy) { Text("إعادة بدء التحقق") }
