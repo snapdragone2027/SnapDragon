@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -42,7 +44,19 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Color(0xFF32C4D8),
+                    secondary = Color(0xFF5A9BFF),
+                    background = Color(0xFF081426),
+                    surface = Color(0xFF12243B),
+                    surfaceVariant = Color(0xFF1A3450),
+                    onPrimary = Color(0xFF04111F),
+                    onBackground = Color(0xFFF3F7FC),
+                    onSurface = Color(0xFFF3F7FC),
+                    error = Color(0xFFFF7474)
+                )
+            ) {
                 val context = LocalContext.current
                 val tokenStore = remember { RefreshTokenStore(context) }
                 var credentials by remember { mutableStateOf<AdminAuthApi.Credentials?>(null) }
