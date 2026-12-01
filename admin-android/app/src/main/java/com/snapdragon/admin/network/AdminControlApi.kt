@@ -47,7 +47,7 @@ class AdminControlApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
         val origin=baseUrl.trim().trimEnd('/')
         require(origin.startsWith("https://",ignoreCase=true))
         val c=(URL(origin+"/api/admin/media/upload").openConnection() as HttpURLConnection).apply{
-            requestMethod="POST";doOutput=true;connectTimeout=15000;readTimeout=45000
+            requestMethod="POST";doOutput=true;setFixedLengthStreamingMode(bytes.size);connectTimeout=15000;readTimeout=45000
             setRequestProperty("Accept","application/json")
             setRequestProperty("Content-Type",contentType)
             setRequestProperty("Authorization","Bearer $token")
