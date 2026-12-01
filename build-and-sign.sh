@@ -8,6 +8,8 @@ umask 077
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
+CHECK_ONLY=false
+if [[ "${1:-}" == "--check-only" ]]; then CHECK_ONLY=true; fi
 
 if [[ -z "${PREFIX:-}" || ! -x "${PREFIX}/bin/pkg" ]]; then
   echo "This script is intended for Termux on Android." >&2
@@ -72,6 +74,10 @@ yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
 
 ANDROID_PLATFORM="android-35"
 ANDROID_JAR="$ANDROID_HOME/platforms/$ANDROID_PLATFORM/android.jar"
+test -d "$ANDROID_HOME/build-tools/37.0.0" || {
+  echo "Android Build-Tools 37.0.0 was not installed by sdkmanager." >&2
+  exit 1
+}
 test -s "$ANDROID_JAR" || {
   echo "Android API 35 android.jar was not installed by sdkmanager." >&2
   echo "SDK manager path: $SDKMANAGER" >&2
@@ -103,6 +109,37 @@ echo "  D8:      $D8"
 echo "  zipalign:$ZIPALIGN"
 echo "  apksigner:$APKSIGNER"
 echo "  android.jar: $ANDROID_JAR"
+
+# Compile a tiny Java class and run D8 so the JDK/API/D8 toolchain is tested
+# before any APK assembly. Also exercise native zipalign on a disposable ZIP.
+SMOKE_DIR="$(mktemp -d)"
+trap 'rm -rf "$SMOKE_DIR"' EXIT
+mkdir -p "$SMOKE_DIR/classes" "$SMOKE_DIR/dex"
+cat > "$SMOKE_DIR/ToolchainSmoke.java" <<'JAVA'
+public final class ToolchainSmoke {
+    public static int value() { return 2300; }
+}
+JAVA
+javac -source 8 -target 8 -classpath "$ANDROID_JAR" -d "$SMOKE_DIR/classes" "$SMOKE_DIR/ToolchainSmoke.java"
+jar cf "$SMOKE_DIR/smoke.jar" -C "$SMOKE_DIR/classes" .
+"$D8" --min-api 21 --lib "$ANDROID_JAR" --output "$SMOKE_DIR/dex" "$SMOKE_DIR/smoke.jar"
+test -s "$SMOKE_DIR/dex/classes.dex"
+python3 - "$SMOKE_DIR/zipalign-input.zip" <<'PYZIP'
+from zipfile import ZipFile, ZIP_DEFLATED
+import sys
+with ZipFile(sys.argv[1], "w", ZIP_DEFLATED) as archive:
+    archive.writestr("probe.txt", "SnapDragon zipalign smoke test")
+PYZIP
+"$ZIPALIGN" -f -p 4 "$SMOKE_DIR/zipalign-input.zip" "$SMOKE_DIR/zipalign-output.zip"
+"$ZIPALIGN" -c -v 4 "$SMOKE_DIR/zipalign-output.zip" >/dev/null
+rm -rf "$SMOKE_DIR"
+trap - EXIT
+echo "Java, android.jar, D8, and zipalign smoke tests passed."
+
+if [[ "$CHECK_ONLY" == true ]]; then
+  echo "Toolchain check completed. No APK was assembled, patched, built, or signed."
+  exit 0
+fi
 
 # Create a persistent, random local TEST keystore without asking any questions.
 # The private key and password file stay outside the repository.
