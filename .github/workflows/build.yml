@@ -29,7 +29,7 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[customer-build-approved]')
+    if: (github.event_name == 'push' && contains(github.event.head_commit.message, '[customer-build-approved]')) || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -237,6 +237,14 @@ jobs:
           test -n "$ACTUAL"
           test "$ACTUAL" = "$EXPECTED" || { echo "::error::APK versionCode $ACTUAL does not match release $EXPECTED"; exit 1; }
           echo "Verified signed APK versionCode=$ACTUAL"
+      - name: Upload signed validation APK artifact
+        if: steps.release_version.outputs.publish != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-validation-${{ github.run_number }}
+          path: snapdragon_signed.apk
+          if-no-files-found: error
+          retention-days: 7
       - name: Publish APK to public releases repository
         if: steps.release_version.outputs.publish == 'true'
         env:
