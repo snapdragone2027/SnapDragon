@@ -123,6 +123,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                         Text(a.type+" • "+a.placement+" • أولوية "+a.priority,style=MaterialTheme.typography.bodySmall)
                         Text("مشاهدات "+a.impressions+" • نقرات "+a.clicks,style=MaterialTheme.typography.bodySmall)
                         Text("المعلن: "+(a.advertiserName?:"غير محدد")+" • المصدر: "+a.sourceType+" • الشبكة: "+(a.providerName?:"—"),style=MaterialTheme.typography.bodySmall)
+                        if(a.startsAt!=null||a.endsAt!=null)Text("فترة العرض: "+(a.startsAt?:"بدون بداية")+" — "+(a.endsAt?:"بدون نهاية"),style=MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                             OutlinedButton(onClick={editAd(a)}){Text("تعديل")}
                             OutlinedButton(onClick={scope.launch{try{api.saveAd(accessToken,a.id,a.title,a.type,a.placement,a.priority,if(a.status=="active")"paused" else "active",a.mediaUrl,a.mediaType,a.targetUrl,a.advertiserName,a.sourceType,a.providerName,a.campaignRef,a.startsAt,a.endsAt);load("ads")}catch(e:Exception){error=e.message}}}){Text(if(a.status=="active")"إيقاف" else "تشغيل")}
@@ -145,6 +146,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                     notices.forEach{n->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(n.title,fontWeight=FontWeight.Bold);Status(n.status)}
                         Text(n.body)
+                        n.scheduledAt?.let{Text("موعد النشر: "+it,style=MaterialTheme.typography.bodySmall)}
                         if(n.status!="cancelled")TextButton(onClick={scope.launch{try{api.setNotificationStatus(accessToken,n.id,"cancelled");load("notices")}catch(e:Exception){error=e.message}}}){Text("إلغاء")}
                     }}}
                     Panel("نوع الإرسال","الرسائل تُحفظ في موجز التطبيق. إشعارات Push تحتاج ربط Firebase Cloud Messaging على السيرفر.")
