@@ -1,4 +1,3 @@
-import { readSessionCookie, sha256Hex } from "./auth-crypto";
 import type { Env } from "./index";
 
 type Admin = { admin_id: string; email: string };
@@ -14,6 +13,10 @@ type CampaignInput = {
   status?: unknown;
   starts_at?: unknown;
   ends_at?: unknown;
+  advertiser_name?: unknown;
+  source_type?: unknown;
+  provider_name?: unknown;
+  campaign_ref?: unknown;
 };
 
 function json(body: unknown, status = 200): Response {
@@ -72,21 +75,10 @@ async function readBody(request: Request): Promise<CampaignInput | null> {
 }
 
 async function currentAdmin(request: Request, env: Env): Promise<Admin | null> {
+  // Ad management is restricted to enrolled Android admin devices.
   const authorization = request.headers.get("Authorization") ?? "";
-  const bearer = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
-  const token = readSessionCookie(request) ?? (/^[A-Za-z0-9_-]{40,96}$/.test(bearer) ? bearer : null);
-  if (!token) return null;
-
-  const legacy = await env.DB.prepare(
-    `SELECT a.admin_id, a.email
-     FROM platform_sessions s JOIN platform_admins a ON a.admin_id = s.admin_id
-     WHERE s.token_hash = ?1 AND s.revoked_at IS NULL
-       AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-       AND a.status = 'active'`
-  ).bind(await sha256Hex(token)).first<Admin>();
-  if (legacy) return legacy;
-  if (!token.startsWith("sd_at_")) return null;
-
+  const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+  if (!token.startsWith("sd_at_") || token.length > 128) return null;
   const tokenHash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
   return env.DB.prepare(
     `SELECT a.admin_id, a.email
@@ -107,6 +99,7 @@ function validateInput(body: CampaignInput, partial: boolean): {
     title: string; message: string | null; placement: string; targetUrl: string | null;
     mediaUrl: string | null; mediaType: string | null; adFormat: string; priority: number; status: string;
     startsAt: string | null; endsAt: string | null;
+    advertiserName: string | null; sourceType: string; providerName: string | null; campaignRef: string | null;
   };
   error?: string;
 } {
@@ -135,13 +128,23 @@ function validateInput(body: CampaignInput, partial: boolean): {
   const endsAt = validDate(body.ends_at);
   if (startsAt === undefined || endsAt === undefined) return { error: "invalid_schedule" };
   if (startsAt && endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) return { error: "invalid_schedule_range" };
+  const advertiserName = body.advertiser_name == null || body.advertiser_name === "" ? null :
+    (typeof body.advertiser_name === "string" && body.advertiser_name.trim().length <= 160 ? body.advertiser_name.trim() : undefined);
+  const sourceType = body.source_type ?? "first_party";
+  const providerName = body.provider_name == null || body.provider_name === "" ? null :
+    (typeof body.provider_name === "string" && body.provider_name.trim().length <= 120 ? body.provider_name.trim() : undefined);
+  const campaignRef = body.campaign_ref == null || body.campaign_ref === "" ? null :
+    (typeof body.campaign_ref === "string" && body.campaign_ref.trim().length <= 120 ? body.campaign_ref.trim() : undefined);
+  if (advertiserName === undefined || providerName === undefined || campaignRef === undefined ||
+      !["first_party","third_party","network"].includes(String(sourceType))) return { error: "invalid_advertiser_metadata" };
   return {
     values: {
       title: typeof title === "string" ? title.trim() : "",
       message: typeof message === "string" ? message : null,
       placement, targetUrl: targetUrl ?? null, mediaUrl: mediaUrl ?? null,
       mediaType: typeof mediaType === "string" ? mediaType : null,
-      adFormat: String(adFormat), priority, status, startsAt: startsAt ?? null, endsAt: endsAt ?? null
+      adFormat: String(adFormat), priority, status, startsAt: startsAt ?? null, endsAt: endsAt ?? null,
+      advertiserName, sourceType: String(sourceType), providerName, campaignRef
     }
   };
 }
@@ -150,8 +153,12 @@ const ACTIVE_WHERE = `status = 'active'
   AND (starts_at IS NULL OR starts_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   AND (ends_at IS NULL OR ends_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
 
-export async function handleAds(request: Request, env: Env, pathname: string): Promise<Response | null> {
+export async function handleAds(request: Request, env: Env, pathname: string, adminEnabled = true): Promise<Response | null> {
   if (pathname === "/api/app/ads" && request.method === "GET") {
+    const setting = await env.DB.prepare(
+      "SELECT setting_value FROM platform_app_settings WHERE setting_key='ads_enabled'"
+    ).first<{ setting_value: string }>();
+    if (setting?.setting_value === "false") return json({ status: "ok", ads: [] });
     const result = await env.DB.prepare(
       `SELECT campaign_id AS id, title, message, placement, target_url, media_url, media_type, ad_format AS type, priority
        FROM platform_ad_campaigns WHERE ${ACTIVE_WHERE}
@@ -178,14 +185,14 @@ export async function handleAds(request: Request, env: Env, pathname: string): P
   }
 
   const adminPath = pathname.replace(/^\/api\/ads(?=\/|$)/, "/api/admin/ads");
-  if (!adminPath.startsWith("/api/admin/ads")) return null;
+  if (!adminPath.startsWith("/api/admin/ads") || !adminEnabled) return null;
   const admin = await currentAdmin(request, env);
   if (!admin) return json({ error: "unauthorized" }, 401);
 
   if (adminPath === "/api/admin/ads" && request.method === "GET") {
     const result = await env.DB.prepare(
       `SELECT campaign_id AS id, title, message, placement, target_url, media_url, media_type, ad_format AS type,
-              priority, status, starts_at, ends_at, impressions, clicks, created_at, updated_at
+              priority, status, starts_at, ends_at, impressions, clicks, advertiser_name, source_type, provider_name, campaign_ref, created_at, updated_at
        FROM platform_ad_campaigns ORDER BY priority DESC, created_at DESC LIMIT 500`
     ).all();
     return json({ status: "ok", ads: result.results ?? [] });
@@ -201,9 +208,9 @@ export async function handleAds(request: Request, env: Env, pathname: string): P
     await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO platform_ad_campaigns
-         (campaign_id,title,message,placement,target_url,media_url,media_type,ad_format,priority,status,starts_at,ends_at)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)`
-      ).bind(id,v.title,v.message,v.placement,v.targetUrl,v.mediaUrl,v.mediaType,v.adFormat,v.priority,v.status,v.startsAt,v.endsAt),
+         (campaign_id,title,message,placement,target_url,media_url,media_type,ad_format,priority,status,starts_at,ends_at,advertiser_name,source_type,provider_name,campaign_ref)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)`
+      ).bind(id,v.title,v.message,v.placement,v.targetUrl,v.mediaUrl,v.mediaType,v.adFormat,v.priority,v.status,v.startsAt,v.endsAt,v.advertiserName,v.sourceType,v.providerName,v.campaignRef),
       env.DB.prepare(
         "INSERT INTO platform_audit_events (event_id,actor_admin_id,action,resource_type,resource_id,outcome) VALUES (?1,?2,'ad.create','ad',?3,'success')"
       ).bind(crypto.randomUUID(),admin.admin_id,id)
@@ -216,7 +223,7 @@ export async function handleAds(request: Request, env: Env, pathname: string): P
     const body = await readBody(request);
     if (!body) return json({ error: "invalid_request" }, 400);
     const existing = await env.DB.prepare(
-      "SELECT title,message,placement,target_url,media_url,media_type,ad_format AS type,priority,status,starts_at,ends_at FROM platform_ad_campaigns WHERE campaign_id=?1"
+      "SELECT title,message,placement,target_url,media_url,media_type,ad_format AS type,priority,status,starts_at,ends_at,advertiser_name,source_type,provider_name,campaign_ref FROM platform_ad_campaigns WHERE campaign_id=?1"
     ).bind(itemMatch[1]).first<CampaignInput>();
     if (!existing) return json({ error: "ad_not_found" }, 404);
     const parsed = validateInput({ ...existing, ...body }, false);
@@ -226,8 +233,9 @@ export async function handleAds(request: Request, env: Env, pathname: string): P
       env.DB.prepare(
         `UPDATE platform_ad_campaigns SET title=?2,message=?3,placement=?4,target_url=?5,
          media_url=?6,media_type=?7,ad_format=?8,priority=?9,status=?10,starts_at=?11,ends_at=?12,
+         advertiser_name=?13,source_type=?14,provider_name=?15,campaign_ref=?16,
          updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE campaign_id=?1`
-      ).bind(itemMatch[1],v.title,v.message,v.placement,v.targetUrl,v.mediaUrl,v.mediaType,v.adFormat,v.priority,v.status,v.startsAt,v.endsAt),
+      ).bind(itemMatch[1],v.title,v.message,v.placement,v.targetUrl,v.mediaUrl,v.mediaType,v.adFormat,v.priority,v.status,v.startsAt,v.endsAt,v.advertiserName,v.sourceType,v.providerName,v.campaignRef),
       env.DB.prepare(
         "INSERT INTO platform_audit_events (event_id,actor_admin_id,action,resource_type,resource_id,outcome) VALUES (?1,?2,'ad.update','ad',?3,'success')"
       ).bind(crypto.randomUUID(),admin.admin_id,itemMatch[1])

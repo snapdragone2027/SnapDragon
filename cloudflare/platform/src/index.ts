@@ -1,6 +1,7 @@
 import { handleAdminAuth } from "./admin-auth";
 import { handleAdminSecurity } from "./admin-security";
 import { handleAds } from "./ads";
+import { handleAdminContent } from "./admin-content";
 
 export interface Env {
   ASSETS: Fetcher;
@@ -13,6 +14,8 @@ export interface Env {
   CUSTOMER_APP_PACKAGE?: string;
   CUSTOMER_CONFIG_VERSION?: string;
   ADMIN_MFA_ENCRYPTION_KEY?: string;
+  ADMIN_API_ENABLED?: string;
+  MEDIA?: R2Bucket;
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -65,6 +68,20 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     // First-party customer app bootstrap. No Firebase or legacy-provider credentials
     // are returned to the client; the app talks directly to this SnapDragon API.
     if (url.pathname === "/api/app/config" && request.method === "GET") {
+      const settingRows = await env.DB.prepare(
+        "SELECT setting_key, setting_value FROM platform_app_settings"
+      ).all();
+      const appSettings: Record<string, string> = {};
+      for (const row of settingRows.results ?? []) appSettings[String(row.setting_key)] = String(row.setting_value);
+      const adsEnabled = appSettings.ads_enabled !== "false";
+      const appAds = adsEnabled ? (await env.DB.prepare(
+          `SELECT campaign_id AS id, title, ad_format AS type, placement, media_url, media_type, target_url, priority
+           FROM platform_ad_campaigns
+           WHERE status = 'active'
+             AND (starts_at IS NULL OR starts_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+             AND (ends_at IS NULL OR ends_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+           ORDER BY priority DESC, created_at ASC LIMIT 100`
+        ).all()).results ?? [] : [];
       return withHeaders(Response.json({
         app: "SnapDragon",
         api_version: "v1",
@@ -74,31 +91,59 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         endpoints: {
           config: "/api/app/config",
           release: "/api/app/release",
-          ads: "/api/app/ads"
+          ads: "/api/app/ads",
+          notifications: "/api/app/notifications"
         },
-        ads: (await env.DB.prepare(
-          `SELECT campaign_id AS id, title, ad_format AS type, placement, media_url, media_type, target_url, priority
-           FROM platform_ad_campaigns
-           WHERE status = 'active'
-             AND (starts_at IS NULL OR starts_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-             AND (ends_at IS NULL OR ends_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-           ORDER BY priority DESC, created_at ASC LIMIT 100`
-        ).all()).results ?? [],
+        ads: appAds,
+        settings: {
+          maintenance_mode: appSettings.maintenance_mode === "true",
+          maintenance_message: appSettings.maintenance_message ?? "",
+          ads_enabled: adsEnabled,
+          allow_registration: appSettings.allow_registration !== "false",
+          force_update: appSettings.force_update === "true"
+        },
         capabilities: {
           remote_config: true,
           release_metadata: true,
           device_registration: false,
           push_notifications: false,
           remote_ads: true,
+          notifications: true,
           ad_impression_tracking: true,
           ad_click_tracking: true
         }
       }), origin, allowedOrigin);
     }
 
+    const mediaMatch = url.pathname.match(/^\/api\/media\/(ads\/[A-Za-z0-9-]{36}\.[a-z0-9]{2,5})$/i);
+    if (mediaMatch && request.method === "GET") {
+      if (!env.MEDIA) return withHeaders(Response.json({error:"media_storage_not_configured"}, {status:503}),origin,allowedOrigin);
+      const object = await env.MEDIA.get(mediaMatch[1]);
+      if (!object) return withHeaders(Response.json({error:"media_not_found"}, {status:404}),origin,allowedOrigin);
+      const headers = new Headers();
+      object.writeHttpMetadata(headers);
+      headers.set("Cache-Control","public, max-age=31536000, immutable");
+      headers.set("X-Content-Type-Options","nosniff");
+      headers.set("ETag",object.httpEtag);
+      return withHeaders(new Response(object.body,{headers}),origin,allowedOrigin);
+    }
+
+    if (url.pathname === "/api/app/notifications" && request.method === "GET") {
+      await env.DB.prepare(
+        "UPDATE platform_notifications SET status='sent',sent_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE status='scheduled' AND scheduled_at IS NOT NULL AND scheduled_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now')"
+      ).run();
+      const result = await env.DB.prepare(
+        "SELECT notification_id AS id,title,body,created_at,sent_at FROM platform_notifications WHERE status='sent' AND audience='all' AND target_user_id IS NULL ORDER BY sent_at DESC LIMIT 100"
+      ).all();
+      return withHeaders(Response.json({status:"ok",notifications:result.results??[]}),origin,allowedOrigin);
+    }
+
     if (url.pathname === "/api/app/release" && request.method === "GET") {
-      const version = env.UPDATE_VERSION?.trim();
-      const apkUrl = env.UPDATE_APK_URL?.trim();
+      const managedRelease = await env.DB.prepare(
+        "SELECT version_name, apk_url, sha256, release_notes FROM platform_app_releases WHERE application_id='com.snapdragon.customer' AND status='published' ORDER BY version_code DESC LIMIT 1"
+      ).first<{ version_name: string; apk_url: string; sha256: string; release_notes: string }>();
+      const version = managedRelease?.version_name?.trim() || env.UPDATE_VERSION?.trim();
+      const apkUrl = managedRelease?.apk_url?.trim() || env.UPDATE_APK_URL?.trim();
       if (!version || !apkUrl || !apkUrl.startsWith("https://")) {
         return withHeaders(Response.json({ error: "updates_not_configured" }, { status: 503 }), origin, allowedOrigin);
       }
@@ -107,7 +152,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         package_name: env.CUSTOMER_APP_PACKAGE?.trim() || null,
         version,
         apk_url: apkUrl,
-        notes: env.UPDATE_NOTES ?? ""
+        notes: managedRelease?.release_notes ?? env.UPDATE_NOTES ?? "",
+        sha256: managedRelease?.sha256 ?? null
       }), origin, allowedOrigin);
     }
 
@@ -156,7 +202,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           "platform_services",
           "platform_login_throttles",
           "platform_admin_invites",
-          "platform_ad_campaigns"
+          "platform_ad_campaigns",
+          "platform_app_settings"
         ];
         const checks = await Promise.all(requiredTables.map((table) =>
           env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?1")
@@ -181,14 +228,19 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       }
     }
 
-    const adsResponse = await handleAds(request, env, url.pathname);
+    const adsResponse = await handleAds(request, env, url.pathname, env.ADMIN_API_ENABLED === "true");
     if (adsResponse) return withHeaders(adsResponse, origin, allowedOrigin);
 
-    const securityResponse = await handleAdminSecurity(request, env, url.pathname);
-    if (securityResponse) return withHeaders(securityResponse, origin, allowedOrigin);
+    if (env.ADMIN_API_ENABLED === "true") {
+      const adminContentResponse = await handleAdminContent(request, env, url.pathname);
+      if (adminContentResponse) return withHeaders(adminContentResponse, origin, allowedOrigin);
 
-    const authResponse = await handleAdminAuth(request, env, url.pathname);
-    if (authResponse) return withHeaders(authResponse, origin, allowedOrigin);
+      const securityResponse = await handleAdminSecurity(request, env, url.pathname);
+      if (securityResponse) return withHeaders(securityResponse, origin, allowedOrigin);
+
+      const authResponse = await handleAdminAuth(request, env, url.pathname);
+      if (authResponse) return withHeaders(authResponse, origin, allowedOrigin);
+    }
 
     if (url.pathname.startsWith("/api/")) {
       return withHeaders(Response.json({ error: "not_found" }, { status: 404 }), origin, allowedOrigin);

@@ -6,6 +6,7 @@ on:
       - main
       - cloudflare/snapdragon-platform-foundation
       - feature/ads-admin
+      - admin/snapdragon-control-center
     paths:
       - "cloudflare/platform/**"
       - ".github/workflows/cloudflare-platform-ci.yml"
@@ -50,6 +51,13 @@ jobs:
           console.log("Argon2id PHC compatibility and wrong-password rejection passed");
           NODE
       - run: npm run typecheck
+      - name: Validate all Worker deployment configs without deploying
+        working-directory: cloudflare/platform
+        run: |
+          npx wrangler deploy --dry-run --config wrangler.toml
+          npx wrangler deploy --dry-run --config wrangler.customer.toml
+          npx wrangler deploy --dry-run --config wrangler.legacy.toml
+
       - name: Validate D1 migration SQL
         run: |
           python - <<'PY'
@@ -68,16 +76,19 @@ jobs:
           required = {
               "platform_admins", "platform_sessions", "platform_audit_events",
               "platform_services", "platform_deployments", "platform_login_throttles", "platform_admin_invites",
-              "platform_ad_campaigns", "platform_app_users", "platform_notifications", "platform_notification_reads",
+              "platform_ad_campaigns", "platform_app_users", "platform_app_releases", "platform_notifications", "platform_notification_reads",
               "platform_audit_no_update", "platform_audit_no_delete",
-              "platform_admin_devices", "platform_admin_mfa", "platform_admin_recovery_codes",
+              "platform_admin_devices", "platform_admin_mfa", "platform_admin_recovery_codes", "platform_app_settings",
               "platform_admin_challenges", "platform_admin_refresh_sessions", "platform_admin_access_tokens"
           }
           missing = required - names
           if missing:
               raise SystemExit(f"Missing schema objects: {sorted(missing)}")
+          release_sql = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='platform_app_releases'").fetchone()[0]
+          if "com.snapdragon.customer" not in release_sql or "com.snapdragon.client" in release_sql:
+              raise SystemExit("Managed release IDs do not match the customer APK package")
           campaign_columns = {row[1] for row in db.execute("PRAGMA table_info(platform_ad_campaigns)")}
-          expected_campaign_columns = {"starts_at", "ends_at", "media_url", "media_type", "ad_format", "priority", "impressions", "clicks"}
+          expected_campaign_columns = {"starts_at", "ends_at", "media_url", "media_type", "ad_format", "priority", "impressions", "clicks", "advertiser_name", "source_type", "provider_name", "campaign_ref"}
           if not expected_campaign_columns.issubset(campaign_columns):
               raise SystemExit(f"Missing ad campaign columns: {sorted(expected_campaign_columns - campaign_columns)}")
           db.execute("INSERT INTO platform_ad_campaigns (campaign_id,title,media_url,media_type,ad_format,priority) VALUES ('ad-test','CI ad','https://example.invalid/ad.png','image','banner',10)")
@@ -176,16 +187,21 @@ jobs:
           INVITE=$(python -c 'import json; print(json.load(open("/tmp/invite.json"))["invite_token"])')
           curl --silent --show-error --fail -H "Origin: $ORIGIN" -H 'Content-Type: application/json' -d "{\"email\":\"ci-admin@example.invalid\",\"invite_token\":\"$INVITE\",\"password\":\"CI-Only-Password-12345\"}" "$BASE/api/admin/enroll" >/tmp/enroll.json
           curl --silent --show-error --fail -c /tmp/snapdragon-cookies -H "Origin: $ORIGIN" -H 'Content-Type: application/json' -d '{"email":"ci-admin@example.invalid","password":"CI-Only-Password-12345"}' "$BASE/api/admin/login" >/tmp/login.json
-          curl --silent --show-error --fail -b /tmp/snapdragon-cookies "$BASE/api/admin/me" | grep -q '"status":"ok"'
-          curl --silent --show-error --fail -b /tmp/snapdragon-cookies -H 'Content-Type: application/json' -d '{"title":"CI ad","type":"banner","placement":"home_top","priority":25,"media_url":"https://example.invalid/ci.png","media_type":"image","target_url":"https://example.invalid/landing","status":"active"}' "$BASE/api/admin/ads" >/tmp/ad-create.json
-          AD_ID=$(python -c 'import json; print(json.load(open("/tmp/ad-create.json"))["id"])')
-          curl --silent --show-error --fail -b /tmp/snapdragon-cookies -X PUT -H 'Content-Type: application/json' -d '{"title":"CI ad updated","priority":30,"status":"active"}' "$BASE/api/admin/ads/$AD_ID" >/tmp/ad-update.json
-          curl --silent --show-error --fail "$BASE/api/app/ads" | python -c 'import json,sys; d=json.load(sys.stdin); assert any(a["id"]=="'"$AD_ID"'" and a["title"]=="CI ad updated" for a in d["ads"])'
-          curl --silent --show-error --fail -X POST "$BASE/api/app/ads/$AD_ID/impression" | grep -q '"status":"ok"'
-          curl --silent --show-error --fail -X POST "$BASE/api/app/ads/$AD_ID/click" | grep -q '"status":"ok"'
-          curl --silent --show-error --fail -b /tmp/snapdragon-cookies "$BASE/api/admin/ads" | python -c 'import json,sys; d=json.load(sys.stdin); a=next(x for x in d["ads"] if x["id"]=="'"$AD_ID"'"); assert a["impressions"]==1 and a["clicks"]==1'
-          curl --silent --show-error --fail -b /tmp/snapdragon-cookies -X DELETE "$BASE/api/admin/ads/$AD_ID" >/tmp/ad-archive.json
-          curl --silent --show-error --fail -b /tmp/snapdragon-cookies "$BASE/api/admin/ads" | python -c 'import json,sys; d=json.load(sys.stdin); a=next(x for x in d["ads"] if x["id"]=="'"$AD_ID"'"); assert a["status"]=="archived"'
-          if grep -q 'function preview()' dashboard/app.js && grep -q "media-src 'self' https:" src/index.ts; then echo "Admin media preview code and HTTPS media CSP verified"; else exit 1; fi
-          echo "PASS: local Wrangler health, D1 schema, admin login, create, update, public delivery, impression, click, archive, and media-preview wiring."
+          status=$(curl --silent -o /tmp/legacy-me.json -w '%{http_code}' -b /tmp/snapdragon-cookies "$BASE/api/admin/me")
+          test "$status" = "401"
+          status=$(curl --silent -o /tmp/legacy-ads.json -w '%{http_code}' -b /tmp/snapdragon-cookies "$BASE/api/admin/ads")
+          test "$status" = "401"
+          status=$(curl --silent -o /tmp/legacy-overview.json -w '%{http_code}' -b /tmp/snapdragon-cookies "$BASE/api/admin/overview")
+          test "$status" = "401"
+          status=$(curl --silent -o /tmp/legacy-media.json -w '%{http_code}' -X POST -b /tmp/snapdragon-cookies -H 'Content-Type: image/png' --data-binary '' "$BASE/api/admin/media/upload")
+          test "$status" = "401"
+          status=$(curl --silent -o /tmp/missing-media.json -w '%{http_code}' "$BASE/api/media/ads/00000000-0000-0000-0000-000000000000.jpg")
+          test "$status" = "404"
+          if grep -q 'الإدارة من التطبيق فقط' dashboard/app.js && ! grep -q 'id="setup"' dashboard/app.js; then
+            echo "Browser login and registration are disabled"
+          else
+            echo "Browser admin login or setup UI is still present"
+            exit 1
+          fi
+          echo "PASS: local Wrangler health, D1 schema, one-time bootstrap, owner enrollment, password session isolation, browser registration disabled, and device-token-only admin authorization."
           rm -f .dev.vars
