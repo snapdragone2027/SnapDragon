@@ -32,6 +32,15 @@ test -s "$AD_REMOVAL_PATCH" || { echo "Missing integrated ad-removal patch: $AD_
 )
 echo "Integrated SnapDragon ad-removal patch applied."
 
+# Apply separate, source-verified SnapDragon Ads Smali patches; keep the integrated patch unchanged.
+python3 scripts/apply-snapdragon-ads-smali-patches.py "$WORK_DIR"
+
+# Bundle the single Worker endpoint configuration consumed by SnapDragonAds.
+test -s "ads/snapdragon_ads_config.json" || { echo "Missing ads/snapdragon_ads_config.json" >&2; exit 1; }
+mkdir -p "$WORK_DIR/assets"
+cp "ads/snapdragon_ads_config.json" "$WORK_DIR/assets/snapdragon_ads_config.json"
+echo "SnapDragon Ads Worker config bundled."
+
 # Repeat the exact file-count diagnostic immediately after patch application.
 AD_FILES_AFTER="$(count_ad_smali_files)"
 echo "AD_SMALI_FILES_AFTER_PATCH=$AD_FILES_AFTER"
