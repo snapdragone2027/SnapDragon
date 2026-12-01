@@ -115,6 +115,14 @@ for required in (clean_activity, splash_activity, explore_activity, listener, sw
     if not (root / required).is_file():
         raise SystemExit(f"Required Smali file is missing: {required}")
 
+manifest_text = (root / "AndroidManifest.xml").read_text(encoding="utf-8")
+if "CleanSplashAdActivity" not in manifest_text or "ExploreActivity" not in manifest_text:
+    raise SystemExit("Manifest does not declare the CleanSplash-to-Explore route")
+
+clean_text = (root / clean_activity).read_text(encoding="utf-8")
+if "CleanSplashAdActivity$a" in clean_text:
+    find_class_file("Lcom/snaptube/premium/activity/CleanSplashAdActivity$a;")
+
 # The supplied switch map was inspected: FINISH maps to case 2 in listener.i().
 switch_text = (root / switch_map).read_text(encoding="utf-8")
 finish_pos = switch_text.find("TaskStatus;->FINISH")
