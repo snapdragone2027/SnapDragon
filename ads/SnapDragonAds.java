@@ -194,18 +194,23 @@ public final class SnapDragonAds {
                                 final View banner = createBanner(context, ad);
                                 ViewGroup.LayoutParams params = new ViewGroup.LayoutParams(
                                         ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 176));
-                                host.addView(banner, params);
                                 final AtomicBoolean counted = new AtomicBoolean(false);
                                 banner.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                                     @Override public void onViewAttachedToWindow(View view) {
-                                        if (counted.compareAndSet(false, true)) postEvent(ad.id, "impression");
+                                        if (view.isShown() && counted.compareAndSet(false, true)) {
+                                            postEvent(ad.id, "impression");
+                                        }
                                     }
                                     @Override public void onViewDetachedFromWindow(View view) {}
                                 });
-                                if (banner.getWindowVisibility() == View.VISIBLE
-                                        && counted.compareAndSet(false, true)) {
-                                    postEvent(ad.id, "impression");
-                                }
+                                host.addView(banner, params);
+                                banner.post(new Runnable() {
+                                    @Override public void run() {
+                                        if (banner.isShown() && counted.compareAndSet(false, true)) {
+                                            postEvent(ad.id, "impression");
+                                        }
+                                    }
+                                });
                             } catch (Throwable ignored) {}
                         }
                     });
