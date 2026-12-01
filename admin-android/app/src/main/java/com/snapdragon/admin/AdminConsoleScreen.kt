@@ -19,15 +19,6 @@ import kotlinx.coroutines.launch
 fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<String>,onLogout:suspend()->Unit){
     val api=remember{AdminControlApi()}
     val scope=rememberCoroutineScope()
-    val context=LocalContext.current
-    var uploadBusy by remember{mutableStateOf(false)}
-    var uploadInfo by remember{mutableStateOf<String?>(null)}
-    val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
-        if(uri!=null){uploadBusy=true;uploadInfo=null;scope.launch{try{val uploaded=api.uploadMedia(accessToken,context,uri);adMedia=uploaded.first;adMediaType=uploaded.second;uploadInfo="تم رفع الصورة إلى التخزين الآمن."}catch(e:Exception){uploadInfo=e.message?: "تعذر رفع الملف."}finally{uploadBusy=false}}}
-    }
-    val videoPicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
-        if(uri!=null){uploadBusy=true;uploadInfo=null;scope.launch{try{val uploaded=api.uploadMedia(accessToken,context,uri);adMedia=uploaded.first;adMediaType=uploaded.second;uploadInfo="تم رفع الفيديو إلى التخزين الآمن."}catch(e:Exception){uploadInfo=e.message?: "تعذر رفع الملف."}finally{uploadBusy=false}}}
-    }
     var section by remember{mutableStateOf("home")}
     var moreSection by remember{mutableStateOf("more")}
     var busy by remember{mutableStateOf(false)}
@@ -69,6 +60,16 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     var releaseUrl by remember{mutableStateOf("")}
     var releaseSha by remember{mutableStateOf("")}
     var releaseNotes by remember{mutableStateOf("")}
+
+    val context=LocalContext.current
+    var uploadBusy by remember{mutableStateOf(false)}
+    var uploadInfo by remember{mutableStateOf<String?>(null)}
+    val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
+        if(uri!=null){uploadBusy=true;uploadInfo=null;scope.launch{try{val uploaded=api.uploadMedia(accessToken,context,uri);adMedia=uploaded.first;adMediaType=uploaded.second;uploadInfo="تم رفع الصورة إلى التخزين الآمن."}catch(e:Exception){uploadInfo=e.message?: "تعذر رفع الملف."}finally{uploadBusy=false}}}
+    }
+    val videoPicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
+        if(uri!=null){uploadBusy=true;uploadInfo=null;scope.launch{try{val uploaded=api.uploadMedia(accessToken,context,uri);adMedia=uploaded.first;adMediaType=uploaded.second;uploadInfo="تم رفع الفيديو إلى التخزين الآمن."}catch(e:Exception){uploadInfo=e.message?: "تعذر رفع الملف."}finally{uploadBusy=false}}}
+    }
 
     fun load(target:String=section){
         busy=true;error=null;info=null
