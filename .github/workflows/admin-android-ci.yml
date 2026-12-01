@@ -3,7 +3,7 @@ name: SnapDragon Admin Android CI
 on:
   push:
     branches:
-      - admin/integrated-app-mainline
+      - admin/snapdragon-control-center
     paths:
       - "admin-android/**"
       - ".github/workflows/admin-android-ci.yml"
