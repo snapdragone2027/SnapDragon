@@ -227,7 +227,7 @@ public final class SnapDragonAds {
                     host.post(new Runnable() {
                         @Override public void run() {
                             try {
-                                if (!host.isAttachedToWindow() || host.getWindowToken() == null) return;
+                                if (host.getContext() == null) return;
                                 final String tag = BANNER_TAG_PREFIX + placement;
                                 if (host.findViewWithTag(tag) != null) return;
                                 final FrameLayout slot = new FrameLayout(context);
