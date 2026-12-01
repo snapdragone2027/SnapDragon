@@ -139,7 +139,7 @@ const ACTIVE_WHERE = `status = 'active'
   AND (starts_at IS NULL OR starts_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   AND (ends_at IS NULL OR ends_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
 
-export async function handleAds(request: Request, env: Env, pathname: string): Promise<Response | null> {
+export async function handleAds(request: Request, env: Env, pathname: string, adminEnabled = true): Promise<Response | null> {
   if (pathname === "/api/app/ads" && request.method === "GET") {
     const setting = await env.DB.prepare(
       "SELECT setting_value FROM platform_app_settings WHERE setting_key='ads_enabled'"
@@ -171,7 +171,7 @@ export async function handleAds(request: Request, env: Env, pathname: string): P
   }
 
   const adminPath = pathname.replace(/^\/api\/ads(?=\/|$)/, "/api/admin/ads");
-  if (!adminPath.startsWith("/api/admin/ads")) return null;
+  if (!adminPath.startsWith("/api/admin/ads") || !adminEnabled) return null;
   const admin = await currentAdmin(request, env);
   if (!admin) return json({ error: "unauthorized" }, 401);
 
