@@ -58,7 +58,7 @@ class AdminSessionApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { reader -> reader.readText() } }.orEmpty()
-            if (status !in 200..299) throw AdminApiException(status)
+            if (status !in 200..299) throw AdminApiException(status, runCatching { JSONObject(text).optString("error").takeIf { it.isNotBlank() } }.getOrNull())
             return JSONObject(text)
         } finally { connection.disconnect() }
     }
