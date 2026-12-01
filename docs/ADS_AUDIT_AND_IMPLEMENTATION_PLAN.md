@@ -1,0 +1,100 @@
+# SnapDragon Ads audit and implementation plan
+
+Scope: static analysis of the supplied `ads-classes.txt` and `ads-domains.txt`, followed by a first-party client implementation on `feature/app-ads`. This document does not claim runtime observation.
+
+## Evidence quality
+
+- `ads-classes.txt` contains 3,847 matching Smali lines.
+- The uploaded `ads-domains.txt` is 54,168,079 bytes and 297,628 lines. Its content is a broad Smali search dump, not a clean hostname-only inventory. URL strings were extracted from it separately.
+- The report was generated after applying `SNAPDRAGON_AD_REMOVAL_INTEGRATED.patch`; it is static evidence. A method or SDK class being present does not, by itself, prove that it was invoked on a device.
+
+## Classification
+
+### Request paths — remain in the decoded code after the removal patch
+
+| Location | Classification | Evidence / assessment |
+|---|---|---|
+| `com/snaptube/ads/activity/SplashAdActivity.smali` | Request trigger / app entry | References `INTERSTITIAL_LAUNCH`, `HOT_SPLASH`, and reads `SplashAdView.getAdData()`. This is a first-party launch-ad path and is not among the removal patch's targeted classes. Statically reachable; runtime invocation not measured. |
+| `com/bytedance/sdk/openadsdk/adapter/PangleMediationAdapter.smali` | Request dispatch | Calls Pangle app-open, banner, native, interstitial, and reward adapter `loadAd()` methods. This is an executable mediation dispatch path, conditional on the SDK/adapter being initialized and selected. |
+| `net/pubnative/mediation/adapter/network/PangleAppOpenNetworkAdapter.smali` | Request | Calls `PAGAppOpenAd.loadAd()`. |
+| `net/pubnative/mediation/adapter/network/PangleBannerNetworkAdapter.smali` | Request | Calls `PAGBannerAd.loadAd()`. |
+| `net/pubnative/mediation/adapter/network/PangleInterstitialNetworkAdapter.smali` | Request | Calls `PAGInterstitialAd.loadAd()`. |
+| `net/pubnative/mediation/adapter/network/PangleNativeNetworkAdapter.smali` | Request | Calls `PAGNativeAd.loadAd()`. |
+| `net/pubnative/mediation/adapter/network/PangleRewardNetworkAdapter.smali` | Request | Calls `PAGRewardedAd.loadAd()`. |
+| `net/pubnative/mediation/adapter/network/InmobiBaseNetworkAdapter$request$1.smali` | Request | Calls `InmobiAdRequestManager.requestAd()`. |
+| `net/pubnative/mediation/adapter/network/MintegralBaseNetworkAdapter$request$1$1.smali` | Request | Calls the Mintegral request manager's `requestAd()`. |
+| `net/pubnative/mediation/adapter/network/VungleBaseAdapter.smali` | Request | Calls `VungleAdRequestManager.requestAd()`. |
+| `net/pubnative/library/request/PubnativeRequest.smali` | Request infrastructure | Contains PubNative's native request base URL. Its presence alone does not establish that a request was sent. |
+| `o/xr8.smali` | Request-to-display orchestration | Creates/configures `AdPlayerContainer`, assigns a placement, passes `PubnativeAdModel`, and invokes container binding methods. Strong evidence of an old player-ad pipeline outside the named first-party patch targets. |
+| `net/pubnative/mediation/adapter/network/PangleMRECNetworkAdapter.smali` | Placement/request routing | References the `AUDIO_PREVIEW` placement. This is routing metadata; the adapter's actual load call is elsewhere in the mediation code. |
+
+### Display paths — remain in the decoded code
+
+| Location | Classification | Evidence / assessment |
+|---|---|---|
+| `com/snaptube/ads/activity/SplashAdActivity.smali` + `SplashAdView` | Display | Activity manipulates a `SplashAdView`, reads its ad model, and uses launch/hot-splash placements. |
+| `o/xr8.smali` and `o/xr8$e.smali` | Display | Constructs `AdPlayerContainer`, binds the returned `PubnativeAdModel`, and manages container visibility/callbacks. |
+| `com/snaptube/ads/view/AdPlayerContainer.smali` | Display component | Legacy VAST/video ad container. It is a renderer, not a network request by itself. |
+| `com/snaptube/ads/nativead/AdView.smali` | Display component | Native-ad view used by first-party screens. References in the report include the YouTube details tab callback path. |
+| `net/pubnative/mediation/adapter/model/SnaptubeNativeAdModel.smali` | Display / creative preparation | Owns an ad view group and contains render/video preparation paths. |
+| `com/bytedance/sdk/openadsdk/adapter/PangleAppOpenAd.smali` | Display API | Exposes `showAd(Activity)`; callable when a loaded ad is available. |
+| `com/bytedance/sdk/openadsdk/adapter/PangleInterstitialAd.smali` | Display API | Exposes `showAd(Activity)`. |
+| `com/bytedance/sdk/openadsdk/adapter/PangleInterstitialRewardAd.smali` and `PangleRewardAd.smali` | Display API | Expose rewarded/interstitial display methods. |
+| `com/bytedance/sdk/openadsdk/adapter/PangleBannerAd.smali` / `PangleNativeBannerAd.smali` | Display component | Banner/native-banner view path; SDK library code, with runtime use conditional on mediation. |
+
+### Event tracking / measurement
+
+| Location | Classification | Evidence |
+|---|---|---|
+| `com/snaptube/ads_log_v2/AdLogV2Action.smali`, `AdLogV2Event.smali`, `AdLogV2Action` references | Event tracking | Event/action model definitions and event mapping; not ad loading or rendering. |
+| `net/pubnative/mediation/utils/AdQualityTracking.smali` | Event tracking | Ad-quality telemetry. |
+| `net/pubnative/mediation/request/model/AdLogDataFromAdModel.smali` | Event tracking | Maps ad model data into log data. |
+| `net/pubnative/mediation/monitor/BannerAutoRedirectMonitor*.smali` and `BannerRegistry*.smali` | Event tracking / attribution | Tracks ad-view-originated redirects and attribution. |
+| `com/iab/omid/.../AdSession.registerAdView()` | Measurement | Registers a rendered view for OMID measurement; not a request or renderer. |
+
+### Library / configuration only unless a caller is found
+
+- `AdsPos.smali` and `AdFormFilterUtils.smali`: placement definitions and filters, not proof of a live request.
+- `o/m35.smali`: references clean/boost interstitial placement identifiers; a mapping/routing clue, not proof of display.
+- Pangle encryption, preload, JSON/GSON, OMID JavaScript, and model classes: SDK support code. Do not classify each such class as an active ad without a call path.
+- InMobi/Vungle/Pangle telemetry and config endpoints: SDK configuration/measurement hosts, not necessarily creative-request endpoints.
+
+## URL/host evidence
+
+The broad URL scan includes ad-related hosts such as:
+- PubNative: `api.pubnative.net`
+- InMobi: `ads.inmobi.com`, `config.inmobi.com`, `telemetry.sdk.inmobi.com`, `log-activity.templates.inmobi.com`, `crash-metrics.sdk.inmobi.com`
+- Vungle: `adx.ads.vungle.com`, `config.ads.vungle.com`, `events.ads.vungle.com`, `logs.ads.vungle.com`
+- Pangle: `api16-access-sg.pangle.io`, `mediation-sg.pangle.io`
+
+The config, crash, telemetry, and log hosts must not be confused with ad creative requests. Host strings are not runtime network traces. The APK patch pipeline currently contains hostname rewrite rules for several ad SDK hosts; those rewrites are not a substitute for disabling legacy request/display call sites, and they do not prove that the SDK is inactive.
+
+## What is still active after the removal patch?
+
+Static conclusion:
+1. **Legacy first-party splash and player ad paths remain present** (`SplashAdActivity`, `SplashAdView`, `o/xr8`, `AdPlayerContainer`).
+2. **Mediation request dispatch remains present** for Pangle, InMobi, Mintegral, and Vungle.
+3. **SDK display APIs remain present**, including Pangle `showAd()` methods.
+4. Tracking/measurement code remains present.
+
+Runtime conclusion: no device/network trace was supplied, so it is not possible to state that a request was actually sent or that a creative was actually displayed in a live session. The paths above are the high-confidence candidates to disable or replace next; they are not a claim of observed runtime traffic.
+
+## Locked implementation plan for feature/app-ads
+
+1. Keep the Worker client first-party and use only `GET /api/app/ads`, `POST /api/app/ads/{id}/impression`, and `POST /api/app/ads/{id}/click`.
+2. Keep the new layer independent of PubNative, Pangle, InMobi, Mintegral, and Vungle SDK classes.
+3. Use short connection/read timeouts, HTTPS-only media/target URLs, bounded response sizes, background I/O, and fail-open exception handling.
+4. Implement a banner renderer for image, video, or text-only campaigns. Match the campaign's exact `placement`; do not display on a mismatch. Count an impression only after attachment/visibility.
+5. Implement an interstitial dialog exposed through a separate entry point. Call it only from a deliberate, natural screen transition; never block app launch, playback, or downloads. Apply a per-placement cooldown.
+6. Record click before opening the validated HTTPS target URL. Analytics failures must never block the user action.
+7. In a separate follow-up change, wire banner entry points to known screen containers and interstitial entry points to approved transition methods. Do not guess obfuscated Smali method signatures; inspect the exact decoded methods first.
+8. Then disable the remaining legacy call paths identified above, rather than relying on hostname substitution alone.
+9. Validate Java compilation and DEX injection in GitHub Actions; only after static checks pass should a separate request authorize APK build/signing.
+
+## Implementation status in this commit series
+
+- Added `ads/SnapDragonAds.java`: asynchronous Worker client, banner view, interstitial dialog, HTTPS validation, best-effort impression/click, and bounded timeouts.
+- Added `scripts/inject-snapdragon-ads-dex.sh`: compiles the Java class with Android 35 APIs and injects a new DEX without overwriting existing DEX files.
+- Updated `patch.sh` to run the DEX injector after the existing updater DEX injector.
+- No APK was assembled, decoded, rebuilt, signed, or uploaded by these changes.
+- No branch other than `feature/app-ads` and no Cloudflare resource was modified.
