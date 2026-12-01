@@ -1,6 +1,7 @@
 import { handleAdminAuth } from "./admin-auth";
 import { handleAdminSecurity } from "./admin-security";
 import { handleAds } from "./ads";
+import { handleAdminContent } from "./admin-content";
 
 export interface Env {
   ASSETS: Fetcher;
@@ -180,6 +181,9 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         return withHeaders(Response.json({ status: "unavailable" }, { status: 503 }), origin, allowedOrigin);
       }
     }
+
+    const adminContentResponse = await handleAdminContent(request, env, url.pathname);
+    if (adminContentResponse) return withHeaders(adminContentResponse, origin, allowedOrigin);
 
     const adsResponse = await handleAds(request, env, url.pathname);
     if (adsResponse) return withHeaders(adsResponse, origin, allowedOrigin);
