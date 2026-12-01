@@ -66,7 +66,7 @@ class MainActivity : ComponentActivity() {
                             CircularProgressIndicator(); Text("جارٍ التحقق من جلسة الإدارة")
                         }
                     }
-                    credentials != null -> AdminSessionScreen(
+                    credentials != null -> AdminConsoleScreen(
                         sessionId = credentials!!.sessionId, accessToken = credentials!!.accessToken,
                         recoveryCodes = credentials!!.recoveryCodes,
                         onLogout = {
