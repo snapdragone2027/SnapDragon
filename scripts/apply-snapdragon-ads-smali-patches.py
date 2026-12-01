@@ -175,7 +175,9 @@ finish_guard = """:cond_3
     invoke-static {v10, v11}, Lcom/snapdragon/customer/ads/SnapDragonAds;->showInterstitial(Landroid/app/Activity;Ljava/lang/String;)V
 
     :snapdragon_finish_ad_done"""
-replace_in_method(listener, listener_signature, ":cond_3", finish_guard)
+finish_anchor = ":cond_3\n    iget-boolean v0, p1, Lcom/snaptube/taskManager/datasets/TaskInfo;->p0:Z"
+finish_replacement = finish_guard + "\n    iget-boolean v0, p1, Lcom/snaptube/taskManager/datasets/TaskInfo;->p0:Z"
+replace_in_method(listener, listener_signature, finish_anchor, finish_replacement)
 
 
 # Replace the browser's exact legacy-banner setup with a first-party independent banner host.
