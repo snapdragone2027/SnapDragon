@@ -1,7 +1,5 @@
 package com.snapdragon.admin.network
 
-import android.content.Context
-import android.net.Uri
 
 import com.snapdragon.admin.BuildConfig
 import kotlinx.coroutines.Dispatchers
@@ -38,33 +36,6 @@ class AdminControlApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
             .put("target_url",targetUrl).put("advertiser_name",advertiserName).put("source_type",sourceType).put("provider_name",providerName).put("campaign_ref",campaignRef).put("starts_at",startsAt).put("ends_at",endsAt)
         request(if(id==null)"/api/admin/ads" else "/api/admin/ads/$id",if(id==null)"POST" else "PUT",token,b)
     }
-    suspend fun uploadMedia(token:String,context:Context,uri:Uri):Pair<String,String> = withContext(Dispatchers.IO){
-        require(token.startsWith("sd_at_")){"انتهت جلسة الإدارة."}
-        val contentType=context.contentResolver.getType(uri)?.lowercase()?:throw IllegalArgumentException("نوع الملف غير معروف.")
-        require(contentType in setOf("image/jpeg","image/png","image/webp","image/gif","video/mp4","video/webm")){"اختر صورة أو فيديو بصيغة مدعومة."}
-        val bytes=context.contentResolver.openInputStream(uri)?.use{it.readBytes()}?:throw IllegalArgumentException("تعذر قراءة الملف.")
-        require(bytes.isNotEmpty()&&bytes.size<=20*1024*1024){"الحد الأقصى لحجم الملف 20 ميجابايت."}
-        val origin=baseUrl.trim().trimEnd('/')
-        require(origin.startsWith("https://",ignoreCase=true))
-        val c=(URL(origin+"/api/admin/media/upload").openConnection() as HttpURLConnection).apply{
-            requestMethod="POST";doOutput=true;setFixedLengthStreamingMode(bytes.size);connectTimeout=15000;readTimeout=45000
-            setRequestProperty("Accept","application/json")
-            setRequestProperty("Content-Type",contentType)
-            setRequestProperty("Authorization","Bearer $token")
-            setRequestProperty("Origin",BuildConfig.ADMIN_DASHBOARD_ORIGIN)
-            useCaches=false
-        }
-        try{
-            c.outputStream.use{it.write(bytes)}
-            val status=c.responseCode
-            val stream=if(status in 200..299)c.inputStream else c.errorStream
-            val response=stream?.let{BufferedReader(InputStreamReader(it,Charsets.UTF_8)).use{reader->reader.readText()}}.orEmpty()
-            if(status !in 200..299)throw AdminApiException(status, runCatching { JSONObject(response).optString("error").takeIf { it.isNotBlank() } }.getOrNull())
-            val json=JSONObject(response)
-            json.getString("media_url") to json.getString("media_type")
-        }finally{c.disconnect()}
-    }
-
     suspend fun archiveAd(token:String,id:String)=withContext(Dispatchers.IO){request("/api/admin/ads/$id","DELETE",token,null)}
     suspend fun listUsers(token:String)=withContext(Dispatchers.IO){
         val a=get("/api/admin/users",token).optJSONArray("users")?:JSONArray()
