@@ -6,13 +6,22 @@ WORK_DIR="apk_work"
 OUT_APK="unsigned_snapdragon.apk"
 NEW_NAME="SnapDragon"
 
+# Allow a pinned local Apktool JAR (useful on Termux) without changing repo contents.
+run_apktool() {
+  if [ -n "${APKTOOL_JAR:-}" ]; then
+    java -jar "$APKTOOL_JAR" "$@"
+  else
+    apktool "$@"
+  fi
+}
+
 test -f "$APK" || { echo "Missing APK: $APK" >&2; exit 1; }
 test -f "scripts/set-customer-package.py" || { echo "Missing package rename script" >&2; exit 1; }
 test -f "scripts/rename-customer-namespace.py" || { echo "Missing namespace rename script" >&2; exit 1; }
 test -f "scripts/rebrand-customer-visible-strings.py" || { echo "Missing safe branding script" >&2; exit 1; }
 
 rm -rf "$WORK_DIR" "$OUT_APK"
-apktool d "$APK" -o "$WORK_DIR" -f
+run_apktool d "$APK" -o "$WORK_DIR" -f
 
 # Count Smali files containing known ad-network / ad-display markers before the integrated patch.
 count_ad_smali_files() {
@@ -419,7 +428,12 @@ else:
     print("No literal SnapTube official URL remained in Smali after prior patches.")
 PY
 
-apktool b "$WORK_DIR" -o "$OUT_APK"
+if [ -n "${SNAPDRAGON_AAPT2:-}" ]; then
+  test -x "$SNAPDRAGON_AAPT2" || { echo "AAPT2 is not executable: $SNAPDRAGON_AAPT2" >&2; exit 1; }
+  run_apktool b --use-aapt2 -a "$SNAPDRAGON_AAPT2" "$WORK_DIR" -o "$OUT_APK"
+else
+  run_apktool b "$WORK_DIR" -o "$OUT_APK"
+fi
 bash scripts/inject-github-updater-dex.sh "$OUT_APK"
 bash scripts/inject-snapdragon-ads-dex.sh "$OUT_APK"
 test -s "$OUT_APK"
