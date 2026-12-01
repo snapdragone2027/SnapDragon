@@ -17,6 +17,13 @@ android {
             .replace("\\", "\\\\")
             .replace("\"", "\\\"")
         buildConfigField("String", "API_BASE_URL", "\"$escapedApiBaseUrl\"")
+        val dashboardOrigin = providers.gradleProperty("SNAPDRAGON_ADMIN_DASHBOARD_ORIGIN")
+            .orElse("https://snapdragon.bbtt77290.workers.dev").get()
+        require(dashboardOrigin.startsWith("https://", ignoreCase = true)) {
+            "SNAPDRAGON_ADMIN_DASHBOARD_ORIGIN must be HTTPS"
+        }
+        val escapedDashboardOrigin = dashboardOrigin.replace("\\", "\\\\").replace("\"", "\\\"")
+        buildConfigField("String", "ADMIN_DASHBOARD_ORIGIN", "\"$escapedDashboardOrigin\"")
         applicationId = "com.snapdragon.admin"
         minSdk = 26
         targetSdk = 35
