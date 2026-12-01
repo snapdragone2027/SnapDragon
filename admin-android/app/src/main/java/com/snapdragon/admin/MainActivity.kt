@@ -153,7 +153,7 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
                             api.resetOwnerPassword(email, password, resetSecret)
                             password = ""; confirmPassword = ""; resetSecret = ""; resetMode = false
                             message = "تم تغيير كلمة السر. ارجع لتسجيل الدخول واستخدم كلمة السر الجديدة."
-                        } else if (setupMode || resetMode) {
+                        } else if (setupMode) {
                             require(password.length >= 12 && password == confirmPassword) { "تأكد من تطابق كلمتي المرور وأنهما 12 حرفًا على الأقل." }
                             api.bootstrapOwner(email, password, bootstrapSecret)
                             bootstrapSecret = ""
@@ -185,12 +185,12 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
             if (!setupMode && !recoveryMode && !resetMode) {
                 TextButton(onClick = { setupMode = true; resetMode = false; preparation = null; bootstrapSecret = ""; confirmPassword = ""; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("تهيئة حساب المالك لأول مرة") }
                 TextButton(onClick = { resetMode = true; setupMode = false; recoveryMode = false; preparation = null; password = ""; confirmPassword = ""; resetSecret = ""; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("نسيت كلمة سر الأدمن؟ تغيير كلمة السر") }
-            } else if (setupMode) {
-                TextButton(onClick = { setupMode = false; bootstrapSecret = ""; confirmPassword = ""; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("العودة إلى تسجيل الدخول") }
+            } else if (setupMode || resetMode) {
+                TextButton(onClick = { setupMode = false; resetMode = false; bootstrapSecret = ""; resetSecret = ""; confirmPassword = ""; password = ""; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("العودة إلى تسجيل الدخول") }
             } else {
                 Button(onClick = { recoveryMode = false; preparation = null; recoveryPreparation = null; totp = ""; recoveryCode = ""; message = null }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !busy) { Text("العودة إلى تسجيل الدخول") }
             }
-            if (!setupMode && !recoveryMode) {
+            if (!setupMode && !recoveryMode && !resetMode) {
                 TextButton(onClick = { recoveryMode = true; resetMode = false; setupMode = false; preparation = null; recoveryPreparation = null; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("استرداد الحساب بجهاز جديد") }
             }
             if (preparation != null || recoveryPreparation != null) {
