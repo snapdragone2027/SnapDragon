@@ -1,0 +1,210 @@
+package com.snapdragon.admin
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.snapdragon.admin.network.AdminAuditApi
+import com.snapdragon.admin.network.AdminControlApi
+import kotlinx.coroutines.launch
+
+@Composable
+fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<String>,onLogout:suspend()->Unit){
+    val api=remember{AdminControlApi()}
+    val scope=rememberCoroutineScope()
+    var section by remember{mutableStateOf("home")}
+    var moreSection by remember{mutableStateOf("more")}
+    var busy by remember{mutableStateOf(false)}
+    var error by remember{mutableStateOf<String?>(null)}
+    var info by remember{mutableStateOf<String?>(null)}
+    var overview by remember{mutableStateOf<AdminControlApi.Overview?>(null)}
+    var ads by remember{mutableStateOf(emptyList<AdminControlApi.Ad>())}
+    var users by remember{mutableStateOf(emptyList<AdminControlApi.AppUser>())}
+    var notices by remember{mutableStateOf(emptyList<AdminControlApi.Notice>())}
+    var releases by remember{mutableStateOf(emptyList<AdminControlApi.Release>())}
+    var settings by remember{mutableStateOf(AdminControlApi.Settings(false,"",true,true,false))}
+    var services by remember{mutableStateOf(emptyList<AdminControlApi.Service>())}
+    var deployments by remember{mutableStateOf(emptyList<AdminControlApi.Deployment>())}
+    var audit by remember{mutableStateOf(emptyList<AdminAuditApi.AuditEvent>())}
+    var showAd by remember{mutableStateOf(false)}
+    var adId by remember{mutableStateOf<String?>(null)}
+    var adTitle by remember{mutableStateOf("")}
+    var adType by remember{mutableStateOf("banner")}
+    var adPlacement by remember{mutableStateOf("home_top")}
+    var adPriority by remember{mutableStateOf("0")}
+    var adStatus by remember{mutableStateOf("paused")}
+    var adMedia by remember{mutableStateOf("")}
+    var adMediaType by remember{mutableStateOf("image")}
+    var adTarget by remember{mutableStateOf("")}
+    var showNotice by remember{mutableStateOf(false)}
+    var noticeTitle by remember{mutableStateOf("")}
+    var noticeBody by remember{mutableStateOf("")}
+    var showRelease by remember{mutableStateOf(false)}
+    var releaseApp by remember{mutableStateOf("com.snapdragon.admin")}
+    var releaseVersion by remember{mutableStateOf("")}
+    var releaseCode by remember{mutableStateOf("")}
+    var releaseUrl by remember{mutableStateOf("")}
+    var releaseSha by remember{mutableStateOf("")}
+    var releaseNotes by remember{mutableStateOf("")}
+
+    fun load(target:String=section){
+        busy=true;error=null;info=null
+        scope.launch{
+            try{
+                when(target){
+                    "home"->overview=api.overview(accessToken)
+                    "ads"->ads=api.listAds(accessToken)
+                    "users"->users=api.listUsers(accessToken)
+                    "notices"->notices=api.listNotifications(accessToken)
+                    "releases"->releases=api.listReleases(accessToken)
+                    "settings"->settings=api.getSettings(accessToken)
+                    "services"->services=api.listServices(accessToken)
+                    "deployments"->deployments=api.listDeployments(accessToken)
+                    "audit"->{val p=AdminAuditApi().listEvents(accessToken,50,null);audit=p.events}
+                    "all"->{overview=api.overview(accessToken);ads=api.listAds(accessToken);users=api.listUsers(accessToken);notices=api.listNotifications(accessToken);releases=api.listReleases(accessToken);settings=api.getSettings(accessToken)}
+                }
+            }catch(e:Exception){error=e.message?: "تعذر الاتصال بالسيرفر."}
+            finally{busy=false}
+        }
+    }
+    fun editAd(a:AdminControlApi.Ad?){
+        adId=a?.id;adTitle=a?.title.orEmpty();adType=a?.type?:"banner";adPlacement=a?.placement?:"home_top"
+        adPriority=(a?.priority?:0).toString();adStatus=a?.status?:"paused";adMedia=a?.mediaUrl.orEmpty()
+        adMediaType=a?.mediaType?:"image";adTarget=a?.targetUrl.orEmpty();showAd=true
+    }
+    LaunchedEffect(Unit){load("all")}
+    Scaffold(
+        containerColor=MaterialTheme.colorScheme.background,
+        bottomBar={NavigationBar{
+            listOf("home" to "الرئيسية","ads" to "الإعلانات","users" to "المستخدمون","notices" to "الرسائل","more" to "المزيد").forEach{item->
+                NavigationBarItem(selected=section==item.first,onClick={section=item.first;if(item.first=="more")moreSection="more";load(item.first)},icon={Text(item.second.take(1))},label={Text(item.second)})
+            }
+        }}
+    ){padding->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                Column{Text("SnapDragon Admin",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold);Text("مركز التحكم الخاص • جلسة " + sessionId.take(8),style=MaterialTheme.typography.bodySmall)}
+                TextButton(onClick={load()}){Text("تحديث")}
+            }
+            if(recoveryCodes.isNotEmpty())Panel("رموز الاسترداد","احفظ الرموز التالية خارج الهاتف؛ لن تظهر مرة أخرى: " + recoveryCodes.joinToString(" • "))
+            error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
+            info?.let{Text(it,color=MaterialTheme.colorScheme.primary)}
+            if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+            when(section){
+                "home"->{
+                    Text("نظرة عامة",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                    overview?.let{o->
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Metric("المستخدمون",o.users.toString(),Modifier.weight(1f));Metric("النشطون",o.activeUsers.toString(),Modifier.weight(1f))}
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Metric("الإعلانات",o.ads.toString(),Modifier.weight(1f));Metric("النشطة",o.activeAds.toString(),Modifier.weight(1f))}
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Metric("المشاهدات",o.impressions.toString(),Modifier.weight(1f));Metric("النقرات",o.clicks.toString(),Modifier.weight(1f))}
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Metric("الرسائل",o.notifications.toString(),Modifier.weight(1f));Metric("الإصدارات",o.publishedReleases.toString(),Modifier.weight(1f))}
+                    }
+                    Panel("الأمان","تسجيل دخول مع MFA وربط الجهاز ومفاتيح Android Keystore وجلسات قابلة للإلغاء.")
+                    Panel("حالة الإدارة","الإدارة محصورة في تطبيق SnapDragon Admin. تسجيل المتصفح معطّل.")
+                }
+                "ads"->{
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("إدارة الإعلانات",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Button(onClick={editAd(null)}){Text("＋ إعلان")}}
+                    Text("إحصائيات المشاهدات والنقرات لكل حملة.")
+                    ads.forEach{a->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(a.title,fontWeight=FontWeight.Bold);Status(a.status)}
+                        Text(a.type+" • "+a.placement+" • أولوية "+a.priority,style=MaterialTheme.typography.bodySmall)
+                        Text("مشاهدات "+a.impressions+" • نقرات "+a.clicks,style=MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                            OutlinedButton(onClick={editAd(a)}){Text("تعديل")}
+                            OutlinedButton(onClick={scope.launch{try{api.saveAd(accessToken,a.id,a.title,a.type,a.placement,a.priority,if(a.status=="active")"paused" else "active",a.mediaUrl,a.mediaType,a.targetUrl);load("ads")}catch(e:Exception){error=e.message}}}){Text(if(a.status=="active")"إيقاف" else "تشغيل")}
+                            TextButton(onClick={scope.launch{try{api.archiveAd(accessToken,a.id);load("ads")}catch(e:Exception){error=e.message}}}){Text("أرشفة")}
+                        }
+                    }}}
+                    if(ads.isEmpty()&&!busy)Text("لا توجد حملات إعلانية بعد.")
+                    Panel("رفع الوسائط","إضافة روابط HTTPS متاحة. رفع الملفات المباشر يحتاج تفعيل R2 في Cloudflare أولًا.")
+                }
+                "users"->{
+                    Text("إدارة المستخدمين",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                    users.forEach{u->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
+                        Text(u.displayName,fontWeight=FontWeight.Bold);Text(u.email?:u.id,style=MaterialTheme.typography.bodySmall);Status(u.status)
+                        OutlinedButton(onClick={scope.launch{try{api.setUserStatus(accessToken,u.id,if(u.status=="active")"suspended" else "active");load("users")}catch(e:Exception){error=e.message}}}){Text(if(u.status=="active")"إيقاف الحساب" else "إعادة التفعيل")}
+                    }}}
+                    if(users.isEmpty()&&!busy)Text("لا توجد حسابات مسجلة في قاعدة بيانات المنصة.")
+                }
+                "notices"->{
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("الرسائل والإشعارات",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Button(onClick={noticeTitle="";noticeBody="";showNotice=true}){Text("＋ رسالة")}}
+                    notices.forEach{n->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(n.title,fontWeight=FontWeight.Bold);Status(n.status)}
+                        Text(n.body)
+                        if(n.status!="cancelled")TextButton(onClick={scope.launch{try{api.setNotificationStatus(accessToken,n.id,"cancelled");load("notices")}catch(e:Exception){error=e.message}}}){Text("إلغاء")}
+                    }}}
+                    Panel("نوع الإرسال","الرسائل تُحفظ في موجز التطبيق. إشعارات Push تحتاج ربط Firebase Cloud Messaging على السيرفر.")
+                }
+                "more"->{
+                    Text("أدوات إضافية",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                    MoreButton("إصدارات APK","إدارة الإصدارات وروابط التنزيل"){moreSection="releases";load("releases")}
+                    MoreButton("إعدادات التطبيق","الصيانة والإعلانات والتسجيل والتحديث الإجباري"){moreSection="settings";load("settings")}
+                    MoreButton("سجل النشاط","عمليات الأدمن والتغييرات"){moreSection="audit";load("audit")}
+                    MoreButton("الخدمات","الخدمات المسجلة في المنصة"){moreSection="services";load("services")}
+                    MoreButton("عمليات النشر","سجل عمليات النشر"){moreSection="deployments";load("deployments")}
+                    when(moreSection){
+                        "releases"->{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("إصدارات APK",fontWeight=FontWeight.Bold);Button(onClick={releaseVersion="";releaseCode="";releaseUrl="";releaseSha="";releaseNotes="";showRelease=true}){Text("＋ إصدار")}}
+                            releases.forEach{r->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(r.applicationId+" • "+r.versionName+" ("+r.versionCode+")",fontWeight=FontWeight.Bold);Status(r.status);Text(r.apkUrl,style=MaterialTheme.typography.bodySmall);Text("SHA-256: "+r.sha256,style=MaterialTheme.typography.bodySmall)
+                                if(r.status!="published")TextButton(onClick={scope.launch{try{api.setReleaseStatus(accessToken,r.id,"published");load("releases")}catch(e:Exception){error=e.message}}}){Text("نشر")}
+                                if(r.status!="withdrawn")TextButton(onClick={scope.launch{try{api.setReleaseStatus(accessToken,r.id,"withdrawn");load("releases")}catch(e:Exception){error=e.message}}}){Text("سحب")}
+                            }}}
+                        }
+                        "settings"->{Text("إعدادات SnapDragon",fontWeight=FontWeight.Bold)
+                            SettingSwitch("وضع الصيانة",settings.maintenanceMode){settings=settings.copy(maintenanceMode=it)}
+                            SettingSwitch("تفعيل الإعلانات",settings.adsEnabled){settings=settings.copy(adsEnabled=it)}
+                            SettingSwitch("السماح بالتسجيل",settings.allowRegistration){settings=settings.copy(allowRegistration=it)}
+                            SettingSwitch("فرض التحديث",settings.forceUpdate){settings=settings.copy(forceUpdate=it)}
+                            OutlinedTextField(settings.maintenanceMessage,{settings=settings.copy(maintenanceMessage=it)},Modifier.fillMaxWidth(),label={Text("رسالة الصيانة")})
+                            Button(onClick={scope.launch{try{api.saveSettings(accessToken,settings);info="تم حفظ الإعدادات.";load("settings")}catch(e:Exception){error=e.message}}}){Text("حفظ الإعدادات")}
+                        }
+                        "audit"->{Text("سجل النشاط",fontWeight=FontWeight.Bold);audit.forEach{Panel(it.action,it.resourceType+" • "+it.outcome+" • "+it.occurredAt)}}
+                        "services"->{Text("الخدمات",fontWeight=FontWeight.Bold);services.forEach{Panel(it.name,it.kind+" • "+it.status+" • "+(it.repository?:""))}}
+                        "deployments"->{Text("عمليات النشر",fontWeight=FontWeight.Bold);deployments.forEach{Panel(it.serviceName,it.status+" • "+(it.startedAt?:it.createdAt))}}
+                    }
+                }
+            }
+            Button(onClick={busy=true;scope.launch{try{onLogout()}finally{busy=false}}},modifier=Modifier.fillMaxWidth()){Text("تسجيل الخروج")}
+        }
+    }
+    if(showAd)AlertDialog(onDismissRequest={showAd=false},title={Text(if(adId==null)"إضافة إعلان" else "تعديل الإعلان")},
+        text={Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){
+            OutlinedTextField(adTitle,{adTitle=it},label={Text("اسم الإعلان")})
+            OutlinedTextField(adType,{adType=it},label={Text("النوع")})
+            OutlinedTextField(adPlacement,{adPlacement=it},label={Text("موضع العرض")})
+            OutlinedTextField(adPriority,{adPriority=it},label={Text("الأولوية")})
+            OutlinedTextField(adMedia,{adMedia=it},label={Text("رابط الصورة أو الفيديو HTTPS")})
+            OutlinedTextField(adMediaType,{adMediaType=it},label={Text("image أو video")})
+            OutlinedTextField(adTarget,{adTarget=it},label={Text("رابط الوجهة HTTPS")})
+            OutlinedTextField(adStatus,{adStatus=it},label={Text("active أو paused أو draft")})
+        }},
+        confirmButton={Button(enabled=adTitle.isNotBlank()&&adPlacement.isNotBlank(),onClick={scope.launch{try{api.saveAd(accessToken,adId,adTitle,adType,adPlacement,adPriority.toIntOrNull()?:0,adStatus,adMedia.ifBlank{null},adMediaType,adTarget.ifBlank{null});showAd=false;load("ads");info="تم حفظ الإعلان."}catch(e:Exception){error=e.message}}}){Text("حفظ")}},
+        dismissButton={TextButton(onClick={showAd=false}){Text("إلغاء")}}
+    )
+    if(showNotice)AlertDialog(onDismissRequest={showNotice=false},title={Text("رسالة جديدة")},
+        text={Column{OutlinedTextField(noticeTitle,{noticeTitle=it},label={Text("العنوان")});OutlinedTextField(noticeBody,{noticeBody=it},label={Text("نص الرسالة")},minLines=3)}},
+        confirmButton={Button(enabled=noticeTitle.isNotBlank()&&noticeBody.isNotBlank(),onClick={scope.launch{try{api.createNotification(accessToken,noticeTitle,noticeBody);showNotice=false;load("notices");info="تم نشر الرسالة في موجز التطبيق."}catch(e:Exception){error=e.message}}}){Text("نشر")}},
+        dismissButton={TextButton(onClick={showNotice=false}){Text("إلغاء")}}
+    )
+    if(showRelease)AlertDialog(onDismissRequest={showRelease=false},title={Text("إضافة إصدار")},
+        text={Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState())){
+            OutlinedTextField(releaseApp,{releaseApp=it},label={Text("com.snapdragon.admin أو com.snapdragon.client")})
+            OutlinedTextField(releaseVersion,{releaseVersion=it},label={Text("رقم الإصدار")})
+            OutlinedTextField(releaseCode,{releaseCode=it},label={Text("Version code")})
+            OutlinedTextField(releaseUrl,{releaseUrl=it},label={Text("رابط APK HTTPS")})
+            OutlinedTextField(releaseSha,{releaseSha=it},label={Text("SHA-256")})
+            OutlinedTextField(releaseNotes,{releaseNotes=it},label={Text("ملاحظات الإصدار")})
+        }},
+        confirmButton={Button(enabled=releaseVersion.isNotBlank()&&releaseCode.toIntOrNull()!=null&&releaseUrl.startsWith("https://")&&releaseSha.length==64,onClick={scope.launch{try{api.createRelease(accessToken,releaseApp,releaseVersion,releaseCode.toInt(),releaseUrl,releaseSha,releaseNotes);showRelease=false;load("releases");info="تم حفظ الإصدار كمسودة."}catch(e:Exception){error=e.message}}}){Text("حفظ كمسودة")}},
+        dismissButton={TextButton(onClick={showRelease=false}){Text("إلغاء")}}
+    )
+}
+
+@Composable private fun Metric(label:String,value:String,modifier:Modifier=Modifier){Card(modifier){Column(Modifier.padding(12.dp)){Text(label,style=MaterialTheme.typography.bodySmall);Text(value,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)}}}
+@Composable private fun Panel(title:String,body:String){Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(title,fontWeight=FontWeight.Bold);Text(body,style=MaterialTheme.typography.bodySmall)}}}
+@Composable private fun Status(value:String){AssistChip(onClick={},label={Text(when(value){"active"->"نشط";"paused"->"متوقف";"draft"->"مسودة";"archived"->"مؤرشف";"suspended"->"موقوف";"sent"->"منشور";"scheduled"->"مجدول";"published"->"منشور";"withdrawn"->"مسحوب";else->value})})}
+@Composable private fun MoreButton(title:String,subtitle:String,onClick:()->Unit){OutlinedButton(onClick=onClick,modifier=Modifier.fillMaxWidth()){Column(Modifier.fillMaxWidth()){Text(title,fontWeight=FontWeight.Bold);Text(subtitle,style=MaterialTheme.typography.bodySmall)}}}
+@Composable private fun SettingSwitch(label:String,checked:Boolean,onChange:(Boolean)->Unit){Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(label,modifier=Modifier.padding(top=12.dp));Switch(checked=checked,onCheckedChange=onChange)}}
