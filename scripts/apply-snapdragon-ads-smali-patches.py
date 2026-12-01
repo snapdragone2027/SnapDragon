@@ -16,22 +16,22 @@ def replace_method(relative_path: str, signature: str, replacement: str) -> None
     if not path.is_file():
         raise SystemExit(f"Required Smali file is missing: {relative_path}")
     source = path.read_text(encoding="utf-8")
-    matches = list(re.finditer(r"(?m)^" + re.escape(signature) + r"\\s*$", source))
+    matches = list(re.finditer(r"(?m)^" + re.escape(signature) + r"\s*$", source))
     if len(matches) != 1:
         raise SystemExit(
             f"Expected exactly one {signature!r} in {relative_path}, found {len(matches)}"
         )
     start = matches[0].start()
-    end_marker = source.find("\\n.end method", matches[0].end())
+    end_marker = source.find("\n.end method", matches[0].end())
     if end_marker < 0:
         raise SystemExit(f"Missing .end method for {signature!r} in {relative_path}")
-    end = end_marker + len("\\n.end method")
+    end = end_marker + len("\n.end method")
     new_source = source[:start] + replacement.rstrip() + source[end:]
     path.write_text(new_source, encoding="utf-8")
     print(f"PATCHED {relative_path}: {signature}")
 
 def no_op(relative_path: str, signature: str) -> None:
-    replace_method(relative_path, signature, signature + "\\n    .locals 0\\n\\n    return-void\\n.end method")
+    replace_method(relative_path, signature, signature + "\n    .locals 0\n\n    return-void\n.end method")
 
 # Stop Pangle mediation before any network SDK adapter is instantiated.
 pangle = "smali_classes2/com/bytedance/sdk/openadsdk/adapter/PangleMediationAdapter.smali"
