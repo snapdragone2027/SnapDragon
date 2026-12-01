@@ -412,6 +412,7 @@ PY
 
 apktool b "$WORK_DIR" -o "$OUT_APK"
 bash scripts/inject-github-updater-dex.sh "$OUT_APK"
+bash scripts/inject-snapdragon-ads-dex.sh "$OUT_APK"
 test -s "$OUT_APK"
 unzip -t "$OUT_APK" >/dev/null
 echo "Built unsigned SnapDragon customer APK: $OUT_APK"
