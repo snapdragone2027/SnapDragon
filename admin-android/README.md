@@ -1,26 +1,49 @@
 # SnapDragon Admin (Android)
 
-Independent Android application for SnapDragon platform administrators.
+Private, native Android control center for the SnapDragon owner. Package: `com.snapdragon.admin`.
 
-## Current capabilities
+## Native app capabilities
 
-- Device-bound administrator login with MFA and recovery flow.
-- Encrypted refresh-token storage using Android Keystore.
-- Reads service registry and deployment history from the Cloudflare control-plane Worker.
-- Reads the immutable administrator audit log.
-- Uses the HTTPS API origin `https://snapdragon-cloud-platform-2026.bbtt77290.workers.dev` by default; CI can override it with `SNAPDRAGON_API_BASE_URL`.
+- Owner bootstrap from the Android app using the Cloudflare one-time bootstrap secret; browser registration is disabled.
+- Password login followed by TOTP MFA and proof of possession from a device key held in Android Keystore.
+- Rotating refresh sessions, recovery codes, and server-side logout/revocation.
+- Overview metrics for customer accounts, campaigns, impressions, clicks, notifications, and published releases.
+- Ad campaign create/edit/pause/archive, placement, type, priority, HTTPS media/target links, scheduling fields, impression/click metrics, advertiser name, source type, provider/network, and campaign reference.
+- Customer account listing and suspend/reactivate controls.
+- In-app notification authoring and cancellation.
+- APK release metadata, SHA-256 validation, draft/publish/withdraw status.
+- Remote app settings for maintenance mode, maintenance message, ads enablement, registration policy, and forced update.
+- Service registry, deployment history, and immutable administrator audit log.
+
+## Backend
+
+The Admin app talks to the dedicated Worker:
+
+`https://snapdragon-cloud-platform-2026.bbtt77290.workers.dev`
+
+The Wrangler configuration targets `snapdragon-cloud-platform-2026` and sets `ADMIN_API_ENABLED=true`. The customer Worker remains separate; admin routes are not enabled there. Both control-plane and app metadata use the existing D1 database binding. The dashboard served from the Admin Worker is a locked landing page with no browser login or registration form.
+
+Apply D1 migrations in order through `0009_advertiser_provenance.sql` before deploying the Worker. The CI workflow validates TypeScript and the full migration chain locally; it does not deploy production.
 
 ## Build
 
 Requires JDK 17, Android SDK platform 35, and Gradle 8.9 or newer.
 
 ```sh
-gradle assembleDebug testDebugUnitTest lintDebug
+gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 ```
+
+The GitHub Actions workflow uploads a debug APK for testing. A signed release requires the separate Admin signing secrets; the customer APK signing key is never reused.
+
+## Storage and messaging prerequisites
+
+- Ad media currently supports HTTPS image/video URLs. Direct binary upload requires enabling Cloudflare R2 and creating/binding the Admin media bucket.
+- Notifications are stored for the in-app feed. Push delivery requires Firebase Cloud Messaging credentials and a delivery worker.
+- Email verification requires an email-provider API key; the Admin app's first-owner bootstrap is protected by the Worker bootstrap secret and then requires TOTP MFA plus a device-bound key.
 
 ## Security
 
 - Device private keys remain in Android Keystore.
 - Access and refresh tokens are never committed to source.
-- The application uses authenticated HTTPS requests to the Cloudflare control-plane API.
+- Privileged management APIs accept only device-bound access tokens; legacy browser cookies are not accepted for admin operations.
 - Release signing credentials are supplied only through protected GitHub Actions secrets.
