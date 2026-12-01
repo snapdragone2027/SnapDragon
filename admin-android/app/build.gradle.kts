@@ -9,7 +9,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        val configuredApiBaseUrl = providers.gradleProperty("SNAPDRAGON_API_BASE_URL").orElse("https://snapdragon.bbtt77290.workers.dev").get()
+        val configuredApiBaseUrl = providers.gradleProperty("SNAPDRAGON_API_BASE_URL").orElse("https://snapdragon-cloud-platform-2026.bbtt77290.workers.dev").get()
         require(configuredApiBaseUrl.isEmpty() || configuredApiBaseUrl.startsWith("https://", ignoreCase = true)) {
             "SNAPDRAGON_API_BASE_URL must be an HTTPS origin"
         }
@@ -18,7 +18,7 @@ android {
             .replace("\"", "\\\"")
         buildConfigField("String", "API_BASE_URL", "\"$escapedApiBaseUrl\"")
         val dashboardOrigin = providers.gradleProperty("SNAPDRAGON_ADMIN_DASHBOARD_ORIGIN")
-            .orElse("https://snapdragon-cloud-platform-2026.bbtt77290.workers.dev").get()
+            .orElse("https://snapdragon.bbtt77290.workers.dev").get()
         require(dashboardOrigin.startsWith("https://", ignoreCase = true)) {
             "SNAPDRAGON_ADMIN_DASHBOARD_ORIGIN must be HTTPS"
         }
