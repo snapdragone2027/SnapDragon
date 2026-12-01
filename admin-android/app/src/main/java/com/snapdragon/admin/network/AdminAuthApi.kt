@@ -165,6 +165,9 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
         val connection = (URL(origin + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method; connectTimeout = 10_000; readTimeout = 20_000
             setRequestProperty("Accept", "application/json")
+            // Cloudflare only accepts bootstrap/login requests from the configured
+            // SnapDragon Admin origin. This is a public origin value, not a secret.
+            setRequestProperty("Origin", BuildConfig.ADMIN_DASHBOARD_ORIGIN)
             if (body != null) { doOutput = true; setRequestProperty("Content-Type", "application/json; charset=utf-8") }
             if (!bearer.isNullOrBlank()) setRequestProperty("Authorization", "Bearer $bearer")
             useCaches = false
