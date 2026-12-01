@@ -20,8 +20,14 @@ test -f "scripts/set-customer-package.py" || { echo "Missing package rename scri
 test -f "scripts/rename-customer-namespace.py" || { echo "Missing namespace rename script" >&2; exit 1; }
 test -f "scripts/rebrand-customer-visible-strings.py" || { echo "Missing safe branding script" >&2; exit 1; }
 
-rm -rf "$WORK_DIR" "$OUT_APK"
-run_apktool d "$APK" -o "$WORK_DIR" -f
+rm -f "$OUT_APK"
+# Reuse a completed Apktool decode when present; never delete a valid working tree.
+if [[ -s "$WORK_DIR/AndroidManifest.xml" && -d "$WORK_DIR/smali" ]]; then
+  echo "Reusing existing decoded APK tree: $WORK_DIR"
+else
+  rm -rf "$WORK_DIR"
+  run_apktool d "$APK" -o "$WORK_DIR" -f
+fi
 
 # Count Smali files containing known ad-network / ad-display markers before the integrated patch.
 count_ad_smali_files() {
