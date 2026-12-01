@@ -2,9 +2,18 @@
 set -euo pipefail
 
 APK="${1:-unsigned_snapdragon.apk}"
-ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
-D8="$ANDROID_HOME/build-tools/35.0.0/d8"
+ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android-sdk}}"
+ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+ANDROID_PLATFORM="${ANDROID_PLATFORM:-android-35}"
+ANDROID_JAR="${ANDROID_JAR:-$ANDROID_HOME/platforms/$ANDROID_PLATFORM/android.jar}"
+if [[ -z "${D8:-}" ]]; then
+  if [[ -n "${ANDROID_BUILD_TOOLS_VERSION:-}" ]]; then
+    D8="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS_VERSION/d8"
+  else
+    D8="$(find "$ANDROID_HOME/build-tools" -type f -name d8 2>/dev/null | sort -V | tail -n 1)"
+  fi
+fi
+
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
