@@ -33,8 +33,8 @@ Scope: static analysis of the supplied `ads-classes.txt` and `ads-domains.txt`, 
 | Location | Classification | Evidence / assessment |
 |---|---|---|
 | `com/snaptube/ads/activity/SplashAdActivity.smali` + `SplashAdView` | Display | Activity manipulates a `SplashAdView`, reads its ad model, and uses launch/hot-splash placements. |
-| `o/xr8.smali` and `o/xr8$e.smali` | Display | Constructs `AdPlayerContainer`, binds the returned `PubnativeAdModel`, and manages container visibility/callbacks. |
-| `com/snaptube/ads/view/AdPlayerContainer.smali` | Display component | Legacy VAST/video ad container. It is a renderer, not a network request by itself. |
+| `o/xr8.smali` and `o/xr8$e.smali` | Request-to-display orchestration | Constructs/configures `AdPlayerContainer`, passes `PubnativeAdModel`, and manages callbacks. This orchestration remains, but its rendering sink is disabled by the patch below. |
+| `com/snaptube/ads/view/AdPlayerContainer.smali` | Display component — patched off | The patch replaces `C0()` with `GONE` and disables its `onAttachedToWindow()` startup. This suppresses this particular legacy VAST/IMA rendering path even though callers and SDK references remain. |
 | `com/snaptube/ads/nativead/AdView.smali` | Display component | Native-ad view used by first-party screens. References in the report include the YouTube details tab callback path. |
 | `net/pubnative/mediation/adapter/model/SnaptubeNativeAdModel.smali` | Display / creative preparation | Owns an ad view group and contains render/video preparation paths. |
 | `com/bytedance/sdk/openadsdk/adapter/PangleAppOpenAd.smali` | Display API | Exposes `showAd(Activity)`; callable when a loaded ad is available. |
@@ -72,9 +72,9 @@ The config, crash, telemetry, and log hosts must not be confused with ad creativ
 ## What is still active after the removal patch?
 
 Static conclusion:
-1. **Legacy first-party splash and player ad paths remain present** (`SplashAdActivity`, `SplashAdView`, `o/xr8`, `AdPlayerContainer`).
+1. **The splash path remains present and unpatched** (`SplashAdActivity`, `SplashAdView`). The old player request/orchestration path (`o/xr8`) remains, but its `AdPlayerContainer` renderer is explicitly hidden by the patch.
 2. **Mediation request dispatch remains present** for Pangle, InMobi, Mintegral, and Vungle.
-3. **SDK display APIs remain present**, including Pangle `showAd()` methods.
+3. **SDK display APIs remain present**, including Pangle `showAd()` methods. Their presence is conditional SDK capability, not proof of a displayed creative; the patched `AdPlayerContainer` path is suppressed.
 4. Tracking/measurement code remains present.
 
 Runtime conclusion: no device/network trace was supplied, so it is not possible to state that a request was actually sent or that a creative was actually displayed in a live session. The paths above are the high-confidence candidates to disable or replace next; they are not a claim of observed runtime traffic.
