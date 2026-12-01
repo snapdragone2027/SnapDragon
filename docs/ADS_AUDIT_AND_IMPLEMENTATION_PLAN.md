@@ -98,3 +98,22 @@ Runtime conclusion: no device/network trace was supplied, so it is not possible 
 - Updated `patch.sh` to run the DEX injector after the existing updater DEX injector.
 - No APK was assembled, decoded, rebuilt, signed, or uploaded by these changes.
 - No branch other than `feature/app-ads` and no Cloudflare resource was modified.
+
+
+## Follow-up implementation on `feature/app-ads`
+
+The following source-verified changes supersede the earlier "call sites not wired" note above:
+
+- Added `scripts/apply-snapdragon-ads-smali-patches.py`. It replaces the five Pangle mediation `load*Ad` entry points, the InMobi/Mintegral/Vungle `request(Context)` entry points, and `SplashAdView.S1()` with immediate returns. It replaces the exact `VideoWebViewFragment.d5(View, boolean)` body with a first-party browser banner hook.
+- The browser hook keeps the existing application and feature gates, makes the known browser banner host visible, removes the legacy `AdView` from its parent before attachment, then calls `SnapDragonAds.loadBanner(..., "browser_banner")`. The Java client wraps the creative in a dedicated FrameLayout container; it does not reuse `AdPlayerContainer`.
+- Added `ads/snapdragon_ads_config.json` as the sole endpoint configuration for this client. `SnapDragonAds.java` reads `server_url` from that asset. Missing/invalid config, non-HTTPS values, HTTP errors including 404, malformed JSON, and I/O failures produce no ad and no visible error.
+- Updated `patch.sh` to apply this separate Smali patch runner after the existing integrated patch and copy the config into the decoded APK assets. `SNAPDRAGON_AD_REMOVAL_INTEGRATED.patch` itself was not changed.
+- Added `build-and-sign.sh` for local Termux use. It assembles the pinned original APK, prints its signer SHA-256, decodes/patches/builds locally, aligns and signs with environment-provided local keystore variables, then prints the new signer SHA-256. The keystore is not read from or written to the repository. The script was not run.
+- The DEX injectors accept Termux SDK/tool overrides. The build script prefers native Termux `d8`, `zipalign`, and `apksigner` from `PATH`, and uses Termux `aapt2` when available. A local `APKTOOL_JAR` can be supplied to keep the project on Apktool 3.0.3.
+
+### Explicitly not wired yet (missing source evidence)
+
+- `SplashAdActivity.onCreate()` is not yet changed to finish and return to the app's actual launcher activity. The supplied subset omitted `AndroidManifest.xml`, so the launcher/root activity and activity declarations cannot be verified. `SplashAdView.S1()` is already disabled, so its verified `loadAd` request entry point returns immediately.
+- The YouTube details banner is not yet wired. `YtbVideoDetailsFragment.I5()` inserts an adapter-backed item through `Lo/h9.i(...)`; the relevant adapter helper and its data/layout classes were not included. The sticky header method is not a proven independent banner host.
+- The post-download interstitial is not yet wired. The listener references `TaskInfo.TaskStatus` and the generated enum switch map, but those files are absent, so the success branch cannot be identified conclusively.
+- No APK build, signing, install, workflow run, release upload, Worker update, production change, or `main` change was performed as part of this follow-up.
