@@ -143,7 +143,8 @@ function validateInput(body: CampaignInput, partial: boolean): {
       message: typeof message === "string" ? message : null,
       placement, targetUrl: targetUrl ?? null, mediaUrl: mediaUrl ?? null,
       mediaType: typeof mediaType === "string" ? mediaType : null,
-      adFormat: String(adFormat), priority, status, startsAt: startsAt ?? null, endsAt: endsAt ?? null
+      adFormat: String(adFormat), priority, status, startsAt: startsAt ?? null, endsAt: endsAt ?? null,
+      advertiserName, sourceType: String(sourceType), providerName, campaignRef
     }
   };
 }
