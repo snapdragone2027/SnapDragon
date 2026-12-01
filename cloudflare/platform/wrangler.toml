@@ -6,9 +6,6 @@ compatibility_date = "2025-11-25"
 DASHBOARD_ORIGIN = "https://snapdragon.bbtt77290.workers.dev"
 ADMIN_API_ENABLED = "true"
 
-[assets]
-directory = "./dashboard"
-binding = "ASSETS"
 
 [[d1_databases]]
 binding = "DB"
