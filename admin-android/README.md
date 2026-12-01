@@ -19,7 +19,7 @@ Private, native Android control center for the SnapDragon owner. Package: `com.s
 
 The Admin app calls the dedicated API Worker at `https://snapdragon-cloud-platform-2026.bbtt77290.workers.dev` and sends the configured dashboard Origin `https://snapdragon.bbtt77290.workers.dev` for the existing origin policy. The default `wrangler.toml` targets the Admin Worker and sets `ADMIN_API_ENABLED=true`; `wrangler.customer.toml` targets the customer Worker and sets `ADMIN_API_ENABLED=false`. Both use the existing D1 control-plane database. The customer Worker serves the locked dashboard landing page, with no browser login or registration form.
 
-Apply D1 migrations in order through `0009_advertiser_provenance.sql` before deploying the Worker. The CI workflow validates TypeScript and the full migration chain locally; it does not deploy production.
+Apply D1 migrations in order through `0010_customer_package_release_id.sql` before deploying the Worker. The CI workflow validates TypeScript and the full migration chain locally; it does not deploy production.
 
 ## Build
 
