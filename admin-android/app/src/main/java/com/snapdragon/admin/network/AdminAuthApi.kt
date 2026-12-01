@@ -199,7 +199,7 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { reader -> reader.readText() } }.orEmpty()
-            if (status !in 200..299) throw AdminApiException(status)
+            if (status !in 200..299) throw AdminApiException(status, runCatching { JSONObject(text).optString("error").takeIf { it.isNotBlank() } }.getOrNull())
             val result = JSONObject(text)
             if (path == "/api/admin/login") {
                 val cookie = connection.getHeaderField("Set-Cookie").orEmpty()
@@ -216,4 +216,12 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
     }
 }
 
-class AdminApiException(val httpStatus: Int) : Exception("خدمة الإدارة رجعت HTTP $httpStatus")
+class AdminApiException(val httpStatus: Int, val errorCode: String? = null) : Exception(
+    when (errorCode) {
+        "media_storage_not_configured" -> "تخزين الصور والفيديو غير مفعّل بعد. فعّل Cloudflare R2 وأنشئ مخزن snapdragon-admin-media."
+        "unauthorized" -> "انتهت جلسة الأدمن أو أن الجهاز غير مسجل. سجّل الدخول مرة أخرى."
+        "origin_not_allowed" -> "عنوان واجهة الإدارة غير متطابق مع إعداد السيرفر."
+        "bootstrap_already_used" -> "حساب المالك موجود بالفعل. استخدم تسجيل الدخول بدل إنشاء حساب جديد."
+        else -> "خدمة الإدارة رجعت HTTP $httpStatus" + (errorCode?.let { " ($it)" } ?: "")
+    }
+)
