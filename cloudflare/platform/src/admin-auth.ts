@@ -93,21 +93,12 @@ function safeEqual(left: string, right: string): boolean {
 }
 
 async function currentAdmin(request: Request, env: Env): Promise<{ admin_id: string; email: string } | null> {
+  // All privileged platform APIs require a short-lived access token issued
+  // after MFA and proof of possession by an enrolled Android admin device.
+  // Browser cookies and legacy password-only sessions are not authorization.
   const authorization = request.headers.get("Authorization") ?? "";
-  const bearer = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
-  const token = readSessionCookie(request) ?? (/^[A-Za-z0-9_-]{40,96}$/.test(bearer) ? bearer : null);
-  if (!token) return null;
-  const tokenHash = await sha256Hex(token);
-  const legacy = await env.DB.prepare(
-    `SELECT a.admin_id, a.email
-     FROM platform_sessions s
-     JOIN platform_admins a ON a.admin_id = s.admin_id
-     WHERE s.token_hash = ?1 AND s.revoked_at IS NULL
-       AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-       AND a.status = 'active'`
-  ).bind(tokenHash).first<{ admin_id: string; email: string }>();
-  if (legacy) return legacy;
-  if (!token.startsWith("sd_at_")) return null;
+  const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+  if (!token.startsWith("sd_at_") || token.length > 128) return null;
   const tokenDigest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
   const deviceSession = await env.DB.prepare(
     `SELECT a.admin_id, a.email
@@ -127,7 +118,7 @@ async function currentAdmin(request: Request, env: Env): Promise<{ admin_id: str
 
 export async function handleAdminAuth(request: Request, env: Env, pathname: string): Promise<Response | null> {
   if (pathname === "/api/admin/bootstrap-invite" && request.method === "POST") {
-    if (request.headers.get("Origin") !== null && (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN)) {
+    if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
       return json({ error: "origin_not_allowed" }, 403);
     }
     if (!env.BOOTSTRAP_SECRET || env.BOOTSTRAP_SECRET.length < 32 ||
