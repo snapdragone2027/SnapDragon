@@ -6,6 +6,10 @@ WORK_DIR="apk_work"
 OUT_APK="unsigned_snapdragon.apk"
 NEW_NAME="SnapDragon"
 
+# Use Termux-safe temporary storage when /tmp is unavailable.
+TMP_DIR="${TMPDIR:-$HOME/.cache/snapdragon-tmp}"
+mkdir -p "$TMP_DIR"
+
 # Allow a pinned local Apktool JAR (useful on Termux) without changing repo contents.
 run_apktool() {
   if [ -n "${APKTOOL_JAR:-}" ]; then
@@ -66,17 +70,17 @@ grep -rn "pubnative\|inmobi\|vungle\|pangle" apk_work/ \
   --include="*.smali" \
   | grep "const-string" \
   | grep -v "snapdragon\.bbtt77290" \
-  > /tmp/ad_audit.txt 2>/dev/null || true
+  > $TMP_DIR/ad_audit.txt 2>/dev/null || true
 
 echo "=== Ad networks found ==="
-wc -l /tmp/ad_audit.txt 2>/dev/null || echo "0 lines"
-head -30 /tmp/ad_audit.txt 2>/dev/null || true
+wc -l $TMP_DIR/ad_audit.txt 2>/dev/null || echo "0 lines"
+head -30 $TMP_DIR/ad_audit.txt 2>/dev/null || true
 
 # AdMob audit: capture IDs immediately after decompilation, before any customer patches.
-grep -rn --include="*.smali" --include="*.xml" --include="*.json" -- "ca-app-pub-" "$WORK_DIR" > /tmp/admob_audit.txt 2>&1 || true
+grep -rn --include="*.smali" --include="*.xml" --include="*.json" -- "ca-app-pub-" "$WORK_DIR" > $TMP_DIR/admob_audit.txt 2>&1 || true
 
 echo "=== AdMob IDs found ==="
-cat /tmp/admob_audit.txt | head -50
+cat $TMP_DIR/admob_audit.txt | head -50
 
 # Diagnostic only: locate any APK-side forced-upgrade text or Snaptube download URL
 # immediately after Apktool decompilation, before any customer patching occurs.
