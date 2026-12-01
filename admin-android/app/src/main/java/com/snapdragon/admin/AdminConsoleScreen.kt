@@ -40,6 +40,10 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     var adMedia by remember{mutableStateOf("")}
     var adMediaType by remember{mutableStateOf("image")}
     var adTarget by remember{mutableStateOf("")}
+    var adAdvertiser by remember{mutableStateOf("")}
+    var adSource by remember{mutableStateOf("first_party")}
+    var adProvider by remember{mutableStateOf("")}
+    var adCampaignRef by remember{mutableStateOf("")}
     var showNotice by remember{mutableStateOf(false)}
     var noticeTitle by remember{mutableStateOf("")}
     var noticeBody by remember{mutableStateOf("")}
@@ -74,7 +78,8 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     fun editAd(a:AdminControlApi.Ad?){
         adId=a?.id;adTitle=a?.title.orEmpty();adType=a?.type?:"banner";adPlacement=a?.placement?:"home_top"
         adPriority=(a?.priority?:0).toString();adStatus=a?.status?:"paused";adMedia=a?.mediaUrl.orEmpty()
-        adMediaType=a?.mediaType?:"image";adTarget=a?.targetUrl.orEmpty();showAd=true
+        adMediaType=a?.mediaType?:"image";adTarget=a?.targetUrl.orEmpty();adAdvertiser=a?.advertiserName.orEmpty()
+        adSource=a?.sourceType?:"first_party";adProvider=a?.providerName.orEmpty();adCampaignRef=a?.campaignRef.orEmpty();showAd=true
     }
     LaunchedEffect(Unit){load("all")}
     Scaffold(
@@ -113,9 +118,10 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(a.title,fontWeight=FontWeight.Bold);Status(a.status)}
                         Text(a.type+" • "+a.placement+" • أولوية "+a.priority,style=MaterialTheme.typography.bodySmall)
                         Text("مشاهدات "+a.impressions+" • نقرات "+a.clicks,style=MaterialTheme.typography.bodySmall)
+                        Text("المعلن: "+(a.advertiserName?:"غير محدد")+" • المصدر: "+a.sourceType+" • الشبكة: "+(a.providerName?:"—"),style=MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                             OutlinedButton(onClick={editAd(a)}){Text("تعديل")}
-                            OutlinedButton(onClick={scope.launch{try{api.saveAd(accessToken,a.id,a.title,a.type,a.placement,a.priority,if(a.status=="active")"paused" else "active",a.mediaUrl,a.mediaType,a.targetUrl);load("ads")}catch(e:Exception){error=e.message}}}){Text(if(a.status=="active")"إيقاف" else "تشغيل")}
+                            OutlinedButton(onClick={scope.launch{try{api.saveAd(accessToken,a.id,a.title,a.type,a.placement,a.priority,if(a.status=="active")"paused" else "active",a.mediaUrl,a.mediaType,a.targetUrl,a.advertiserName,a.sourceType,a.providerName,a.campaignRef);load("ads")}catch(e:Exception){error=e.message}}}){Text(if(a.status=="active")"إيقاف" else "تشغيل")}
                             TextButton(onClick={scope.launch{try{api.archiveAd(accessToken,a.id);load("ads")}catch(e:Exception){error=e.message}}}){Text("أرشفة")}
                         }
                     }}}
@@ -179,9 +185,13 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
             OutlinedTextField(adMedia,{adMedia=it},label={Text("رابط الصورة أو الفيديو HTTPS")})
             OutlinedTextField(adMediaType,{adMediaType=it},label={Text("image أو video")})
             OutlinedTextField(adTarget,{adTarget=it},label={Text("رابط الوجهة HTTPS")})
+            OutlinedTextField(adAdvertiser,{adAdvertiser=it},label={Text("اسم المعلن أو مالك الإعلان")})
+            OutlinedTextField(adSource,{adSource=it},label={Text("المصدر: first_party أو third_party أو network")})
+            OutlinedTextField(adProvider,{adProvider=it},label={Text("اسم الشبكة أو المزود")})
+            OutlinedTextField(adCampaignRef,{adCampaignRef=it},label={Text("معرّف الحملة لدى المعلن")})
             OutlinedTextField(adStatus,{adStatus=it},label={Text("active أو paused أو draft")})
         }},
-        confirmButton={Button(enabled=adTitle.isNotBlank()&&adPlacement.isNotBlank(),onClick={scope.launch{try{api.saveAd(accessToken,adId,adTitle,adType,adPlacement,adPriority.toIntOrNull()?:0,adStatus,adMedia.ifBlank{null},adMediaType,adTarget.ifBlank{null});showAd=false;load("ads");info="تم حفظ الإعلان."}catch(e:Exception){error=e.message}}}){Text("حفظ")}},
+        confirmButton={Button(enabled=adTitle.isNotBlank()&&adPlacement.isNotBlank(),onClick={scope.launch{try{api.saveAd(accessToken,adId,adTitle,adType,adPlacement,adPriority.toIntOrNull()?:0,adStatus,adMedia.ifBlank{null},adMediaType,adTarget.ifBlank{null},adAdvertiser.ifBlank{null},adSource,adProvider.ifBlank{null},adCampaignRef.ifBlank{null});showAd=false;load("ads");info="تم حفظ الإعلان."}catch(e:Exception){error=e.message}}}){Text("حفظ")}},
         dismissButton={TextButton(onClick={showAd=false}){Text("إلغاء")}}
     )
     if(showNotice)AlertDialog(onDismissRequest={showNotice=false},title={Text("رسالة جديدة")},
