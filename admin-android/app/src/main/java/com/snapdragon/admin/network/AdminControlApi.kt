@@ -15,7 +15,7 @@ class AdminControlApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
     data class Service(val id:String,val name:String,val kind:String,val status:String,val repository:String?,val publicUrl:String?)
     data class Deployment(val id:String,val serviceName:String,val status:String,val revision:String?,val startedAt:String?,val createdAt:String)
     data class Overview(val users:Int,val activeUsers:Int,val ads:Int,val activeAds:Int,val impressions:Long,val clicks:Long,val notifications:Int,val publishedReleases:Int)
-    data class Ad(val id:String,val title:String,val type:String,val placement:String,val priority:Int,val status:String,val mediaUrl:String?,val mediaType:String?,val targetUrl:String?,val impressions:Long,val clicks:Long,val startsAt:String?,val endsAt:String?)
+    data class Ad(val id:String,val title:String,val type:String,val placement:String,val priority:Int,val status:String,val mediaUrl:String?,val mediaType:String?,val targetUrl:String?,val advertiserName:String?,val sourceType:String,val providerName:String?,val campaignRef:String?,val impressions:Long,val clicks:Long,val startsAt:String?,val endsAt:String?)
     data class AppUser(val id:String,val email:String?,val displayName:String,val status:String,val createdAt:String,val lastSeenAt:String?)
     data class Notice(val id:String,val title:String,val body:String,val audience:String,val status:String,val scheduledAt:String?,val sentAt:String?)
     data class Release(val id:String,val applicationId:String,val versionName:String,val versionCode:Int,val apkUrl:String,val sha256:String,val notes:String,val status:String)
@@ -27,12 +27,12 @@ class AdminControlApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
     }
     suspend fun listAds(token:String)=withContext(Dispatchers.IO){
         val a=get("/api/admin/ads",token).optJSONArray("ads")?:JSONArray()
-        (0 until a.length()).map{val x=a.getJSONObject(it);Ad(x.optString("id"),x.optString("title"),x.optString("type"),x.optString("placement"),x.optInt("priority"),x.optString("status"),nullable(x,"media_url"),nullable(x,"media_type"),nullable(x,"target_url"),x.optLong("impressions"),x.optLong("clicks"),nullable(x,"starts_at"),nullable(x,"ends_at"))}
+        (0 until a.length()).map{val x=a.getJSONObject(it);Ad(x.optString("id"),x.optString("title"),x.optString("type"),x.optString("placement"),x.optInt("priority"),x.optString("status"),nullable(x,"media_url"),nullable(x,"media_type"),nullable(x,"target_url"),nullable(x,"advertiser_name"),x.optString("source_type","first_party"),nullable(x,"provider_name"),nullable(x,"campaign_ref"),x.optLong("impressions"),x.optLong("clicks"),nullable(x,"starts_at"),nullable(x,"ends_at"))}
     }
-    suspend fun saveAd(token:String,id:String?,title:String,type:String,placement:String,priority:Int,status:String,mediaUrl:String?,mediaType:String?,targetUrl:String?)=withContext(Dispatchers.IO){
+    suspend fun saveAd(token:String,id:String?,title:String,type:String,placement:String,priority:Int,status:String,mediaUrl:String?,mediaType:String?,targetUrl:String?,advertiserName:String?=null,sourceType:String="first_party",providerName:String?=null,campaignRef:String?=null)=withContext(Dispatchers.IO){
         val b=JSONObject().put("title",title).put("type",type).put("placement",placement).put("priority",priority).put("status",status)
             .put("media_url",mediaUrl).put("media_type",if(mediaUrl.isNullOrBlank())JSONObject.NULL else mediaType)
-            .put("target_url",targetUrl)
+            .put("target_url",targetUrl).put("advertiser_name",advertiserName).put("source_type",sourceType).put("provider_name",providerName).put("campaign_ref",campaignRef)
         request(if(id==null)"/api/admin/ads" else "/api/admin/ads/$id",if(id==null)"POST" else "PUT",token,b)
     }
     suspend fun archiveAd(token:String,id:String)=withContext(Dispatchers.IO){request("/api/admin/ads/$id","DELETE",token,null)}
