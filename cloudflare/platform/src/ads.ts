@@ -1,4 +1,4 @@
-import { readSessionCookie, sha256Hex } from "./auth-crypto";
+import type { Env } from "./index";
 import type { Env } from "./index";
 
 type Admin = { admin_id: string; email: string };
@@ -72,21 +72,10 @@ async function readBody(request: Request): Promise<CampaignInput | null> {
 }
 
 async function currentAdmin(request: Request, env: Env): Promise<Admin | null> {
+  // Ad management is restricted to enrolled Android admin devices.
   const authorization = request.headers.get("Authorization") ?? "";
-  const bearer = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
-  const token = readSessionCookie(request) ?? (/^[A-Za-z0-9_-]{40,96}$/.test(bearer) ? bearer : null);
-  if (!token) return null;
-
-  const legacy = await env.DB.prepare(
-    `SELECT a.admin_id, a.email
-     FROM platform_sessions s JOIN platform_admins a ON a.admin_id = s.admin_id
-     WHERE s.token_hash = ?1 AND s.revoked_at IS NULL
-       AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-       AND a.status = 'active'`
-  ).bind(await sha256Hex(token)).first<Admin>();
-  if (legacy) return legacy;
-  if (!token.startsWith("sd_at_")) return null;
-
+  const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+  if (!token.startsWith("sd_at_") || token.length > 128) return null;
   const tokenHash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
   return env.DB.prepare(
     `SELECT a.admin_id, a.email
