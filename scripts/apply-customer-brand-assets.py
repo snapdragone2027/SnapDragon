@@ -5,17 +5,56 @@ from PIL import Image, ImageDraw, ImageFont
 import sys
 
 root = Path(sys.argv[1])
+import os
+
+# Search common Linux/Termux font locations plus any caller-supplied FONT_PATH.
 font_candidates = [
-    # Android system fonts are available directly in Termux on-device.
     Path('/system/fonts/Roboto-Bold.ttf'),
     Path('/system/fonts/RobotoCondensed-Bold.ttf'),
     Path('/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf'),
     Path('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'),
     Path('/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf'),
 ]
+font_dirs = [Path.home() / '.fonts']
+prefix = os.environ.get('PREFIX')
+if prefix:
+    font_dirs.append(Path(prefix) / 'share' / 'fonts')
+for entry in os.environ.get('FONT_PATH', '').split(os.pathsep):
+    if entry:
+        candidate = Path(entry).expanduser()
+        if candidate.is_dir():
+            font_dirs.append(candidate)
+        elif candidate.is_file():
+            font_candidates.insert(0, candidate)
+
+for directory in font_dirs:
+    if directory.is_dir():
+        font_candidates.extend(
+            p for p in directory.rglob('*')
+            if p.is_file() and p.suffix.lower() in {'.ttf', '.otf'}
+            and ('bold' in p.stem.lower() or 'black' in p.stem.lower())
+        )
+
 font_path = next((p for p in font_candidates if p.is_file()), None)
-if font_path is None:
-    raise SystemExit('No supported bold font found for SnapDragon brand assets')
+try:
+    fallback_font = ImageFont.load_default() if font_path is None else None
+except Exception:
+    fallback_font = None
+
+def fitted_font(draw, text, max_width, start_size):
+    if font_path is None:
+        font = fallback_font or ImageFont.load_default()
+        box = draw.textbbox((0, 0), text, font=font)
+        return (font, box) if box[2] - box[0] <= max_width else (None, None)
+    size = start_size
+    while size > 8:
+        font = ImageFont.truetype(str(font_path), size)
+        box = draw.textbbox((0, 0), text, font=font)
+        if box[2] - box[0] <= max_width:
+            return font, box
+        size -= 1
+    # A missing/fallback font must never abort the APK branding pass.
+    return None, None
 
 def fitted_font(draw, text, max_width, start_size):
     size = start_size
@@ -32,11 +71,12 @@ def wordmark_image(width, height, color=(255, 160, 0, 255)):
     draw = ImageDraw.Draw(image)
     text = 'SnapDragon'
     font, box = fitted_font(draw, text, width - 16, int(height * 0.62))
-    tw, th = box[2] - box[0], box[3] - box[1]
-    x = (width - tw) // 2 - box[0]
-    y = (height - th) // 2 - box[1]
-    draw.text((x + max(1, width // 150), y + max(2, height // 50)), text, font=font, fill=(65, 65, 65, 145))
-    draw.text((x, y), text, font=font, fill=color)
+    if font is not None and box is not None:
+        tw, th = box[2] - box[0], box[3] - box[1]
+        x = (width - tw) // 2 - box[0]
+        y = (height - th) // 2 - box[1]
+        draw.text((x + max(1, width // 150), y + max(2, height // 50)), text, font=font, fill=(65, 65, 65, 145))
+        draw.text((x, y), text, font=font, fill=color)
     return image
 
 def dialog_logo(size):
@@ -53,11 +93,12 @@ def dialog_logo(size):
     d.rounded_rectangle((q(84),q(111),q(136),q(118)),radius=q(3),fill=orange)
     text = 'SnapDragon'
     font, box = fitted_font(d, text, q(210), q(29))
-    tw, th = box[2] - box[0], box[3] - box[1]
-    x = (size - tw) // 2 - box[0]
-    y = q(165) - box[1]
-    d.text((x+q(1),y+q(2)),text,font=font,fill=(65,65,65,150))
-    d.text((x,y),text,font=font,fill=(255,160,0,255))
+    if font is not None and box is not None:
+        tw, th = box[2] - box[0], box[3] - box[1]
+        x = (size - tw) // 2 - box[0]
+        y = q(165) - box[1]
+        d.text((x+q(1),y+q(2)),text,font=font,fill=(65,65,65,150))
+        d.text((x,y),text,font=font,fill=(255,160,0,255))
     return image
 
 res = root / 'res'
