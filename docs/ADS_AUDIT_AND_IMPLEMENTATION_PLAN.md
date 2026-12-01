@@ -117,3 +117,36 @@ The following source-verified changes supersede the earlier "call sites not wire
 - The YouTube details banner is not yet wired. `YtbVideoDetailsFragment.I5()` inserts an adapter-backed item through `Lo/h9.i(...)`; the relevant adapter helper and its data/layout classes were not included. The sticky header method is not a proven independent banner host.
 - The post-download interstitial is not yet wired. The listener references `TaskInfo.TaskStatus` and the generated enum switch map, but those files are absent, so the success branch cannot be identified conclusively.
 - No APK build, signing, install, workflow run, release upload, Worker update, production change, or `main` change was performed as part of this follow-up.
+
+
+## Current pre-build status (2026-12-01)
+
+### Verified from the supplied `smali-subset.zip`
+
+- The exact Smali files and method signatures for the five Pangle mediation load entry points exist once each in `smali_classes2/com/bytedance/sdk/openadsdk/adapter/PangleMediationAdapter.smali`.
+- The exact `request(Context)` entry points exist once each in the InMobi, Mintegral, and Vungle adapter files under `smali_classes5/net/pubnative/mediation/adapter/network/`.
+- `SplashAdView.S1()` and `VideoWebViewFragment.d5(View, boolean)` exist once each at the expected paths.
+- The subset does not include `AndroidManifest.xml`, any `res/` resources, `o/h9.smali`, `o/uw6.smali`, `TaskInfo.smali`, `TaskInfo$TaskStatus.smali`, or `DownloadedTaskFragment$downloadingTaskListener$1$a.smali`.
+
+### Still deliberately not wired
+
+- `SplashAdActivity.onCreate()`: do not replace it with a bare `finish()` until the manifest proves whether it can be a task root and identifies the real launcher activity. A bare finish could close the app instead of returning to Home.
+- YouTube details banner: `YtbVideoDetailsFragment.I5()` inserts a card through `Lo/h9;->i(Lo/uw6;...)`. Without the adapter helper, adapter class, and corresponding layout resources, no correct independent host/ViewHolder can be inserted.
+- Download-completion interstitial: `DownloadedTaskFragment$downloadingTaskListener$1.i(TaskInfo)` reads `TaskInfo$TaskStatus` through a generated switch-map class. The enum and switch map are absent, so the success status cannot be mapped safely.
+
+### Test signing and Termux tool bootstrap
+
+- `build-and-sign.sh` now prints a TEST-APK warning first and creates a random local PKCS#12 key automatically with `keytool -genkeypair -noprompt`. The key and mode-600 password file are stored under `$HOME/.local/share/snapdragon-test-signing/`, outside the repository; subsequent local test builds reuse that key.
+- It bootstraps Termux packages for OpenJDK, Apktool dependencies, native AAPT/AAPT2, D8, and apksigner; downloads the official Apktool 3.0.3 JAR with a pinned SHA-256; obtains the Android SDK command-line tools from Google's official download with the checksum used by Termux's own SDK setup script; and asks sdkmanager for Android API 35 and Build-Tools 37.0.0.
+- The script checks the required commands and versions before any APK assembly. This is a scripted preflight, not proof that the user's particular Termux installation has run successfully. No Termux device/session is available here to execute those commands.
+- A test-signed APK has a different certificate from the original APK and cannot update the existing installation. It is for a separate test install only.
+
+### Required source files to finish the remaining hooks
+
+1. `apk_decoded/AndroidManifest.xml`
+2. `apk_decoded/smali*/o/h9.smali`
+3. `apk_decoded/smali*/o/uw6.smali`
+4. `apk_decoded/smali*/com/snaptube/taskManager/datasets/TaskInfo.smali`
+5. `apk_decoded/smali*/com/snaptube/taskManager/datasets/TaskInfo$TaskStatus.smali`
+6. `apk_decoded/smali_classes4/com/snaptube/premium/files/downloaded/DownloadedTaskFragment$downloadingTaskListener$1$a.smali`
+7. `apk_decoded/res/values/public.xml` and the `res/layout/` XML files referenced by the YouTube details fragment's layout IDs.
