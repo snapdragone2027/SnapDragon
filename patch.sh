@@ -70,17 +70,17 @@ grep -rn "pubnative\|inmobi\|vungle\|pangle" apk_work/ \
   --include="*.smali" \
   | grep "const-string" \
   | grep -v "snapdragon\.bbtt77290" \
-  > $TMP_DIR/ad_audit.txt 2>/dev/null || true
+  > "$TMP_DIR/ad_audit.txt" 2>/dev/null || true
 
 echo "=== Ad networks found ==="
-wc -l $TMP_DIR/ad_audit.txt 2>/dev/null || echo "0 lines"
-head -30 $TMP_DIR/ad_audit.txt 2>/dev/null || true
+wc -l "$TMP_DIR/ad_audit.txt" 2>/dev/null || echo "0 lines"
+head -30 "$TMP_DIR/ad_audit.txt" 2>/dev/null || true
 
 # AdMob audit: capture IDs immediately after decompilation, before any customer patches.
-grep -rn --include="*.smali" --include="*.xml" --include="*.json" -- "ca-app-pub-" "$WORK_DIR" > $TMP_DIR/admob_audit.txt 2>&1 || true
+grep -rn --include="*.smali" --include="*.xml" --include="*.json" -- "ca-app-pub-" "$WORK_DIR" > "$TMP_DIR/admob_audit.txt" 2>&1 || true
 
 echo "=== AdMob IDs found ==="
-cat $TMP_DIR/admob_audit.txt | head -50
+cat "$TMP_DIR/admob_audit.txt" | head -50
 
 # Diagnostic only: locate any APK-side forced-upgrade text or Snaptube download URL
 # immediately after Apktool decompilation, before any customer patching occurs.
