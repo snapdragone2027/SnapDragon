@@ -183,6 +183,58 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     }
     return json({ status: "ok", admin: { id: adminId, email } }, 201);
   }
+  if (pathname === "/api/admin/password-reset" && request.method === "POST") {
+    if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
+      return json({ error: "origin_not_allowed" }, 403);
+    }
+    const body = await readJsonObject(request);
+    if (!body || typeof body.email !== "string" || typeof body.new_password !== "string") {
+      return json({ error: "invalid_request" }, 400);
+    }
+    const email = body.email.trim().toLowerCase();
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
+        body.new_password.length < 12 || body.new_password.length > 256) {
+      return json({ error: "invalid_request" }, 400);
+    }
+    const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
+    const throttleKey = await sha256Hex(`admin-password-reset|${email}|${clientIp}`);
+    const throttle = await env.DB.prepare(
+      "SELECT failure_count, blocked_until FROM platform_login_throttles WHERE throttle_key = ?1"
+    ).bind(throttleKey).first<{ failure_count: number; blocked_until: string | null }>();
+    if (throttle?.blocked_until && Date.parse(throttle.blocked_until) > Date.now()) {
+      return json({ error: "reset_temporarily_blocked" }, 429, { "Retry-After": String(THROTTLE_WINDOW_SECONDS) });
+    }
+    const suppliedSecret = request.headers.get("X-SnapDragon-Bootstrap") ?? "";
+    if (!env.BOOTSTRAP_SECRET || env.BOOTSTRAP_SECRET.length < 32 ||
+        !safeEqual(suppliedSecret, env.BOOTSTRAP_SECRET)) {
+      await env.DB.prepare(
+        `INSERT INTO platform_login_throttles
+           (throttle_key, failure_count, window_started_at, blocked_until)
+         VALUES (?1, 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), NULL)
+         ON CONFLICT(throttle_key) DO UPDATE SET
+           failure_count = CASE WHEN window_started_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-15 minutes') THEN 1 ELSE failure_count + 1 END,
+           window_started_at = CASE WHEN window_started_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-15 minutes') THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') ELSE window_started_at END,
+           blocked_until = CASE WHEN failure_count >= 4 THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+15 minutes') ELSE blocked_until END,
+           updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
+      ).bind(throttleKey).run();
+      return json({ error: "password_reset_not_authorized" }, 403);
+    }
+    const admin = await env.DB.prepare(
+      "SELECT admin_id FROM platform_admins WHERE email = ?1 COLLATE NOCASE AND status = 'active'"
+    ).bind(email).first<{ admin_id: string }>();
+    if (!admin) return json({ error: "admin_not_found" }, 404);
+    const passwordHash = await hashPassword(body.new_password);
+    const marker = new Date().toISOString();
+    await env.DB.batch([
+      env.DB.prepare("UPDATE platform_admins SET password_hash = ?1 WHERE admin_id = ?2 AND status = 'active'").bind(passwordHash, admin.admin_id),
+      env.DB.prepare("UPDATE platform_sessions SET revoked_at = COALESCE(revoked_at, ?1) WHERE admin_id = ?2").bind(marker, admin.admin_id),
+      env.DB.prepare("UPDATE platform_admin_refresh_sessions SET revoked_at = COALESCE(revoked_at, ?1) WHERE admin_id = ?2").bind(marker, admin.admin_id),
+      env.DB.prepare("INSERT INTO platform_audit_events (event_id, actor_admin_id, action, resource_type, resource_id, outcome) VALUES (?1, ?2, 'admin.password_reset', 'admin', ?2, 'success')").bind(crypto.randomUUID(), admin.admin_id),
+      env.DB.prepare("DELETE FROM platform_login_throttles WHERE throttle_key = ?1").bind(throttleKey)
+    ]);
+    return json({ status: "ok", password_updated: true, sessions_revoked: true });
+  }
+
   if (pathname === "/api/admin/services" && request.method === "GET") {
     const admin = await currentAdmin(request, env);
     if (!admin) return json({ error: "unauthorized" }, 401);
