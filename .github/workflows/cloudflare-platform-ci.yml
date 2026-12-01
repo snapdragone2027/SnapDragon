@@ -51,6 +51,13 @@ jobs:
           console.log("Argon2id PHC compatibility and wrong-password rejection passed");
           NODE
       - run: npm run typecheck
+      - name: Validate all Worker deployment configs without deploying
+        working-directory: cloudflare/platform
+        run: |
+          npx wrangler deploy --dry-run --config wrangler.toml
+          npx wrangler deploy --dry-run --config wrangler.customer.toml
+          npx wrangler deploy --dry-run --config wrangler.legacy.toml
+
       - name: Validate D1 migration SQL
         run: |
           python - <<'PY'
