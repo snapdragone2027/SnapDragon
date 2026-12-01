@@ -54,8 +54,7 @@ export async function handleAdminContent(request: Request, env: Env, pathname: s
     /^\/api\/admin\/notifications\/[A-Za-z0-9-]{1,64}$/.test(pathname) ||
     pathname === "/api/admin/releases" ||
     /^\/api\/admin\/releases\/[A-Za-z0-9-]{1,64}$/.test(pathname) ||
-    pathname === "/api/admin/settings" ||
-    pathname === "/api/admin/media/upload";
+    pathname === "/api/admin/settings";
   if (!isAdminContentRoute) return null;
   const admin = await currentAdmin(request, env);
   if (!admin) return json({ error: "unauthorized" }, 401);
@@ -164,23 +163,6 @@ export async function handleAdminContent(request: Request, env: Env, pathname: s
     if((result.meta?.changes??0)!==1)return json({error:"release_not_found"},404);
     await audit(env,admin,"release.update","app_release",releaseMatch[1]);
     return json({status:"ok"});
-  }
-
-  if(pathname==="/api/admin/media/upload"&&request.method==="POST"){
-    if(!env.MEDIA)return json({error:"media_storage_not_configured"},503);
-    const contentType=request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase()??"";
-    const allowed=new Set(["image/jpeg","image/png","image/webp","image/gif","video/mp4","video/webm"]);
-    if(!allowed.has(contentType))return json({error:"unsupported_media_type"},415);
-    const lengthHeader=request.headers.get("Content-Length");
-    if(lengthHeader&&(!/^\d+$/.test(lengthHeader)||Number(lengthHeader)>20*1024*1024))return json({error:"media_size_limit_20mb"},413);
-    const bytes=await request.arrayBuffer();
-    if(bytes.byteLength<1||bytes.byteLength>20*1024*1024)return json({error:"media_size_limit_20mb"},413);
-    const extension=contentType.split("/")[1].replace("jpeg","jpg");
-    const key="ads/"+crypto.randomUUID()+"."+extension;
-    await env.MEDIA.put(key,bytes,{httpMetadata:{contentType},customMetadata:{uploadedBy:admin.admin_id}});
-    await audit(env,admin,"media.upload","ad_media",key);
-    const mediaUrl=new URL("/api/media/"+key,request.url).toString();
-    return json({status:"ok",media_url:mediaUrl,media_type:contentType.startsWith("video/")?"video":"image",object_key:key},201);
   }
 
   if(pathname==="/api/admin/settings"&&request.method==="GET"){

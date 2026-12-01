@@ -31,9 +31,9 @@ gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 
 The GitHub Actions workflow uploads a debug APK for testing. A signed release requires the separate Admin signing secrets; the customer APK signing key is never reused.
 
-## Storage and messaging prerequisites
+## Messaging prerequisites
 
-- Ad media supports HTTPS links and direct image/video uploads (JPEG, PNG, WebP, GIF, MP4, WebM; 20 MB maximum) through the Admin Worker. The R2 binding is prepared; enable R2 and create the bucket `snapdragon-admin-media` before production deployment.
+- Ad media uses direct HTTPS URLs entered by the owner. No object-storage service, paid storage plan, or upload endpoint is required. Host images/videos at a free provider you control, then paste the direct HTTPS URL into the campaign.
 - Notifications are stored for the in-app feed. Push delivery requires Firebase Cloud Messaging credentials and a delivery worker.
 - Email verification requires an email-provider API key; the Admin app's first-owner bootstrap is protected by the Worker bootstrap secret and then requires TOTP MFA plus a device-bound key.
 

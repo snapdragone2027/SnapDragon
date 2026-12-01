@@ -15,7 +15,6 @@ export interface Env {
   CUSTOMER_CONFIG_VERSION?: string;
   ADMIN_MFA_ENCRYPTION_KEY?: string;
   ADMIN_API_ENABLED?: string;
-  MEDIA?: R2Bucket;
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -113,19 +112,6 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           ad_click_tracking: true
         }
       }), origin, allowedOrigin);
-    }
-
-    const mediaMatch = url.pathname.match(/^\/api\/media\/(ads\/[A-Za-z0-9-]{36}\.[a-z0-9]{2,5})$/i);
-    if (mediaMatch && request.method === "GET") {
-      if (!env.MEDIA) return withHeaders(Response.json({error:"media_storage_not_configured"}, {status:503}),origin,allowedOrigin);
-      const object = await env.MEDIA.get(mediaMatch[1]);
-      if (!object) return withHeaders(Response.json({error:"media_not_found"}, {status:404}),origin,allowedOrigin);
-      const headers = new Headers();
-      object.writeHttpMetadata(headers);
-      headers.set("Cache-Control","public, max-age=31536000, immutable");
-      headers.set("X-Content-Type-Options","nosniff");
-      headers.set("ETag",object.httpEtag);
-      return withHeaders(new Response(object.body,{headers}),origin,allowedOrigin);
     }
 
     if (url.pathname === "/api/app/notifications" && request.method === "GET") {

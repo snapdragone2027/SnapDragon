@@ -1,14 +1,11 @@
 package com.snapdragon.admin
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.snapdragon.admin.network.AdminAuditApi
@@ -61,15 +58,6 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     var releaseSha by remember{mutableStateOf("")}
     var releaseNotes by remember{mutableStateOf("")}
 
-    val context=LocalContext.current
-    var uploadBusy by remember{mutableStateOf(false)}
-    var uploadInfo by remember{mutableStateOf<String?>(null)}
-    val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
-        if(uri!=null){uploadBusy=true;uploadInfo=null;scope.launch{try{val uploaded=api.uploadMedia(accessToken,context,uri);adMedia=uploaded.first;adMediaType=uploaded.second;uploadInfo="تم رفع الصورة إلى التخزين الآمن."}catch(e:Exception){uploadInfo=e.message?: "تعذر رفع الملف."}finally{uploadBusy=false}}}
-    }
-    val videoPicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
-        if(uri!=null){uploadBusy=true;uploadInfo=null;scope.launch{try{val uploaded=api.uploadMedia(accessToken,context,uri);adMedia=uploaded.first;adMediaType=uploaded.second;uploadInfo="تم رفع الفيديو إلى التخزين الآمن."}catch(e:Exception){uploadInfo=e.message?: "تعذر رفع الملف."}finally{uploadBusy=false}}}
-    }
 
     fun load(target:String=section){
         busy=true;error=null;info=null
@@ -144,7 +132,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                         }
                     }}}
                     if(ads.isEmpty()&&!busy)Text("لا توجد حملات إعلانية بعد.")
-                    Panel("رفع الوسائط","إضافة روابط HTTPS متاحة. رفع الملفات المباشر يحتاج تفعيل R2 في Cloudflare أولًا.")
+                    Panel("وسائط الإعلانات","أدخل رابط HTTPS مباشر للصورة أو الفيديو من مصدر استضافة مجاني تملكه أو تثق به. لا يوجد رفع ملفات أو اعتماد على R2.")
                 }
                 "users"->{
                     Text("إدارة المستخدمين",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
@@ -197,12 +185,6 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     }
     if(showAd)AlertDialog(onDismissRequest={showAd=false},title={Text(if(adId==null)"إضافة إعلان" else "تعديل الإعلان")},
         text={Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                OutlinedButton(enabled=!uploadBusy,onClick={imagePicker.launch("image/*")}){Text("رفع صورة")}
-                OutlinedButton(enabled=!uploadBusy,onClick={videoPicker.launch("video/*")}){Text("رفع فيديو")}
-            }
-            if(uploadBusy)LinearProgressIndicator(Modifier.fillMaxWidth())
-            uploadInfo?.let{Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)}
             OutlinedTextField(adTitle,{adTitle=it},label={Text("اسم الإعلان")})
             OutlinedTextField(adType,{adType=it},label={Text("النوع")})
             OutlinedTextField(adPlacement,{adPlacement=it},label={Text("موضع العرض")})
