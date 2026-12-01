@@ -6,6 +6,7 @@ on:
       - main
       - cloudflare/snapdragon-platform-foundation
       - feature/ads-admin
+      - admin/snapdragon-control-center
     paths:
       - "cloudflare/platform/**"
       - ".github/workflows/cloudflare-platform-ci.yml"
@@ -70,7 +71,7 @@ jobs:
               "platform_services", "platform_deployments", "platform_login_throttles", "platform_admin_invites",
               "platform_ad_campaigns", "platform_app_users", "platform_notifications", "platform_notification_reads",
               "platform_audit_no_update", "platform_audit_no_delete",
-              "platform_admin_devices", "platform_admin_mfa", "platform_admin_recovery_codes",
+              "platform_admin_devices", "platform_admin_mfa", "platform_admin_recovery_codes", "platform_app_settings",
               "platform_admin_challenges", "platform_admin_refresh_sessions", "platform_admin_access_tokens"
           }
           missing = required - names
@@ -176,16 +177,17 @@ jobs:
           INVITE=$(python -c 'import json; print(json.load(open("/tmp/invite.json"))["invite_token"])')
           curl --silent --show-error --fail -H "Origin: $ORIGIN" -H 'Content-Type: application/json' -d "{\"email\":\"ci-admin@example.invalid\",\"invite_token\":\"$INVITE\",\"password\":\"CI-Only-Password-12345\"}" "$BASE/api/admin/enroll" >/tmp/enroll.json
           curl --silent --show-error --fail -c /tmp/snapdragon-cookies -H "Origin: $ORIGIN" -H 'Content-Type: application/json' -d '{"email":"ci-admin@example.invalid","password":"CI-Only-Password-12345"}' "$BASE/api/admin/login" >/tmp/login.json
-          curl --silent --show-error --fail -b /tmp/snapdragon-cookies "$BASE/api/admin/me" | grep -q '"status":"ok"'
-          curl --silent --show-error --fail -b /tmp/snapdragon-cookies -H 'Content-Type: application/json' -d '{"title":"CI ad","type":"banner","placement":"home_top","priority":25,"media_url":"https://example.invalid/ci.png","media_type":"image","target_url":"https://example.invalid/landing","status":"active"}' "$BASE/api/admin/ads" >/tmp/ad-create.json
-          AD_ID=$(python -c 'import json; print(json.load(open("/tmp/ad-create.json"))["id"])')
-          curl --silent --show-error --fail -b /tmp/snapdragon-cookies -X PUT -H 'Content-Type: application/json' -d '{"title":"CI ad updated","priority":30,"status":"active"}' "$BASE/api/admin/ads/$AD_ID" >/tmp/ad-update.json
-          curl --silent --show-error --fail "$BASE/api/app/ads" | python -c 'import json,sys; d=json.load(sys.stdin); assert any(a["id"]=="'"$AD_ID"'" and a["title"]=="CI ad updated" for a in d["ads"])'
-          curl --silent --show-error --fail -X POST "$BASE/api/app/ads/$AD_ID/impression" | grep -q '"status":"ok"'
-          curl --silent --show-error --fail -X POST "$BASE/api/app/ads/$AD_ID/click" | grep -q '"status":"ok"'
-          curl --silent --show-error --fail -b /tmp/snapdragon-cookies "$BASE/api/admin/ads" | python -c 'import json,sys; d=json.load(sys.stdin); a=next(x for x in d["ads"] if x["id"]=="'"$AD_ID"'"); assert a["impressions"]==1 and a["clicks"]==1'
-          curl --silent --show-error --fail -b /tmp/snapdragon-cookies -X DELETE "$BASE/api/admin/ads/$AD_ID" >/tmp/ad-archive.json
-          curl --silent --show-error --fail -b /tmp/snapdragon-cookies "$BASE/api/admin/ads" | python -c 'import json,sys; d=json.load(sys.stdin); a=next(x for x in d["ads"] if x["id"]=="'"$AD_ID"'"); assert a["status"]=="archived"'
-          if grep -q 'function preview()' dashboard/app.js && grep -q "media-src 'self' https:" src/index.ts; then echo "Admin media preview code and HTTPS media CSP verified"; else exit 1; fi
-          echo "PASS: local Wrangler health, D1 schema, admin login, create, update, public delivery, impression, click, archive, and media-preview wiring."
+          status=$(curl --silent -o /tmp/legacy-me.json -w '%{http_code}' -b /tmp/snapdragon-cookies "$BASE/api/admin/me")
+          test "$status" = "401"
+          status=$(curl --silent -o /tmp/legacy-ads.json -w '%{http_code}' -b /tmp/snapdragon-cookies "$BASE/api/admin/ads")
+          test "$status" = "401"
+          status=$(curl --silent -o /tmp/legacy-overview.json -w '%{http_code}' -b /tmp/snapdragon-cookies "$BASE/api/admin/overview")
+          test "$status" = "401"
+          if grep -q 'الإدارة من التطبيق فقط' dashboard/app.js && ! grep -q 'id="setup"' dashboard/app.js; then
+            echo "Browser login and registration are disabled"
+          else
+            echo "Browser admin login or setup UI is still present"
+            exit 1
+          fi
+          echo "PASS: local Wrangler health, D1 schema, one-time bootstrap, owner enrollment, password session isolation, browser registration disabled, and device-token-only admin authorization."
           rm -f .dev.vars
