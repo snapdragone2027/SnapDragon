@@ -143,7 +143,7 @@ export async function handleAdminContent(request: Request, env: Env, pathname: s
     const sha=typeof body?.sha256==="string"?body.sha256.trim().toLowerCase():"";
     const code=Number(body?.version_code);
     const notes=typeof body?.release_notes==="string"?body.release_notes.slice(0,4000):"";
-    if(!["com.snapdragon.client","com.snapdragon.admin"].includes(String(app))||!version||!apk||!/^([a-f0-9]{64})$/.test(sha)||!Number.isSafeInteger(code)||code<1) return json({error:"invalid_release"},400);
+    if(!["com.snapdragon.customer","com.snapdragon.admin"].includes(String(app))||!version||!apk||!/^([a-f0-9]{64})$/.test(sha)||!Number.isSafeInteger(code)||code<1) return json({error:"invalid_release"},400);
     const id=crypto.randomUUID();
     try{
       await env.DB.prepare(
