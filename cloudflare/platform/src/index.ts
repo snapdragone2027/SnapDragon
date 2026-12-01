@@ -90,7 +90,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         endpoints: {
           config: "/api/app/config",
           release: "/api/app/release",
-          ads: "/api/app/ads"
+          ads: "/api/app/ads",
+          notifications: "/api/app/notifications"
         },
         ads: appAds,
         settings: {
@@ -106,10 +107,22 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           device_registration: false,
           push_notifications: false,
           remote_ads: true,
+          notifications: true,
+          push_notifications: false,
           ad_impression_tracking: true,
           ad_click_tracking: true
         }
       }), origin, allowedOrigin);
+    }
+
+    if (url.pathname === "/api/app/notifications" && request.method === "GET") {
+      await env.DB.prepare(
+        "UPDATE platform_notifications SET status='sent',sent_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE status='scheduled' AND scheduled_at IS NOT NULL AND scheduled_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now')"
+      ).run();
+      const result = await env.DB.prepare(
+        "SELECT notification_id AS id,title,body,created_at,sent_at FROM platform_notifications WHERE status='sent' AND audience='all' AND target_user_id IS NULL ORDER BY sent_at DESC LIMIT 100"
+      ).all();
+      return withHeaders(Response.json({status:"ok",notifications:result.results??[]}),origin,allowedOrigin);
     }
 
     if (url.pathname === "/api/app/release" && request.method === "GET") {
