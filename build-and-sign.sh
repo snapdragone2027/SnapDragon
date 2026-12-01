@@ -60,6 +60,18 @@ if [[ -z "${ANDROID_JAR:-}" ]]; then
 fi
 : "${ANDROID_JAR:?No Android platform android.jar found; set ANDROID_JAR}"
 
+# On Termux, require native zipalign/apksigner packages; SDK ELF binaries may not run under bionic.
+if [[ -n "${PREFIX:-}" ]]; then
+  command -v zipalign >/dev/null 2>&1 || {
+    echo "Install Termux zipalign with: pkg install zipalign" >&2
+    exit 1
+  }
+  command -v apksigner >/dev/null 2>&1 || {
+    echo "Install Termux apksigner with: pkg install apksigner" >&2
+    exit 1
+  }
+fi
+
 # Prefer native Termux tools from PATH, then fall back to the selected SDK Build-Tools.
 D8="${D8:-$(command -v d8 2>/dev/null || true)}"
 ZIPALIGN="${ZIPALIGN:-$(command -v zipalign 2>/dev/null || true)}"
