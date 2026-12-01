@@ -4,7 +4,6 @@ import { handleAds } from "./ads";
 import { handleAdminContent } from "./admin-content";
 
 export interface Env {
-  ASSETS: Fetcher;
   DB: D1Database;
   DASHBOARD_ORIGIN?: string;
   BOOTSTRAP_SECRET?: string;
@@ -232,7 +231,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       return withHeaders(Response.json({ error: "not_found" }, { status: 404 }), origin, allowedOrigin);
     }
 
-    return withHeaders(await env.ASSETS.fetch(request), origin, allowedOrigin);
+    return withHeaders(new Response("Not Found", { status: 404 }), origin, allowedOrigin);
   }
 
 export default { fetch: handleRequest } satisfies ExportedHandler<Env>;
