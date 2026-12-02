@@ -100,7 +100,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     LaunchedEffect(Unit){load("all")}
     Scaffold(
         containerColor=MaterialTheme.colorScheme.background,
-        bottomBar={NavigationBar(containerColor=Color(0xFF111C2D),contentColor=Color(0xFFF3F7FC){
+        bottomBar={NavigationBar(containerColor=Color(0xFF111C2D),contentColor=Color(0xFFF3F7FC)){
             listOf("home" to "الرئيسية","ads" to "الإعلانات","users" to "المستخدمون","notices" to "الرسائل","more" to "المزيد").forEach{item->
                 NavigationBarItem(selected=section==item.first,onClick={section=item.first;if(item.first=="more")moreSection="more";load(item.first)},icon={Text(when(item.first){"home"->"⌂";"ads"->"◈";"users"->"♙";"notices"->"✉";else->"☷"},fontWeight=FontWeight.Bold)},label={Text(item.second)})
             }
