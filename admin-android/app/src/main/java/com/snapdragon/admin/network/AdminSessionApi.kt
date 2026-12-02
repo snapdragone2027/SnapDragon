@@ -42,6 +42,7 @@ class AdminSessionApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
             requestMethod = "POST"; connectTimeout = 10_000; readTimeout = 20_000; doOutput = true
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Origin", BuildConfig.ADMIN_DASHBOARD_ORIGIN)
             if (!bearer.isNullOrBlank()) setRequestProperty("Authorization", "Bearer $bearer")
             useCaches = false
         }
