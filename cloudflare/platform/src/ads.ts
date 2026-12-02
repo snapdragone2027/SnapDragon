@@ -89,7 +89,7 @@ async function currentAdmin(request: Request, env: Env): Promise<Admin | null> {
        WHERE s.token_hash = ?1 AND s.revoked_at IS NULL
          AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
          AND a.status = 'active'`
-    ).bind(Array.from(new Uint8Array(legacyHash))).first<Admin>();
+    ).bind(new Uint8Array(legacyHash)).first<Admin>();
     if (legacyAdmin) return legacyAdmin;
   }
   if (!token.startsWith("sd_at_") || token.length > 128) return null;
