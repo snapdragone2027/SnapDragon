@@ -44,6 +44,23 @@ find "$OUT/original" -path '*/UpgradeConfig*.smali' -exec cp --parents {} "$OUT"
 find "$OUT/original" -path '*/selfupgrade/*.smali' -exec cp --parents {} "$OUT" \;
 find "$OUT/original" -name 'gc6.smali' -exec cp --parents {} "$OUT" \;
 find "$OUT/original" -path '*/AppCoordinatorUtil.smali' -exec cp --parents {} "$OUT" \;
+
+# Preserve the exact application-side download state and completion handlers for review.
+mkdir -p "$OUT/source"
+for rel in \
+  'com/snaptube/premium/files/downloaded/DownloadedTaskViewModel.smali' \
+  'com/snaptube/premium/files/DownloadTaskRepository.smali' \
+  'com/snaptube/premium/files/downloading/DownloadingTaskFragment.smali' \
+  'com/snaptube/premium/files/downloaded/DownloadedTaskFragment$downloadingTaskListener$1.smali' \
+  'com/snaptube/premium/dialog/DownloadAndSharePopupFragment.smali' \
+  'com/snaptube/premium/fragment/VideoWebViewFragment.smali' \
+  'com/snaptube/premium/utils/AppCoordinatorUtil.smali' \
+  'com/snaptube/taskManager/datasets/TaskInfo.smali' \
+  'o/tj7.smali' \
+  'o/zua.smali'; do
+  src=$(find "$OUT/original"/smali* -path "*/$rel" -print -quit)
+  if [ -n "$src" ]; then cp --parents "$src" "$OUT/source"; fi
+done
 find "$OUT/original" -path '*/AndroidManifest.xml' -exec cp {} "$OUT/AndroidManifest.original.xml" \;
 find "$OUT/original/res" -type f \( -name '*.xml' \) | grep -E 'layout|values' | while read -r f; do
   if grep -qE 'check_for_updates|about_update_up_to_date|about_dialog_version' "$f"; then
