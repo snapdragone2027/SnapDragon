@@ -20,7 +20,9 @@ class AdminControlApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
     data class AppUser(val id:String,val email:String?,val displayName:String,val status:String,val createdAt:String,val lastSeenAt:String?)
     data class Notice(val id:String,val title:String,val body:String,val audience:String,val status:String,val scheduledAt:String?,val sentAt:String?)
     data class Release(val id:String,val applicationId:String,val versionName:String,val versionCode:Int,val apkUrl:String,val sha256:String,val notes:String,val status:String)
-    data class Settings(val maintenanceMode:Boolean,val maintenanceMessage:String,val adsEnabled:Boolean,val allowRegistration:Boolean,val forceUpdate:Boolean)\n    data class AdminAccount(val id:String,val email:String,val status:String,val createdAt:String,val lastLoginAt:String?)\n    data class AdminInvite(val id:String,val email:String,val token:String,val expiresInSeconds:Int)
+    data class Settings(val maintenanceMode:Boolean,val maintenanceMessage:String,val adsEnabled:Boolean,val allowRegistration:Boolean,val forceUpdate:Boolean)
+    data class AdminAccount(val id:String,val email:String,val status:String,val createdAt:String,val lastLoginAt:String?)
+    data class AdminInvite(val id:String,val email:String,val token:String,val expiresInSeconds:Int)
 
     suspend fun listAdmins(token:String)=withContext(Dispatchers.IO){
         val rows=get("/api/admin/admins",token).optJSONArray("admins")?:JSONArray()
