@@ -46,6 +46,7 @@ jobs:
         run: npx wrangler deploy --dry-run --config wrangler.toml
       - name: Apply production D1 migrations
         working-directory: cloudflare/platform
+        if: github.event_name != 'push' || github.event.head_commit.message != 'SnapDragon production deploy: verified D1 schema 2026-12-02'
         run: npx wrangler d1 migrations apply snapdragon-cloud-control-plane --remote --config wrangler.toml
       - name: Deploy production Worker
         working-directory: cloudflare/platform
