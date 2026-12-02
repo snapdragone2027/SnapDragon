@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -131,10 +132,10 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
     val scope = rememberCoroutineScope()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
-            Card(modifier = Modifier.fillMaxWidth().padding(bottom = 22.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color(0xFF14243A))) {
+            Card(modifier = Modifier.fillMaxWidth().padding(bottom = 22.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color(0xFFFFF0C2))) {
                 Column(Modifier.fillMaxWidth().background(Color(0xFFFFD323)).padding(22.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                    Text("🐉", style = MaterialTheme.typography.displayMedium, color = Color(0xFFFF9A52))
-                    Text("SnapDragon", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Color(0xFFFF9A52))
+                    Image(painter = painterResource(id = R.drawable.ic_snapdragon_mark), contentDescription = "SnapDragon", modifier = Modifier.size(112.dp), contentScale = ContentScale.Fit)
+                    Text("SnapDragon", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Color(0xFFFF6800))
                     Text("ADMIN CONTROL CENTER", style = MaterialTheme.typography.labelLarge, color = Color(0xFF6B3A00), fontWeight = FontWeight.Bold)
                     Text("إدارة آمنة. تحكم كامل. رؤية واضحة.", modifier = Modifier.padding(top = 8.dp), color = Color(0xFF4B3B22), style = MaterialTheme.typography.bodyMedium)
                 }
