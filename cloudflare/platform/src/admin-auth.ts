@@ -181,16 +181,16 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     try {
       const results = await env.DB.batch([
         env.DB.prepare(
-          "UPDATE platform_admin_invites SET consumed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE invite_id = ?1 AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now') AND (created_by IS NOT NULL OR NOT EXISTS (SELECT 1 FROM platform_admins))"
-        ).bind(invite.invite_id),
-        env.DB.prepare(
-          "INSERT INTO platform_admins (admin_id, email, password_hash, status, pin_hash, pin_enabled_at) SELECT ?1, ?2, ?3, 'active', ?5, CASE WHEN ?5 IS NOT NULL THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE NULL END WHERE EXISTS (SELECT 1 FROM platform_admin_invites WHERE invite_id = ?4 AND consumed_at IS NOT NULL) AND ((SELECT created_by FROM platform_admin_invites WHERE invite_id = ?4) IS NOT NULL OR NOT EXISTS (SELECT 1 FROM platform_admins)))"
+          "INSERT INTO platform_admins (admin_id, email, password_hash, status, pin_hash, pin_enabled_at) SELECT ?1, ?2, ?3, 'active', ?5, CASE WHEN ?5 IS NOT NULL THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE NULL END FROM platform_admin_invites i WHERE i.invite_id = ?4 AND i.email = ?2 COLLATE NOCASE AND i.consumed_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now') AND (i.created_by IS NOT NULL OR NOT EXISTS (SELECT 1 FROM platform_admins))"
         ).bind(adminId, email, passwordHash, invite.invite_id, invitedPinHash),
+        env.DB.prepare(
+          "UPDATE platform_admin_invites SET consumed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE invite_id = ?1 AND consumed_at IS NULL AND EXISTS (SELECT 1 FROM platform_admins WHERE admin_id = ?2)"
+        ).bind(invite.invite_id, adminId),
         env.DB.prepare(
           "INSERT INTO platform_audit_events (event_id, actor_admin_id, action, resource_type, resource_id, outcome) SELECT ?1, (SELECT created_by FROM platform_admin_invites WHERE invite_id = ?3), 'admin.enroll', 'admin', ?2, 'success' WHERE EXISTS (SELECT 1 FROM platform_admins WHERE admin_id = ?2)"
         ).bind(crypto.randomUUID(), adminId, invite.invite_id)
       ]);
-      if ((results[1]?.meta?.changes ?? 0) !== 1) {
+      if ((results[0]?.meta?.changes ?? 0) !== 1 || (results[1]?.meta?.changes ?? 0) !== 1) {
         return json({ error: "invite_already_consumed" }, 409);
       }
     } catch (error) {
