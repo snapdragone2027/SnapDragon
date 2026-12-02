@@ -185,6 +185,46 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                                 if(r.status!="withdrawn")TextButton(onClick={scope.launch{try{api.setReleaseStatus(accessToken,r.id,"withdrawn");load("releases")}catch(e:Exception){error=e.message}}}){Text("سحب")}
                             }}}
                         }
+                        "admins"->{
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                                Text("حسابات الأدمن",fontWeight=FontWeight.Bold)
+                                Button(onClick={adminInviteEmail="";showAdminInvite=true}){
+                                    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                                        Icon(painter=painterResource(R.drawable.ic_nav_add),contentDescription=null)
+                                        Text("دعوة أدمن")
+                                    }
+                                }
+                            }
+                            adminInviteToken?.let{token->
+                                Panel("رمز دعوة الأدمن • صالح لمدة 24 ساعة",token)
+                                TextButton(onClick={clipboard.setText(AnnotatedString(token));info="تم نسخ رمز الدعوة."}){
+                                    Text("نسخ رمز الدعوة")
+                                }
+                            }
+                            admins.forEach{account->
+                                Card(Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp)){
+                                    Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                                        Text(account.email,fontWeight=FontWeight.Bold)
+                                        Status(account.status)
+                                        Text("تاريخ الإنشاء: "+account.createdAt,style=MaterialTheme.typography.bodySmall)
+                                        Text("آخر دخول: "+(account.lastLoginAt?:"لم يسجل الدخول بعد"),style=MaterialTheme.typography.bodySmall)
+                                        OutlinedButton(
+                                            enabled=account.id.isNotBlank()&&account.status in listOf("active","suspended"),
+                                            onClick={scope.launch{
+                                                try{
+                                                    api.setAdminStatus(accessToken,account.id,if(account.status=="active")"suspended" else "active")
+                                                    load("admins")
+                                                    info=if(account.status=="active")"تم تعليق حساب الأدمن وإلغاء جلساته." else "تمت إعادة تفعيل حساب الأدمن."
+                                                }catch(e:Exception){error=e.message}
+                                            }}
+                                        ){
+                                            Text(if(account.status=="active")"تعليق الحساب" else "إعادة التفعيل")
+                                        }
+                                    }
+                                }
+                            }
+                            if(admins.isEmpty()&&!busy)Text("لا توجد حسابات أدمن.")
+                        }
                         "settings"->{Text("إعدادات SnapDragon",fontWeight=FontWeight.Bold)
                             SettingSwitch("وضع الصيانة",settings.maintenanceMode){settings=settings.copy(maintenanceMode=it)}
                             SettingSwitch("تفعيل الإعلانات",settings.adsEnabled){settings=settings.copy(adsEnabled=it)}
