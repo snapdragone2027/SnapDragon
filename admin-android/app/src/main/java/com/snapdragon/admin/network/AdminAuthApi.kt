@@ -204,7 +204,7 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
 
 class AdminApiException(val httpStatus: Int, val errorCode: String? = null) : Exception(
     when (errorCode) {
-        "media_storage_not_configured" -> "تخزين الصور والفيديو غير مفعّل بعد. فعّل Cloudflare R2 وأنشئ مخزن snapdragon-admin-media."
+        "media_storage_not_configured" -> "رفع الملفات غير متاح حاليًا. استضف الصورة أو الفيديو على رابط HTTPS مباشر ثم أدخل الرابط هنا."
         "unauthorized" -> "انتهت جلسة الأدمن أو أن الجهاز غير مسجل. سجّل الدخول مرة أخرى."
         "origin_not_allowed" -> "عنوان واجهة الإدارة غير متطابق مع إعداد السيرفر."
         "bootstrap_already_used" -> "حساب المالك موجود بالفعل. استخدم تسجيل الدخول بدل إنشاء حساب جديد."
