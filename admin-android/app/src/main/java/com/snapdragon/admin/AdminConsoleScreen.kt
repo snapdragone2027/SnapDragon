@@ -62,7 +62,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     var noticeBody by remember{mutableStateOf("")}
     var noticeScheduledAt by remember{mutableStateOf("")}
     var showRelease by remember{mutableStateOf(false)}
-    var releaseApp by remember{mutableStateOf("com.snapdragon.admin")}
+    var releaseApp by remember{mutableStateOf("com.snapdragon.customer")}
     var releaseVersion by remember{mutableStateOf("")}
     var releaseCode by remember{mutableStateOf("")}
     var releaseUrl by remember{mutableStateOf("")}
@@ -234,7 +234,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     )
     if(showRelease)AlertDialog(onDismissRequest={showRelease=false},title={Text("إضافة إصدار")},
         text={Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState())){
-            OutlinedTextField(releaseApp,{releaseApp=it},label={Text("com.snapdragon.admin أو com.snapdragon.customer")})
+            OutlinedTextField(releaseApp,{releaseApp=it},label={Text("معرّف التطبيق (SnapDragon: com.snapdragon.customer)")})
             OutlinedTextField(releaseVersion,{releaseVersion=it},label={Text("رقم الإصدار")})
             OutlinedTextField(releaseCode,{releaseCode=it},label={Text("Version code")})
             OutlinedTextField(releaseUrl,{releaseUrl=it},label={Text("رابط APK HTTPS")})
