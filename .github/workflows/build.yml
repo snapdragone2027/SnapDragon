@@ -88,7 +88,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: snapdragon-download-diagnostics-${{ github.run_number }}
-          path: diagnostics/REPORT.txt
+          path: diagnostics/
           if-no-files-found: error
           retention-days: 7
       - name: Resolve APK version from GitHub Releases
