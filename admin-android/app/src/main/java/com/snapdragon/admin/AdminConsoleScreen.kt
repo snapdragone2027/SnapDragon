@@ -115,7 +115,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                         Text("ADMIN CONTROL CENTER",style=MaterialTheme.typography.labelSmall,color=Color(0xFFFF6800),fontWeight=FontWeight.Bold)
                         Text("مركز التحكم • جلسة " + sessionId.take(8),style=MaterialTheme.typography.bodySmall,color=Color(0xFF6F6250))
                     }
-                    TextButton(onClick={load(if(section=="more")moreSection else section)}){Text("⟳ تحديث")}
+                    TextButton(onClick={load(if(section=="more")moreSection else section)}){Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Icon(painter=painterResource(R.drawable.ic_nav_refresh),contentDescription=null);Text("تحديث")}}
                 }
             }
             if(recoveryCodes.isNotEmpty())Panel("رموز الاسترداد","احفظ الرموز التالية خارج الهاتف؛ لن تظهر مرة أخرى: " + recoveryCodes.joinToString(" • "))
@@ -135,7 +135,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                     Panel("حالة الإدارة","الإدارة محصورة في تطبيق SnapDragon Admin. تسجيل المتصفح معطّل.")
                 }
                 "ads"->{
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("إدارة الإعلانات",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Button(onClick={editAd(null)}){Text("＋ إعلان")}}
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("إدارة الإعلانات",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Button(onClick={editAd(null)}){Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Icon(painter=painterResource(R.drawable.ic_nav_add),contentDescription=null);Text("إعلان")}}}
                     Text("إحصائيات المشاهدات والنقرات لكل حملة.")
                     ads.forEach{a->Card(Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFFFFD323))){Column(Modifier.padding(14.dp)){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(a.title,fontWeight=FontWeight.Bold);Status(a.status)}
@@ -161,7 +161,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                     if(users.isEmpty()&&!busy)Text("لا توجد حسابات مسجلة في قاعدة بيانات المنصة.")
                 }
                 "notices"->{
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("الرسائل والإشعارات",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Button(onClick={noticeTitle="";noticeBody="";noticeScheduledAt="";showNotice=true}){Text("＋ رسالة")}}
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("الرسائل والإشعارات",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Button(onClick={noticeTitle="";noticeBody="";noticeScheduledAt="";showNotice=true}){Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Icon(painter=painterResource(R.drawable.ic_nav_add),contentDescription=null);Text("رسالة")}}}
                     notices.forEach{n->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(n.title,fontWeight=FontWeight.Bold);Status(n.status)}
                         Text(n.body)
@@ -179,7 +179,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                     MoreButton("الخدمات","الخدمات المسجلة في المنصة"){moreSection="services";load("services")}
                     MoreButton("عمليات النشر","سجل عمليات النشر"){moreSection="deployments";load("deployments")}
                     when(moreSection){
-                        "releases"->{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("إصدارات APK",fontWeight=FontWeight.Bold);Button(onClick={releaseVersion="";releaseCode="";releaseUrl="";releaseSha="";releaseNotes="";showRelease=true}){Text("＋ إصدار")}}
+                        "releases"->{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("إصدارات APK",fontWeight=FontWeight.Bold);Button(onClick={releaseVersion="";releaseCode="";releaseUrl="";releaseSha="";releaseNotes="";showRelease=true}){Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Icon(painter=painterResource(R.drawable.ic_nav_add),contentDescription=null);Text("إصدار")}}}
                             releases.forEach{r->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(r.applicationId+" • "+r.versionName+" ("+r.versionCode+")",fontWeight=FontWeight.Bold);Status(r.status);Text(r.apkUrl,style=MaterialTheme.typography.bodySmall);Text("SHA-256: "+r.sha256,style=MaterialTheme.typography.bodySmall)
                                 if(r.status!="published")TextButton(onClick={scope.launch{try{api.setReleaseStatus(accessToken,r.id,"published");load("releases")}catch(e:Exception){error=e.message}}}){Text("نشر")}
                                 if(r.status!="withdrawn")TextButton(onClick={scope.launch{try{api.setReleaseStatus(accessToken,r.id,"withdrawn");load("releases")}catch(e:Exception){error=e.message}}}){Text("سحب")}
