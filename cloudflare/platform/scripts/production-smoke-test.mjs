@@ -25,7 +25,7 @@ async function checkWrongPassword() {
     const response = await fetch(base + "/api/admin/login", {
       method: "POST",
       headers: { Origin: origin, "Content-Type": "application/json", "cache-control": "no-cache" },
-      body: JSON.stringify({ email, password: "smoke-invalid-password-only" }),
+      body: JSON.stringify({ email, password: "smoke-invalid-password-only", pin: "000000" }),
       signal: AbortSignal.timeout(30_000),
     });
     const body = await response.text();
