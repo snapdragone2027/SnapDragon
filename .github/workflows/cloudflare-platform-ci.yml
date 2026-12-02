@@ -95,6 +95,9 @@ jobs:
           db.execute("UPDATE platform_ad_campaigns SET impressions=impressions+1, clicks=clicks+1 WHERE campaign_id='ad-test'")
           if db.execute("SELECT impressions,clicks FROM platform_ad_campaigns WHERE campaign_id='ad-test'").fetchone() != (1,1):
               raise SystemExit("Ad counters failed to increment")
+          admin_columns = {row[1] for row in db.execute("PRAGMA table_info(platform_admins)")}
+          if not {"pin_hash", "pin_enabled_at"}.issubset(admin_columns):
+              raise SystemExit("Missing fixed admin PIN storage columns")
           mfa_columns = {row[1] for row in db.execute("PRAGMA table_info(platform_admin_mfa)")}
           if "last_accepted_totp_challenge_id" not in mfa_columns:
               raise SystemExit("Missing TOTP challenge replay binding column")
