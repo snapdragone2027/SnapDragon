@@ -117,7 +117,9 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
     var recoveryMode by remember { mutableStateOf(false) }
     var resetMode by remember { mutableStateOf(false) }
     var resetSecret by remember { mutableStateOf("") }
-    var setupMode by remember { mutableStateOf(false) }\n    var inviteMode by remember { mutableStateOf(false) }\n    var inviteToken by remember { mutableStateOf("") }
+    var setupMode by remember { mutableStateOf(false) }
+    var inviteMode by remember { mutableStateOf(false) }
+    var inviteToken by remember { mutableStateOf("") }
     var bootstrapSecret by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -139,7 +141,8 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
             OutlinedTextField(value = password, onValueChange = { password = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text(if (resetMode) "كلمة المرور الجديدة" else "كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
             if (setupMode || resetMode || inviteMode) {
                 OutlinedTextField(value = confirmPassword, onValueChange = { confirmPassword = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("تأكيد كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
-                if (setupMode) OutlinedTextField(value = bootstrapSecret, onValueChange = { bootstrapSecret = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز التهيئة السري من Cloudflare") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)\n                if (inviteMode) OutlinedTextField(value = inviteToken, onValueChange = { inviteToken = it.trim() }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز دعوة الأدمن") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
+                if (setupMode) OutlinedTextField(value = bootstrapSecret, onValueChange = { bootstrapSecret = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز التهيئة السري من Cloudflare") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
+                if (inviteMode) OutlinedTextField(value = inviteToken, onValueChange = { inviteToken = it.trim() }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز دعوة الأدمن") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
                 if (resetMode) {
                     OutlinedTextField(value = resetSecret, onValueChange = { resetSecret = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز Cloudflare السري الذي غيّرته") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
                 }
