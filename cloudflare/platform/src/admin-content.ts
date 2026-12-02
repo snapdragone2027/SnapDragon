@@ -71,7 +71,7 @@ export async function handleAdminContent(request: Request, env: Env, pathname: s
     pathname === "/api/admin/settings" ||
     pathname === "/api/admin/admins" ||
     pathname === "/api/admin/admin-invites" ||
-    /^\\/api\\/admin\\/admins\\/[A-Za-z0-9-]{1,64}$/.test(pathname);
+    /^\/api\/admin\/admins\/[A-Za-z0-9-]{1,64}$/.test(pathname);
   if (!isAdminContentRoute) return null;
   const admin = await currentAdmin(request, env);
   if (!admin) return json({ error: "unauthorized" }, 401);
@@ -86,7 +86,7 @@ export async function handleAdminContent(request: Request, env: Env, pathname: s
   if (pathname === "/api/admin/admin-invites" && request.method === "POST") {
     const body = await bodyObject(request);
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
-    if (email.length < 3 || email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    if (email.length < 3 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return json({ error: "invalid_email" }, 400);
     }
     const existing = await env.DB.prepare("SELECT 1 FROM platform_admins WHERE email=?1 COLLATE NOCASE")
@@ -94,7 +94,7 @@ export async function handleAdminContent(request: Request, env: Env, pathname: s
     if (existing) return json({ error: "admin_already_exists" }, 409);
     const raw = new Uint8Array(32);
     crypto.getRandomValues(raw);
-    const inviteToken = btoa(String.fromCharCode(...raw)).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+    const inviteToken = btoa(String.fromCharCode(...raw)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(inviteToken)));
     const tokenHash = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
     const inviteId = crypto.randomUUID();
@@ -105,7 +105,7 @@ export async function handleAdminContent(request: Request, env: Env, pathname: s
     return json({ status: "ok", invite_id: inviteId, email, invite_token: inviteToken, expires_in_seconds: 86400 }, 201);
   }
 
-  const adminMatch = pathname.match(/^\\/api\\/admin\\/admins\\/([A-Za-z0-9-]{1,64})$/);
+  const adminMatch = pathname.match(/^\/api\/admin\/admins\/([A-Za-z0-9-]{1,64})$/);
   if (adminMatch && request.method === "PATCH") {
     const body = await bodyObject(request);
     if (!body || !["active", "suspended"].includes(String(body.status))) return json({ error: "invalid_admin_status" }, 400);
