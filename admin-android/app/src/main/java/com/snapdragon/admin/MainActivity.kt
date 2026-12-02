@@ -135,7 +135,7 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
             Card(modifier = Modifier.fillMaxWidth().padding(bottom = 22.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color(0xFFFFF0C2))) {
                 Column(Modifier.fillMaxWidth().background(Color(0xFFFFD323)).padding(22.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                     Image(painter = painterResource(id = R.drawable.ic_snapdragon_mark), contentDescription = "SnapDragon", modifier = Modifier.size(112.dp), contentScale = ContentScale.Fit)
-                    Text("SnapDragon", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Color(0xFFFF6800))
+                    Text("SnapDragon", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Color(0xFFFFA000))
                     Text("ADMIN CONTROL CENTER", style = MaterialTheme.typography.labelLarge, color = Color(0xFF6B3A00), fontWeight = FontWeight.Bold)
                     Text("إدارة آمنة. تحكم كامل. رؤية واضحة.", modifier = Modifier.padding(top = 8.dp), color = Color(0xFF4B3B22), style = MaterialTheme.typography.bodyMedium)
                 }
