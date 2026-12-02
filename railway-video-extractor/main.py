@@ -62,7 +62,13 @@ def _extract(video_id: str) -> dict[str, Any]:
             formats.append({
                 "quality": f'{f["height"]}p', "url": f.get("url"),
                 "ext": f.get("ext", "mp4"), "vcodec": f.get("vcodec"),
-                "acodec"def _download(video_id: str, quality: str | None, audio_only: bool, output_dir: str) -> Path:
+                "acodec": f.get("acodec"),
+            })
+    formats.sort(key=lambda item: int(item["quality"].replace("p", "")), reverse=True)
+    return {"id": video_id, "formats": formats}
+
+
+def _download(video_id: str, quality: str | None, audio_only: bool, output_dir: str) -> Path:
     ffmpeg_path = shutil.which("ffmpeg")
     if not ffmpeg_path:
         raise RuntimeError("FFmpeg is not installed on the extractor server")
@@ -164,11 +170,9 @@ def _file_response(video_id: str, quality: str | None, audio_only: bool):
     try:
         path = _download(video_id, quality, audio_only, temp_dir)
     except yt_dlp.utils.DownloadError as exc:
-        import shutil
         shutil.rmtree(temp_dir, ignore_errors=True)
         raise HTTPException(status_code=422, detail="Video is unavailable or cannot be downloaded") from exc
     except Exception as exc:
-        import shutil
         shutil.rmtree(temp_dir, ignore_errors=True)
         raise HTTPException(status_code=502, detail=str(exc) if "FFmpeg" in str(exc) else "Media processing failed") from exc
     filename = f"snapdragon-{video_id}.{'mp3' if audio_only else 'mp4'}"
