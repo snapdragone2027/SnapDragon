@@ -61,7 +61,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     // server-side; the Android application never receives the Railway API key.
     const mediaPrefix = "/api/media";
     if (url.pathname === mediaPrefix || url.pathname.startsWith(mediaPrefix + "/")) {
-      const upstreamBase = env.EXTRACTOR_API_URL?.trim().replace(/\\/$/, "");
+      const upstreamBase = env.EXTRACTOR_API_URL?.trim().replace(/\/$/, "");
       const upstreamKey = env.EXTRACTOR_API_KEY?.trim();
       if (!upstreamBase || !upstreamKey) {
         return withHeaders(Response.json({ error: "media_service_not_configured" }, { status: 503 }), origin, allowedOrigin);
@@ -73,7 +73,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         upstreamPath === "/download" ||
         upstreamPath === "/audio" ||
         upstreamPath === "/api/v1/tasks" ||
-        /^\\/api\\/v1\\/tasks\\/[a-f0-9]{32}(?:\\/(?:cancel|file))?$/.test(upstreamPath);
+        /^\/api\/v1\/tasks\/[a-f0-9]{32}(?:\/(?:cancel|file))?$/.test(upstreamPath);
       if (!allowed) {
         return withHeaders(Response.json({ error: "media_route_not_found" }, { status: 404 }), origin, allowedOrigin);
       }
