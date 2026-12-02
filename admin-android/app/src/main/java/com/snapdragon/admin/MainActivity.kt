@@ -47,11 +47,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    primary = Color(0xFF32C4D8),
-                    secondary = Color(0xFF5A9BFF),
-                    background = Color(0xFF081426),
-                    surface = Color(0xFF12243B),
-                    surfaceVariant = Color(0xFF1A3450),
+                    primary = Color(0xFFFF8A3D),
+                    secondary = Color(0xFF39D6CF),
+                    background = Color(0xFF070D19),
+                    surface = Color(0xFF111C2D),
+                    surfaceVariant = Color(0xFF1A2A40),
                     onPrimary = Color(0xFF04111F),
                     onBackground = Color(0xFFF3F7FC),
                     onSurface = Color(0xFFF3F7FC),
@@ -123,8 +123,16 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
     val scope = rememberCoroutineScope()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
-            Text("SnapDragon Admin", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text(when { setupMode -> "تهيئة حساب المالك لأول مرة من التطبيق"; pinSetupMode -> "إعداد رمز الدخول الثابت لأول مرة"; resetMode -> "تغيير كلمة سر حساب المالك"; recoveryMode -> "استرداد حساب الأدمن بجهاز جديد"; else -> "تسجيل الدخول الآمن إلى منصة SnapDragon" }, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp), style = MaterialTheme.typography.titleMedium)
+            Card(modifier = Modifier.fillMaxWidth().padding(bottom = 22.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color(0xFF14243A))) {
+                Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF1B3852), Color(0xFF101A2B), Color(0xFF2B1D24)))).padding(22.dp)) {
+                    Text("🐉", style = MaterialTheme.typography.displayMedium)
+                    Text("SnapDragon", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Color.White)
+                    Text("ADMIN CONTROL CENTER", style = MaterialTheme.typography.labelLarge, color = Color(0xFF43D9D1), fontWeight = FontWeight.Bold)
+                    Text("إدارة آمنة. تحكم كامل. رؤية واضحة.", modifier = Modifier.padding(top = 8.dp), color = Color(0xFFD8E4F1), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            Text(when { setupMode -> "تهيئة حساب المالك لأول مرة"; pinSetupMode -> "إعداد رمز الدخول الثابت"; resetMode -> "تغيير كلمة سر حساب المالك"; recoveryMode -> "استرداد حساب الأدمن"; else -> "مرحبًا بعودتك" }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(when { setupMode -> "أنشئ حساب المالك المحمي"; pinSetupMode -> "اختر رمزًا ثابتًا من 6 أرقام"; resetMode -> "تحديث بيانات الوصول"; recoveryMode -> "تسجيل جهاز موثوق جديد"; else -> "سجّل الدخول إلى منصة SnapDragon الإدارية" }, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp), style = MaterialTheme.typography.bodyMedium, color = Color(0xFFAABBD0))
             OutlinedTextField(value = email, onValueChange = { email = it.trim() }, modifier = Modifier.fillMaxWidth(), label = { Text("البريد الإلكتروني") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), enabled = !busy)
             OutlinedTextField(value = password, onValueChange = { password = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text(if (resetMode) "كلمة المرور الجديدة" else "كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
             if (setupMode || resetMode) {
