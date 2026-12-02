@@ -91,9 +91,27 @@ async function verifyDeviceSignature(device: Device, challengeId: string, nonce:
   } catch { return false; }
 }
 async function getMfaKey(env: Env): Promise<CryptoKey | null> {
-  const raw = env.ADMIN_MFA_ENCRYPTION_KEY ? unb64u(env.ADMIN_MFA_ENCRYPTION_KEY, 40, 64) : null;
-  if (!raw || raw.length !== 32) return null;
-  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+  const configured = typeof env.ADMIN_MFA_ENCRYPTION_KEY === "string" && env.ADMIN_MFA_ENCRYPTION_KEY.length > 0;
+  const encodedLength = configured ? env.ADMIN_MFA_ENCRYPTION_KEY!.length : 0;
+  const raw = configured ? unb64u(env.ADMIN_MFA_ENCRYPTION_KEY!, 40, 64) : null;
+  if (!raw || raw.length !== 32) {
+    // Safe diagnostics only: never log or return the secret itself.
+    console.error("[admin-mfa] encryption key validation failed", {
+      configured,
+      encodedLength,
+      decodedLength: raw?.length ?? 0,
+      expectedDecodedLength: 32
+    });
+    return null;
+  }
+  try {
+    return await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+  } catch (error) {
+    console.error("[admin-mfa] encryption key import failed", {
+      errorName: error instanceof Error ? error.name : "unknown"
+    });
+    return null;
+  }
 }
 async function encryptTotp(secret: string, key: CryptoKey, adminId: string): Promise<Uint8Array> {
   const nonce = crypto.getRandomValues(new Uint8Array(12));
