@@ -25,7 +25,7 @@ class RefreshTokenStore(context: Context) {
 
     @Synchronized
     fun save(token: String, email: String, deviceId: String) {
-        require(token.startsWith("sd_rt_") && token.length in 60..128) {
+        require(token.matches(Regex("^[A-Za-z0-9_-]{40,64}$"))) {
             "Invalid refresh credential"
         }
         val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -54,7 +54,7 @@ class RefreshTokenStore(context: Context) {
             )
             val plaintext = cipher.doFinal(Base64.decode(ciphertextText, Base64.NO_WRAP))
             String(plaintext, Charsets.UTF_8).takeIf {
-                it.startsWith("sd_rt_") && it.length in 60..128
+                it.matches(Regex("^[A-Za-z0-9_-]{40,64}$"))
             }
         } catch (_: Exception) {
             clear()
