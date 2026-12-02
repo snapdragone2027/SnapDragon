@@ -111,7 +111,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
             Card(Modifier.fillMaxWidth(), shape=androidx.compose.foundation.shape.RoundedCornerShape(26.dp), colors=CardDefaults.cardColors(containerColor=Color(0xFFFFF0C2)), elevation=CardDefaults.cardElevation(defaultElevation=6.dp)) {
                 Row(Modifier.fillMaxWidth().background(Color(0xFFFFD323)).padding(20.dp), horizontalArrangement=Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){Image(painter=painterResource(R.drawable.ic_snapdragon_mark),contentDescription="SnapDragon",modifier=Modifier.size(42.dp));Text("SnapDragon",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black,color=Color(0xFFFF6800))}
+                        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){Image(painter=painterResource(R.drawable.ic_snapdragon_mark),contentDescription="SnapDragon",modifier=Modifier.size(42.dp));Text("SnapDragon",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black,color=Color(0xFFFFA000))}
                         Text("ADMIN CONTROL CENTER",style=MaterialTheme.typography.labelSmall,color=Color(0xFFFF6800),fontWeight=FontWeight.Bold)
                         Text("مركز التحكم • جلسة " + sessionId.take(8),style=MaterialTheme.typography.bodySmall,color=Color(0xFF6F6250))
                     }
