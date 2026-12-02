@@ -60,9 +60,20 @@ def _extract(video_id: str) -> dict[str, Any]:
     for f in info.get("formats", []):
         if f.get("url") and f.get("height"):
             formats.append({
-                "quality": f'{f["height"]}p', "url": f.get("url"),
-                "ext": f.get("ext", "mp4"), "vcodec": f.get("vcodec"),
-                "acodec"def _download(video_id: str, quality: str | None, audio_only: bool, output_dir: str) -> Path:
+                "quality": f'{f["height"]}p',
+                "url": f.get("url"),
+                "ext": f.get("ext", "mp4"),
+                "vcodec": f.get("vcodec"),
+                "acodec": f.get("acodec"),
+            })
+    formats.sort(
+        key=lambda item: int(item["quality"].replace("p", "")),
+        reverse=True,
+    )
+    return {"id": video_id, "formats": formats}
+
+
+def _download(video_id: str, quality: str | None, audio_only: bool, output_dir: str) -> Path:
     ffmpeg_path = shutil.which("ffmpeg")
     if not ffmpeg_path:
         raise RuntimeError("FFmpeg is not installed on the extractor server")
