@@ -95,6 +95,9 @@ jobs:
           db.execute("UPDATE platform_ad_campaigns SET impressions=impressions+1, clicks=clicks+1 WHERE campaign_id='ad-test'")
           if db.execute("SELECT impressions,clicks FROM platform_ad_campaigns WHERE campaign_id='ad-test'").fetchone() != (1,1):
               raise SystemExit("Ad counters failed to increment")
+          admin_columns = {row[1] for row in db.execute("PRAGMA table_info(platform_admins)")}
+          if not {"pin_hash", "pin_enabled_at"}.issubset(admin_columns):
+              raise SystemExit("Missing fixed admin PIN storage columns")
           mfa_columns = {row[1] for row in db.execute("PRAGMA table_info(platform_admin_mfa)")}
           if "last_accepted_totp_challenge_id" not in mfa_columns:
               raise SystemExit("Missing TOTP challenge replay binding column")
@@ -160,6 +163,7 @@ jobs:
           cat > .dev.vars <<'VARS'
           DASHBOARD_ORIGIN="https://127.0.0.1:8787"
           BOOTSTRAP_SECRET="local-ci-bootstrap-secret-0123456789-abcdef"
+          ADMIN_MFA_ENCRYPTION_KEY="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
           VARS
       - name: Smoke-test local Wrangler dev and ad lifecycle (no production deployment)
         shell: bash
@@ -186,7 +190,10 @@ jobs:
           curl --silent --show-error --fail -H "Origin: $ORIGIN" -H "X-SnapDragon-Bootstrap: local-ci-bootstrap-secret-0123456789-abcdef" -H 'Content-Type: application/json' -d '{"email":"ci-admin@example.invalid"}' "$BASE/api/admin/bootstrap-invite" > /tmp/invite.json
           INVITE=$(python -c 'import json; print(json.load(open("/tmp/invite.json"))["invite_token"])')
           curl --silent --show-error --fail -H "Origin: $ORIGIN" -H 'Content-Type: application/json' -d "{\"email\":\"ci-admin@example.invalid\",\"invite_token\":\"$INVITE\",\"password\":\"CI-Only-Password-12345\"}" "$BASE/api/admin/enroll" >/tmp/enroll.json
-          curl --silent --show-error --fail -c /tmp/snapdragon-cookies -H "Origin: $ORIGIN" -H 'Content-Type: application/json' -d '{"email":"ci-admin@example.invalid","password":"CI-Only-Password-12345"}' "$BASE/api/admin/login" >/tmp/login.json
+          curl --silent --show-error --fail -H "Origin: $ORIGIN" -H "X-SnapDragon-Bootstrap: local-ci-bootstrap-secret-0123456789-abcdef" -H 'Content-Type: application/json' -d '{"email":"ci-admin@example.invalid","password":"CI-Only-Password-12345","pin":"135790"}' "$BASE/api/admin/pin/setup" >/tmp/pin-setup.json
+          status=$(curl --silent -o /tmp/wrong-pin.json -w '%{http_code}' -H "Origin: $ORIGIN" -H 'Content-Type: application/json' -d '{"email":"ci-admin@example.invalid","password":"CI-Only-Password-12345","pin":"000000"}' "$BASE/api/admin/login")
+          test "$status" = "401"
+          curl --silent --show-error --fail -c /tmp/snapdragon-cookies -H "Origin: $ORIGIN" -H 'Content-Type: application/json' -d '{"email":"ci-admin@example.invalid","password":"CI-Only-Password-12345","pin":"135790"}' "$BASE/api/admin/login" >/tmp/login.json
           status=$(curl --silent -o /tmp/legacy-me.json -w '%{http_code}' -b /tmp/snapdragon-cookies "$BASE/api/admin/me")
           test "$status" = "401"
           status=$(curl --silent -o /tmp/legacy-ads.json -w '%{http_code}' -b /tmp/snapdragon-cookies "$BASE/api/admin/ads")

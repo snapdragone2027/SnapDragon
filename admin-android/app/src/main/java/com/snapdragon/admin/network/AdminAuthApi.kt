@@ -59,6 +59,21 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
         )
     }
 
+    suspend fun setupOwnerPin(email: String, password: String, bootstrapSecret: String, pin: String) = withContext(Dispatchers.IO) {
+        val normalizedEmail = email.trim().lowercase()
+        require(normalizedEmail.contains("@")) { "اكتب بريدًا إلكترونيًا صحيحًا." }
+        require(password.isNotEmpty()) { "اكتب كلمة المرور الحالية." }
+        require(bootstrapSecret.length >= 32) { "رمز التهيئة يجب أن يكون 32 حرفًا على الأقل." }
+        require(pin.matches(Regex("^[0-9]{6}$"))) { "رمز الدخول الثابت يجب أن يتكون من 6 أرقام." }
+        request(
+            "/api/admin/pin/setup",
+            "POST",
+            JSONObject().put("email", normalizedEmail).put("password", password).put("pin", pin),
+            null,
+            mapOf("X-SnapDragon-Bootstrap" to bootstrapSecret),
+        )
+    }
+
     suspend fun resetOwnerPassword(email: String, newPassword: String, bootstrapSecret: String) = withContext(Dispatchers.IO) {
         val normalizedEmail = email.trim().lowercase()
         require(normalizedEmail.contains("@")) { "اكتب بريدًا إلكترونيًا صحيحًا." }
@@ -73,17 +88,18 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
         )
     }
 
-    suspend fun prepareLogin(context: Context, email: String, password: String): LoginPreparation = withContext(Dispatchers.IO) {
+    suspend fun prepareLogin(context: Context, email: String, password: String, pin: String): LoginPreparation = withContext(Dispatchers.IO) {
         require(email.isNotBlank()) { "اكتب البريد الإلكتروني" }
         require(password.isNotEmpty()) { "اكتب كلمة المرور" }
+        require(pin.matches(Regex("^[0-9]{6}$"))) { "أدخل رمز الدخول الثابت المكوّن من 6 أرقام." }
         val normalizedEmail = email.trim().lowercase()
         val identityPreferences = context.applicationContext.getSharedPreferences("admin_secure_session", Context.MODE_PRIVATE)
         val storedEmail = identityPreferences.getString("admin_email", null)
         val deviceId = if (storedEmail.equals(normalizedEmail, ignoreCase = true))
             identityPreferences.getString("admin_device_id", null) ?: DeviceKeyManager.deviceId(context, normalizedEmail)
         else DeviceKeyManager.deviceId(context, normalizedEmail)
-        val legacy = post("/api/admin/login", JSONObject().put("email", normalizedEmail).put("password", password))
-        val legacyToken = legacy.optString("_legacy_token")
+        val response = post("/api/admin/login", JSONObject().put("email", normalizedEmail).put("password", password).put("pin", pin))
+        val legacyToken = response.optString("_legacy_token")
         require(legacyToken.matches(Regex("^[A-Za-z0-9_-]{40,64}$"))) { "تعذر إنشاء جلسة تسجيل الدخول" }
         LoginPreparation(normalizedEmail, password, legacyToken, deviceId, true, true, null, null)
     }
@@ -182,6 +198,11 @@ class AdminApiException(val httpStatus: Int, val errorCode: String? = null) : Ex
         "unauthorized" -> "انتهت جلسة الأدمن أو أن الجهاز غير مسجل. سجّل الدخول مرة أخرى."
         "origin_not_allowed" -> "عنوان واجهة الإدارة غير متطابق مع إعداد السيرفر."
         "bootstrap_already_used" -> "حساب المالك موجود بالفعل. استخدم تسجيل الدخول بدل إنشاء حساب جديد."
+        "invalid_credentials" -> "البريد أو كلمة المرور أو رمز الدخول الثابت غير صحيح."
+        "pin_setup_rejected" -> "تعذر إعداد رمز الدخول. تحقق من البريد وكلمة المرور ورمز التهيئة."
+        "pin_setup_not_authorized" -> "رمز التهيئة من Cloudflare غير صحيح."
+        "pin_setup_unavailable" -> "إعداد رمز الدخول غير متاح؛ تحقق من إعداد مفتاح الحماية السري في Worker."
+        "pin_already_configured" -> "رمز الدخول الثابت تم إعداده بالفعل."
         else -> "خدمة الإدارة رجعت HTTP $httpStatus" + (errorCode?.let { " ($it)" } ?: "")
     }
 )

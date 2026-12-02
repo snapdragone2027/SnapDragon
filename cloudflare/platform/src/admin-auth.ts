@@ -10,7 +10,7 @@ function json(body: unknown, status = 200, headers?: HeadersInit): Response {
   return Response.json(body, { status, headers });
 }
 
-async function parseLoginBody(request: Request): Promise<{ email: string; password: string } | null> {
+async function parseLoginBody(request: Request): Promise<{ email: string; password: string; pin: string } | null> {
   const lengthHeader = request.headers.get("Content-Length");
   if (lengthHeader && (!/^\d+$/.test(lengthHeader) || Number(lengthHeader) > MAX_BODY_BYTES)) return null;
   if (!request.body) return null;
@@ -37,11 +37,11 @@ async function parseLoginBody(request: Request): Promise<{ email: string; passwo
     const body: unknown = JSON.parse(new TextDecoder().decode(bytes));
     if (!body || typeof body !== "object" || Array.isArray(body)) return null;
     const value = body as Record<string, unknown>;
-    if (typeof value.email !== "string" || typeof value.password !== "string") return null;
+    if (typeof value.email !== "string" || typeof value.password !== "string" || typeof value.pin !== "string") return null;
     const email = value.email.trim().toLowerCase();
     if (email.length < 3 || email.length > 254 || !email.includes("@") ||
-        value.password.length < 1 || value.password.length > 256) return null;
-    return { email, password: value.password };
+        value.password.length < 1 || value.password.length > 256 || !/^\d{6}$/.test(value.pin)) return null;
+    return { email, password: value.password, pin: value.pin };
   } catch {
     return null;
   } finally {
@@ -187,6 +187,56 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     }
     return json({ status: "ok", admin: { id: adminId, email } }, 201);
   }
+  if (pathname === "/api/admin/pin/setup" && request.method === "POST") {
+    if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
+      return json({ error: "origin_not_allowed" }, 403);
+    }
+    const body = await readJsonObject(request);
+    if (!body || typeof body.email !== "string" || typeof body.password !== "string" || typeof body.pin !== "string" ||
+        !/^\d{6}$/.test(body.pin) || body.password.length < 1 || body.password.length > 256) {
+      return json({ error: "invalid_request" }, 400);
+    }
+    if (!env.BOOTSTRAP_SECRET || env.BOOTSTRAP_SECRET.length < 32 ||
+        !safeEqual(request.headers.get("X-SnapDragon-Bootstrap") ?? "", env.BOOTSTRAP_SECRET)) {
+      return json({ error: "pin_setup_not_authorized" }, 403);
+    }
+    const email = body.email.trim().toLowerCase();
+    const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
+    const throttleKey = await sha256Hex("admin-pin-setup|" + email + "|" + clientIp);
+    const throttle = await env.DB.prepare("SELECT blocked_until FROM platform_login_throttles WHERE throttle_key=?1")
+      .bind(throttleKey).first<{ blocked_until: string | null }>();
+    if (throttle?.blocked_until && Date.parse(throttle.blocked_until) > Date.now()) {
+      return json({ error: "pin_setup_temporarily_blocked" }, 429, { "Retry-After": String(THROTTLE_WINDOW_SECONDS) });
+    }
+    const admin = await env.DB.prepare("SELECT admin_id,password_hash,pin_hash FROM platform_admins WHERE email=?1 COLLATE NOCASE AND status='active'")
+      .bind(email).first<{ admin_id: string; password_hash: string; pin_hash: string | null }>();
+    const passwordOk = admin ? await verifyPassword(body.password, admin.password_hash) : await verifyPassword(body.password, DUMMY_PASSWORD_HASH);
+    if (!admin || !passwordOk || admin.pin_hash) {
+      await env.DB.prepare(
+        `INSERT INTO platform_login_throttles (throttle_key,failure_count,window_started_at,blocked_until)
+         VALUES (?1,1,strftime('%Y-%m-%dT%H:%M:%fZ','now'),NULL)
+         ON CONFLICT(throttle_key) DO UPDATE SET
+           failure_count=CASE WHEN window_started_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now','-15 minutes') THEN 1 ELSE failure_count+1 END,
+           window_started_at=CASE WHEN window_started_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now','-15 minutes') THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE window_started_at END,
+           blocked_until=CASE WHEN failure_count>=4 THEN strftime('%Y-%m-%dT%H:%M:%fZ','now','+15 minutes') ELSE blocked_until END`
+      ).bind(throttleKey).run();
+      return json({ error: "pin_setup_rejected" }, 401);
+    }
+    const pinPepper = env.ADMIN_MFA_ENCRYPTION_KEY;
+    if (!pinPepper || pinPepper.length < 32) return json({ error: "pin_setup_unavailable" }, 503);
+    const pinHash = await hashPassword(body.pin + pinPepper);
+    const marker = new Date().toISOString();
+    const result = await env.DB.batch([
+      env.DB.prepare("UPDATE platform_admins SET pin_hash=?1,pin_enabled_at=?2,updated_at=?2 WHERE admin_id=?3 AND pin_hash IS NULL AND status='active'")
+        .bind(pinHash, marker, admin.admin_id),
+      env.DB.prepare("INSERT INTO platform_audit_events (event_id,actor_admin_id,action,resource_type,resource_id,outcome) SELECT ?1,?2,'admin.pin.enabled','admin',?2,'success' WHERE EXISTS (SELECT 1 FROM platform_admins WHERE admin_id=?2 AND pin_hash=?3)")
+        .bind(crypto.randomUUID(), admin.admin_id, pinHash),
+      env.DB.prepare("DELETE FROM platform_login_throttles WHERE throttle_key=?1").bind(throttleKey)
+    ]);
+    if ((result[0]?.meta?.changes ?? 0) !== 1) return json({ error: "pin_already_configured" }, 409);
+    return json({ status: "ok", pin_enabled: true });
+  }
+
   if (pathname === "/api/admin/password-reset" && request.method === "POST") {
     if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
       return json({ error: "origin_not_allowed" }, 403);
@@ -441,13 +491,17 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     }
 
     const admin = await env.DB.prepare(
-      "SELECT admin_id, email, password_hash FROM platform_admins WHERE email = ?1 AND status = 'active'"
-    ).bind(credentials.email).first<{ admin_id: string; email: string; password_hash: string }>();
+      "SELECT admin_id, email, password_hash, pin_hash FROM platform_admins WHERE email = ?1 COLLATE NOCASE AND status = 'active'"
+    ).bind(credentials.email).first<{ admin_id: string; email: string; password_hash: string; pin_hash: string | null }>();
 
     const passwordOk = admin
       ? await verifyPassword(credentials.password, admin.password_hash)
       : await verifyPassword(credentials.password, DUMMY_PASSWORD_HASH);
-    if (!admin || !passwordOk) {
+    const pinPepper = env.ADMIN_MFA_ENCRYPTION_KEY ?? "";
+    const pinOk = admin?.pin_hash && pinPepper.length >= 32
+      ? await verifyPassword(credentials.pin + pinPepper, admin.pin_hash)
+      : await verifyPassword(credentials.pin + (pinPepper || "missing-server-pepper"), DUMMY_PASSWORD_HASH);
+    if (!admin || !passwordOk || !pinOk) {
       await env.DB.prepare(
         `INSERT INTO platform_login_throttles
            (throttle_key, failure_count, window_started_at, blocked_until)
