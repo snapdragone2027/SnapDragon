@@ -82,14 +82,15 @@ async function currentAdmin(request: Request, env: Env): Promise<Admin | null> {
   // bearer token. Accept it here exactly as admin-auth does, while retaining
   // support for the newer device-bound sd_at_ access tokens.
   if (/^[A-Za-z0-9_-]{40,64}$/.test(token)) {
-    const legacyHash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+    const legacyDigest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
+    const legacyHash = Array.from(legacyDigest, (byte) => byte.toString(16).padStart(2, "0")).join("");
     const legacyAdmin = await env.DB.prepare(
       `SELECT a.admin_id, a.email FROM platform_sessions s
        JOIN platform_admins a ON a.admin_id = s.admin_id
        WHERE s.token_hash = ?1 AND s.revoked_at IS NULL
          AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
          AND a.status = 'active'`
-    ).bind(new Uint8Array(legacyHash)).first<Admin>();
+    ).bind(legacyHash).first<Admin>();
     if (legacyAdmin) return legacyAdmin;
   }
   if (!token.startsWith("sd_at_") || token.length > 128) return null;
