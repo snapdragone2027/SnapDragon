@@ -19,7 +19,7 @@ from starlette.background import BackgroundTask
 
 APP_VERSION = "2.0.0"
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
-QUALITY_RE = re.compile(r"^(144|240|360|480|720|1080|1440|2160)p$")
+QUALITY_RE = re.compile(r"^[1-9][0-9]{2,3}p$")
 MAX_WORKERS = max(1, min(int(os.getenv("DOWNLOAD_WORKERS", "3")), 6))
 
 app = FastAPI(
@@ -35,7 +35,7 @@ _tasks_lock = threading.RLock()
 class CreateTask(BaseModel):
     video_id: str = Field(min_length=11, max_length=11)
     mode: str = Field(default="video", pattern="^(video|audio)$")
-    quality: str = Field(default="720p", pattern="^(144|240|360|480|720|1080|1440|2160)p$")
+    quality: str = Field(default="720p", pattern="^[1-9][0-9]{2,3}p$")
 
 
 def _now() -> str:
