@@ -89,10 +89,13 @@ def _extract(video_id: str) -> dict[str, Any]:
         current = formats.get(quality)
         candidate = {
             "quality": quality,
-            "ext": "mp4",
+            "height": int(height),
+            "ext": item.get("ext") or "unknown",
             "has_video": item.get("vcodec") not in (None, "none"),
             "has_audio": item.get("acodec") not in (None, "none"),
             "filesize": item.get("filesize") or item.get("filesize_approx"),
+            "fps": item.get("fps"),
+            "format_note": item.get("format_note"),
         }
         if current is None or (candidate["has_audio"] and not current["has_audio"]):
             formats[quality] = candidate
@@ -102,12 +105,27 @@ def _extract(video_id: str) -> dict[str, Any]:
         key=lambda item: int(item["quality"][:-1]),
         reverse=True,
     )
+    # These are the actual heights exposed by the source, not a hard-coded
+    # list. The app can show every available resolution and avoid offering
+    # a quality that the source does not provide.
+    quality_options = [
+        {
+            "quality": item["quality"],
+            "height": item["height"],
+            "label": item["quality"],
+            "has_audio": item["has_audio"],
+            "filesize": item["filesize"],
+        }
+        for item in ordered
+        if item["has_video"]
+    ]
     return {
         "id": video_id,
         "title": info.get("title") or video_id,
         "duration": info.get("duration"),
         "thumbnail": info.get("thumbnail"),
         "formats": ordered,
+        "quality_options": quality_options,
         "audio_available": any(
             f.get("acodec") not in (None, "none") for f in info.get("formats", [])
         ),
@@ -191,9 +209,14 @@ def _run_task(task_id: str) -> None:
     else:
         height = int(quality[:-1])
         options.update({
+            # Prefer native MP4/M4A streams, then accept other separate
+            # video/audio codecs and let FFmpeg mux them, then fall back to
+            # a single combined stream. This preserves high resolutions
+            # such as 720p/1080p/1440p/2160p when the source splits audio.
             "format": (
                 f"bestvideo[height<={height}][ext=mp4]+bestaudio[ext=m4a]/"
-                f"best[height<={height}][ext=mp4]/best[height<={height}]"
+                f"bestvideo[height<={height}]+bestaudio/"
+                f"best[height<={height}]/best"
             ),
             "merge_output_format": "mp4",
         })
