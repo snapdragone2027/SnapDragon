@@ -40,7 +40,7 @@ async function parseLoginBody(request: Request): Promise<{ email: string; passwo
     if (typeof value.email !== "string" || typeof value.password !== "string" || typeof value.pin !== "string") return null;
     const email = value.email.trim().toLowerCase();
     if (email.length < 3 || email.length > 254 || !email.includes("@") ||
-        value.password.length < 1 || value.password.length > 256 || !/^\\d{6}$/.test(value.pin)) return null;
+        value.password.length < 1 || value.password.length > 256 || !/^\d{6}$/.test(value.pin)) return null;
     return { email, password: value.password, pin: value.pin };
   } catch {
     return null;
@@ -193,7 +193,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     }
     const body = await readJsonObject(request);
     if (!body || typeof body.email !== "string" || typeof body.password !== "string" || typeof body.pin !== "string" ||
-        !/^\\d{6}$/.test(body.pin) || body.password.length < 1 || body.password.length > 256) {
+        !/^\d{6}$/.test(body.pin) || body.password.length < 1 || body.password.length > 256) {
       return json({ error: "invalid_request" }, 400);
     }
     if (!env.BOOTSTRAP_SECRET || env.BOOTSTRAP_SECRET.length < 32 ||
