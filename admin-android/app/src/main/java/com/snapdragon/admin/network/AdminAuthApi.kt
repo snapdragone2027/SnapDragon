@@ -59,6 +59,16 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
         )
     }
 
+    suspend fun enrollInvitedAdmin(email: String, password: String, pin: String, inviteToken: String) = withContext(Dispatchers.IO) {
+        val normalizedEmail = email.trim().lowercase()
+        require(normalizedEmail.contains("@")) { "اكتب بريدًا إلكترونيًا صحيحًا." }
+        require(password.length >= 12) { "كلمة المرور يجب ألا تقل عن 12 حرفًا." }
+        require(pin.matches(Regex("^[0-9]{6}$"))) { "رمز الدخول يجب أن يتكون من 6 أرقام." }
+        require(inviteToken.matches(Regex("^[A-Za-z0-9_-]{40,64}$"))) { "رمز الدعوة غير صالح." }
+        request("/api/admin/enroll", "POST",
+            JSONObject().put("email", normalizedEmail).put("password", password).put("pin", pin).put("invite_token", inviteToken), null)
+    }
+
     suspend fun setupOwnerPin(email: String, password: String, bootstrapSecret: String, pin: String) = withContext(Dispatchers.IO) {
         val normalizedEmail = email.trim().lowercase()
         require(normalizedEmail.contains("@")) { "اكتب بريدًا إلكترونيًا صحيحًا." }

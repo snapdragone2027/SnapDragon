@@ -68,10 +68,64 @@ export async function handleAdminContent(request: Request, env: Env, pathname: s
     /^\/api\/admin\/notifications\/[A-Za-z0-9-]{1,64}$/.test(pathname) ||
     pathname === "/api/admin/releases" ||
     /^\/api\/admin\/releases\/[A-Za-z0-9-]{1,64}$/.test(pathname) ||
-    pathname === "/api/admin/settings";
+    pathname === "/api/admin/settings" ||
+    pathname === "/api/admin/admins" ||
+    pathname === "/api/admin/admin-invites" ||
+    /^\/api\/admin\/admins\/[A-Za-z0-9-]{1,64}$/.test(pathname);
   if (!isAdminContentRoute) return null;
   const admin = await currentAdmin(request, env);
   if (!admin) return json({ error: "unauthorized" }, 401);
+
+  if (pathname === "/api/admin/admins" && request.method === "GET") {
+    const rows = await env.DB.prepare(
+      "SELECT admin_id,email,status,created_at,last_login_at FROM platform_admins ORDER BY created_at ASC"
+    ).all();
+    return json({ status: "ok", admins: rows.results ?? [] });
+  }
+
+  if (pathname === "/api/admin/admin-invites" && request.method === "POST") {
+    const body = await bodyObject(request);
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (email.length < 3 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return json({ error: "invalid_email" }, 400);
+    }
+    const existing = await env.DB.prepare("SELECT 1 FROM platform_admins WHERE email=?1 COLLATE NOCASE")
+      .bind(email).first();
+    if (existing) return json({ error: "admin_already_exists" }, 409);
+    const raw = new Uint8Array(32);
+    crypto.getRandomValues(raw);
+    const inviteToken = btoa(String.fromCharCode(...raw)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(inviteToken)));
+    const tokenHash = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const inviteId = crypto.randomUUID();
+    await env.DB.prepare(
+      "INSERT INTO platform_admin_invites (invite_id,token_hash,email,created_by,expires_at) VALUES (?1,?2,?3,?4,strftime('%Y-%m-%dT%H:%M:%fZ','now','+24 hours'))"
+    ).bind(inviteId, tokenHash, email, admin.admin_id).run();
+    await audit(env, admin, "admin.invite.create", "admin_invite", inviteId);
+    return json({ status: "ok", invite_id: inviteId, email, invite_token: inviteToken, expires_in_seconds: 86400 }, 201);
+  }
+
+  const adminMatch = pathname.match(/^\/api\/admin\/admins\/([A-Za-z0-9-]{1,64})$/);
+  if (adminMatch && request.method === "PATCH") {
+    const body = await bodyObject(request);
+    if (!body || !["active", "suspended"].includes(String(body.status))) return json({ error: "invalid_admin_status" }, 400);
+    const targetId = adminMatch[1];
+    if (targetId === admin.admin_id && body.status === "suspended") return json({ error: "cannot_suspend_self" }, 409);
+    if (body.status === "suspended") {
+      const active = await env.DB.prepare("SELECT COUNT(*) AS n FROM platform_admins WHERE status='active'")
+        .first<{ n: number }>();
+      if ((active?.n ?? 0) <= 1) return json({ error: "cannot_suspend_last_active_admin" }, 409);
+    }
+    const result = await env.DB.prepare("UPDATE platform_admins SET status=?1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE admin_id=?2")
+      .bind(body.status, targetId).run();
+    if ((result.meta?.changes ?? 0) !== 1) return json({ error: "admin_not_found" }, 404);
+    if (body.status === "suspended") {
+      await env.DB.prepare("UPDATE platform_sessions SET revoked_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE admin_id=?1 AND revoked_at IS NULL")
+        .bind(targetId).run();
+    }
+    await audit(env, admin, "admin.status.update", "admin", targetId);
+    return json({ status: "ok" });
+  }
 
   if (pathname === "/api/admin/overview" && request.method === "GET") {
     const [users, activeUsers, ads, activeAds, impressions, clicks, notifications, releases] = await Promise.all([

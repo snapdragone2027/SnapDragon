@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -16,7 +17,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,6 +31,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -48,16 +52,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(
-                colorScheme = darkColorScheme(
-                    primary = Color(0xFFFF8A3D),
-                    secondary = Color(0xFF39D6CF),
-                    background = Color(0xFF070D19),
-                    surface = Color(0xFF111C2D),
-                    surfaceVariant = Color(0xFF1A2A40),
-                    onPrimary = Color(0xFF04111F),
-                    onBackground = Color(0xFFF3F7FC),
-                    onSurface = Color(0xFFF3F7FC),
-                    error = Color(0xFFFF7474)
+                colorScheme = lightColorScheme(
+                    primary = Color(0xFFFF6800),
+                    secondary = Color(0xFFFFD323),
+                    tertiary = Color(0xFFFFA000),
+                    background = Color(0xFFFFF8E7),
+                    surface = Color(0xFFFFFFFF),
+                    surfaceVariant = Color(0xFFFFF0C2),
+                    onPrimary = Color(0xFFFFFFFF),
+                    onSecondary = Color(0xFF211A12),
+                    onBackground = Color(0xFF211A12),
+                    onSurface = Color(0xFF211A12),
+                    error = Color(0xFFB3261E)
                 )
             ) {
                 val context = LocalContext.current
@@ -118,6 +124,8 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
     var resetMode by remember { mutableStateOf(false) }
     var resetSecret by remember { mutableStateOf("") }
     var setupMode by remember { mutableStateOf(false) }
+    var inviteMode by remember { mutableStateOf(false) }
+    var inviteToken by remember { mutableStateOf("") }
     var bootstrapSecret by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -125,31 +133,32 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
     val scope = rememberCoroutineScope()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
-            Card(modifier = Modifier.fillMaxWidth().padding(bottom = 22.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color(0xFF14243A))) {
-                Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF1B3852), Color(0xFF101A2B), Color(0xFF2B1D24)))).padding(22.dp)) {
-                    Text("🐉", style = MaterialTheme.typography.displayMedium)
-                    Text("SnapDragon", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Color.White)
-                    Text("ADMIN CONTROL CENTER", style = MaterialTheme.typography.labelLarge, color = Color(0xFF43D9D1), fontWeight = FontWeight.Bold)
-                    Text("إدارة آمنة. تحكم كامل. رؤية واضحة.", modifier = Modifier.padding(top = 8.dp), color = Color(0xFFD8E4F1), style = MaterialTheme.typography.bodyMedium)
+            Card(modifier = Modifier.fillMaxWidth().padding(bottom = 22.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color(0xFFFFF0C2))) {
+                Column(Modifier.fillMaxWidth().background(Color(0xFFFFD323)).padding(22.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                    Image(painter = painterResource(id = R.drawable.ic_snapdragon_mark), contentDescription = "SnapDragon", modifier = Modifier.size(112.dp), contentScale = ContentScale.Fit)
+                    Text("SnapDragon", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Color(0xFFFFA000))
+                    Text("ADMIN CONTROL CENTER", style = MaterialTheme.typography.labelLarge, color = Color(0xFF6B3A00), fontWeight = FontWeight.Bold)
+                    Text("إدارة آمنة. تحكم كامل. رؤية واضحة.", modifier = Modifier.padding(top = 8.dp), color = Color(0xFF4B3B22), style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            Text(when { setupMode -> "تهيئة حساب المالك لأول مرة"; pinSetupMode -> "إعداد رمز الدخول الثابت"; resetMode -> "تغيير كلمة سر حساب المالك"; recoveryMode -> "استرداد حساب الأدمن"; else -> "مرحبًا بعودتك" }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(when { setupMode -> "أنشئ حساب المالك المحمي"; pinSetupMode -> "اختر رمزًا ثابتًا من 6 أرقام"; resetMode -> "تحديث بيانات الوصول"; recoveryMode -> "تسجيل جهاز موثوق جديد"; else -> "سجّل الدخول إلى منصة SnapDragon الإدارية" }, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp), style = MaterialTheme.typography.bodyMedium, color = Color(0xFFAABBD0))
+            Text(when { inviteMode -> "تفعيل دعوة الأدمن"; setupMode -> "تهيئة حساب المالك لأول مرة"; pinSetupMode -> "إعداد رمز الدخول الثابت"; resetMode -> "تغيير كلمة سر حساب المالك"; recoveryMode -> "استرداد حساب الأدمن"; else -> "مرحبًا بعودتك" }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(when { inviteMode -> "أدخل رمز الدعوة الذي أنشأه أدمن حالي، ثم اختر كلمة مرور ورمز PIN خاصين بك."; setupMode -> "أنشئ حساب المالك المحمي"; pinSetupMode -> "اختر رمزًا ثابتًا من 6 أرقام"; resetMode -> "تحديث بيانات الوصول"; recoveryMode -> "تسجيل جهاز موثوق جديد"; else -> "سجّل الدخول إلى منصة SnapDragon الإدارية" }, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF75664F))
             OutlinedTextField(value = email, onValueChange = { email = it.trim() }, modifier = Modifier.fillMaxWidth(), label = { Text("البريد الإلكتروني") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), enabled = !busy)
             OutlinedTextField(value = password, onValueChange = { password = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text(if (resetMode) "كلمة المرور الجديدة" else "كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
-            if (setupMode || resetMode) {
+            if (setupMode || resetMode || inviteMode) {
                 OutlinedTextField(value = confirmPassword, onValueChange = { confirmPassword = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("تأكيد كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
                 if (setupMode) OutlinedTextField(value = bootstrapSecret, onValueChange = { bootstrapSecret = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز التهيئة السري من Cloudflare") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
+                if (inviteMode) OutlinedTextField(value = inviteToken, onValueChange = { inviteToken = it.trim() }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز دعوة الأدمن") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
                 if (resetMode) {
                     OutlinedTextField(value = resetSecret, onValueChange = { resetSecret = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز Cloudflare السري الذي غيّرته") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
                 }
             }
             if (pinSetupMode) OutlinedTextField(value = bootstrapSecret, onValueChange = { bootstrapSecret = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز التهيئة السري من Cloudflare") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
-            if (setupMode || pinSetupMode) {
+            if (setupMode || pinSetupMode || inviteMode) {
                 OutlinedTextField(value = pin, onValueChange = { pin = it.filter { digit -> digit in '0'..'9' }.take(6) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("اختر رمز الدخول الثابت (6 أرقام)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), visualTransformation = PasswordVisualTransformation(), enabled = !busy)
                 OutlinedTextField(value = confirmPin, onValueChange = { confirmPin = it.filter(Char::isDigit).take(6) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("تأكيد رمز الدخول") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), visualTransformation = PasswordVisualTransformation(), enabled = !busy)
             }
-            if (!setupMode && !pinSetupMode && !resetMode && !recoveryMode) {
+            if (!setupMode && !pinSetupMode && !resetMode && !recoveryMode && !inviteMode) {
                 OutlinedTextField(value = pin, onValueChange = { pin = it.filter(Char::isDigit).take(6) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز الدخول الثابت (6 أرقام)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), visualTransformation = PasswordVisualTransformation(), enabled = !busy)
             }
             if (recoveryMode && recoveryPreparation == null) {
@@ -169,7 +178,13 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
                 busy = true; message = null
                 scope.launch {
                     try {
-                        if (resetMode) {
+                        if (inviteMode) {
+                            require(password.length >= 12 && password == confirmPassword) { "تأكد من تطابق كلمتي المرور وأنهما 12 حرفًا على الأقل." }
+                            require(pin.length == 6 && pin == confirmPin) { "تأكد من تطابق رمز الدخول المكوّن من 6 أرقام." }
+                            api.enrollInvitedAdmin(email, password, pin, inviteToken)
+                            inviteMode = false; inviteToken = ""; password = ""; confirmPassword = ""; pin = ""; confirmPin = ""
+                            message = "تم إنشاء حساب الأدمن. يمكنك الآن تسجيل الدخول بالبريد وكلمة المرور ورمز PIN."
+                        } else if (resetMode) {
                             require(password.length >= 12 && password == confirmPassword) { "تأكد من تطابق كلمتي المرور وأنهما 12 حرفًا على الأقل." }
                             api.resetOwnerPassword(email, password, resetSecret)
                             password = ""; confirmPassword = ""; resetSecret = ""; resetMode = false
@@ -204,19 +219,20 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
                     } catch (error: Exception) { message = error.message ?: "تعذر إكمال التحقق. راجع البيانات وحاول مرة أخرى." }
                     finally { busy = false }
                 }
-            }, modifier = Modifier.fillMaxWidth().padding(top = 18.dp), enabled = !busy && email.contains("@") && password.isNotEmpty() && (!setupMode || (bootstrapSecret.length >= 32 && confirmPassword == password && password.length >= 12 && pin.length == 6 && pin == confirmPin)) && (!pinSetupMode || (bootstrapSecret.length >= 32 && pin.length == 6 && pin == confirmPin)) && (!resetMode || (resetSecret.length >= 32 && confirmPassword == password && password.length >= 12)) && (!recoveryMode || recoveryPreparation != null || recoveryCode.isNotBlank()) && ((setupMode || pinSetupMode || resetMode) || (recoveryMode && recoveryPreparation == null) || (recoveryMode && totp.length == 6) || (!recoveryMode && pin.length == 6))) {
-                if (busy) CircularProgressIndicator() else Text(when { setupMode -> "إنشاء حساب المالك"; pinSetupMode -> "حفظ رمز الدخول الثابت"; resetMode -> "تغيير كلمة السر"; recoveryMode && recoveryPreparation != null -> "تأكيد الاسترداد"; recoveryMode -> "التحقق من رمز الاسترداد"; else -> "تسجيل الدخول" })
+            }, modifier = Modifier.fillMaxWidth().padding(top = 18.dp), enabled = !busy && email.contains("@") && password.isNotEmpty() && (!setupMode || (bootstrapSecret.length >= 32 && confirmPassword == password && password.length >= 12 && pin.length == 6 && pin == confirmPin)) && (!inviteMode || (inviteToken.length >= 40 && confirmPassword == password && password.length >= 12 && pin.length == 6 && pin == confirmPin)) && (!pinSetupMode || (bootstrapSecret.length >= 32 && pin.length == 6 && pin == confirmPin)) && (!resetMode || (resetSecret.length >= 32 && confirmPassword == password && password.length >= 12)) && (!recoveryMode || recoveryPreparation != null || recoveryCode.isNotBlank()) && ((setupMode || pinSetupMode || resetMode) || (recoveryMode && recoveryPreparation == null) || (recoveryMode && totp.length == 6) || (!recoveryMode && pin.length == 6))) {
+                if (busy) CircularProgressIndicator() else Text(when { inviteMode -> "تفعيل دعوة الأدمن"; setupMode -> "إنشاء حساب المالك"; pinSetupMode -> "حفظ رمز الدخول الثابت"; resetMode -> "تغيير كلمة السر"; recoveryMode && recoveryPreparation != null -> "تأكيد الاسترداد"; recoveryMode -> "التحقق من رمز الاسترداد"; else -> "تسجيل الدخول" })
             }
-            if (!setupMode && !pinSetupMode && !recoveryMode && !resetMode) {
+            if (!setupMode && !pinSetupMode && !recoveryMode && !resetMode && !inviteMode) {
+                TextButton(onClick = { inviteMode = true; setupMode = false; pinSetupMode = false; resetMode = false; recoveryMode = false; password = ""; confirmPassword = ""; pin = ""; confirmPin = ""; inviteToken = ""; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("لدي دعوة للانضمام كأدمن") }
                 TextButton(onClick = { setupMode = true; pinSetupMode = false; resetMode = false; preparation = null; bootstrapSecret = ""; confirmPassword = ""; pin = ""; confirmPin = ""; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("تهيئة حساب المالك لأول مرة") }
                 TextButton(onClick = { pinSetupMode = true; setupMode = false; resetMode = false; recoveryMode = false; preparation = null; bootstrapSecret = ""; pin = ""; confirmPin = ""; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("إعداد رمز الدخول الثابت لأول مرة") }
                 TextButton(onClick = { resetMode = true; setupMode = false; pinSetupMode = false; recoveryMode = false; preparation = null; password = ""; confirmPassword = ""; resetSecret = ""; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("نسيت كلمة سر الأدمن؟ تغيير كلمة السر") }
-            } else if (setupMode || pinSetupMode || resetMode) {
+            } else if (setupMode || pinSetupMode || resetMode || inviteMode) {
                 TextButton(onClick = { setupMode = false; pinSetupMode = false; resetMode = false; bootstrapSecret = ""; resetSecret = ""; confirmPassword = ""; confirmPin = ""; pin = ""; password = ""; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("العودة إلى تسجيل الدخول") }
             } else {
                 Button(onClick = { recoveryMode = false; preparation = null; recoveryPreparation = null; totp = ""; recoveryCode = ""; message = null }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !busy) { Text("العودة إلى تسجيل الدخول") }
             }
-            if (!setupMode && !pinSetupMode && !recoveryMode && !resetMode) {
+            if (!setupMode && !pinSetupMode && !recoveryMode && !resetMode && !inviteMode) {
                 TextButton(onClick = { recoveryMode = true; resetMode = false; setupMode = false; preparation = null; recoveryPreparation = null; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("استرداد الحساب بجهاز جديد") }
             }
             if (preparation != null || recoveryPreparation != null) {

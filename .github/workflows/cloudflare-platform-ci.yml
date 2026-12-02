@@ -187,13 +187,17 @@ jobs:
           curl --silent --show-error --fail "$BASE/api/app/ads" | grep -q '"ads"'
           status=$(curl --silent -o /tmp/unauthorized.json -w '%{http_code}' "$BASE/api/admin/ads")
           test "$status" = "401"
-          curl --silent --show-error --fail -H "Origin: $ORIGIN" -H "X-SnapDragon-Bootstrap: local-ci-bootstrap-secret-0123456789-abcdef" -H 'Content-Type: application/json' -d '{"email":"ci-admin@example.invalid"}' "$BASE/api/admin/bootstrap-invite" > /tmp/invite.json
+          status=$(curl --silent --show-error -o /tmp/invite.json -w '%{http_code}' -H "Origin: $ORIGIN" -H "X-SnapDragon-Bootstrap: local-ci-bootstrap-secret-0123456789-abcdef" -H 'Content-Type: application/json' -d '{"email":"ci-admin@example.invalid"}' "$BASE/api/admin/bootstrap-invite")
+          if [[ "$status" != "200" ]]; then echo "bootstrap-invite failed: HTTP $status"; cat /tmp/invite.json; exit 1; fi
           INVITE=$(python -c 'import json; print(json.load(open("/tmp/invite.json"))["invite_token"])')
-          curl --silent --show-error --fail -H "Origin: $ORIGIN" -H 'Content-Type: application/json' -d "{\"email\":\"ci-admin@example.invalid\",\"invite_token\":\"$INVITE\",\"password\":\"CI-Only-Password-12345\"}" "$BASE/api/admin/enroll" >/tmp/enroll.json
-          curl --silent --show-error --fail -H "Origin: $ORIGIN" -H "X-SnapDragon-Bootstrap: local-ci-bootstrap-secret-0123456789-abcdef" -H 'Content-Type: application/json' -d '{"email":"ci-admin@example.invalid","password":"CI-Only-Password-12345","pin":"135790"}' "$BASE/api/admin/pin/setup" >/tmp/pin-setup.json
+          status=$(curl --silent --show-error -o /tmp/enroll.json -w '%{http_code}' -H "Origin: $ORIGIN" -H 'Content-Type: application/json' -d "{\"email\":\"ci-admin@example.invalid\",\"invite_token\":\"$INVITE\",\"password\":\"CI-Only-Password-12345\"}" "$BASE/api/admin/enroll")
+          if [[ "$status" != "201" ]]; then echo "admin-enroll failed: HTTP $status"; cat /tmp/enroll.json; exit 1; fi
+          status=$(curl --silent --show-error -o /tmp/pin-setup.json -w '%{http_code}' -H "Origin: $ORIGIN" -H "X-SnapDragon-Bootstrap: local-ci-bootstrap-secret-0123456789-abcdef" -H 'Content-Type: application/json' -d '{"email":"ci-admin@example.invalid","password":"CI-Only-Password-12345","pin":"135790"}' "$BASE/api/admin/pin/setup")
+          if [[ "$status" != "200" ]]; then echo "admin-pin-setup failed: HTTP $status"; cat /tmp/pin-setup.json; exit 1; fi
           status=$(curl --silent -o /tmp/wrong-pin.json -w '%{http_code}' -H "Origin: $ORIGIN" -H 'Content-Type: application/json' -d '{"email":"ci-admin@example.invalid","password":"CI-Only-Password-12345","pin":"000000"}' "$BASE/api/admin/login")
           test "$status" = "401"
-          curl --silent --show-error --fail -c /tmp/snapdragon-cookies -H "Origin: $ORIGIN" -H 'Content-Type: application/json' -d '{"email":"ci-admin@example.invalid","password":"CI-Only-Password-12345","pin":"135790"}' "$BASE/api/admin/login" >/tmp/login.json
+          status=$(curl --silent --show-error -o /tmp/login.json -w '%{http_code}' -c /tmp/snapdragon-cookies -H "Origin: $ORIGIN" -H 'Content-Type: application/json' -d '{"email":"ci-admin@example.invalid","password":"CI-Only-Password-12345","pin":"135790"}' "$BASE/api/admin/login")
+          if [[ "$status" != "200" ]]; then echo "admin-login failed: HTTP $status"; cat /tmp/login.json; exit 1; fi
           status=$(curl --silent -o /tmp/legacy-me.json -w '%{http_code}' -b /tmp/snapdragon-cookies "$BASE/api/admin/me")
           test "$status" = "401"
           status=$(curl --silent -o /tmp/legacy-ads.json -w '%{http_code}' -b /tmp/snapdragon-cookies "$BASE/api/admin/ads")
