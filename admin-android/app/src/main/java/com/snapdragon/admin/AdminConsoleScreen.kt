@@ -106,6 +106,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
         adStartsAt=a?.startsAt.orEmpty();adEndsAt=a?.endsAt.orEmpty();showAd=true
     }
     LaunchedEffect(Unit){load("all")}
+    MaterialTheme(colorScheme=if(darkMode) darkColorScheme(primary=Color(0xFFFF8A3D),secondary=Color(0xFF39D6CF),background=Color(0xFF101820),surface=Color(0xFF1B2935),surfaceVariant=Color(0xFF263746),onBackground=Color.White,onSurface=Color.White,onSurfaceVariant=Color(0xFFB9C6D0)) else lightColorScheme(primary=Color(0xFFFF6800),secondary=Color(0xFFFFD323),background=Color(0xFFFFF8E7),surface=Color.White,surfaceVariant=Color(0xFFFFF0C2),onBackground=Color(0xFF211A12),onSurface=Color(0xFF211A12))) {
     Scaffold(
         containerColor=MaterialTheme.colorScheme.background,
         bottomBar={NavigationBar(containerColor=if(darkMode) Color(0xFF17232D) else Color(0xFFFFFFFF),contentColor=if(darkMode) Color.White else Color(0xFF211A12)){
@@ -258,6 +259,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
             }
             
         }
+    }
     }
     if(showAdminInvite)AlertDialog(onDismissRequest={showAdminInvite=false},title={Text("دعوة أدمن جديد")},
         text={OutlinedTextField(adminInviteEmail,{adminInviteEmail=it},label={Text("البريد الإلكتروني للأدمن")},singleLine=true)},
