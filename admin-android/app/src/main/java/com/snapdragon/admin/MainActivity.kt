@@ -136,7 +136,7 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
             }
             if (pinSetupMode) OutlinedTextField(value = bootstrapSecret, onValueChange = { bootstrapSecret = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز التهيئة السري من Cloudflare") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
             if (setupMode || pinSetupMode) {
-                OutlinedTextField(value = pin, onValueChange = { pin = it.filter(Char::isDigit).take(6) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("اختر رمز الدخول الثابت (6 أرقام)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), visualTransformation = PasswordVisualTransformation(), enabled = !busy)
+                OutlinedTextField(value = pin, onValueChange = { pin = it.filter { digit -> digit in '0'..'9' }.take(6) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("اختر رمز الدخول الثابت (6 أرقام)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), visualTransformation = PasswordVisualTransformation(), enabled = !busy)
                 OutlinedTextField(value = confirmPin, onValueChange = { confirmPin = it.filter(Char::isDigit).take(6) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("تأكيد رمز الدخول") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), visualTransformation = PasswordVisualTransformation(), enabled = !busy)
             }
             if (!setupMode && !pinSetupMode && !resetMode && !recoveryMode) {
@@ -206,7 +206,7 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
             } else {
                 Button(onClick = { recoveryMode = false; preparation = null; recoveryPreparation = null; totp = ""; recoveryCode = ""; message = null }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !busy) { Text("العودة إلى تسجيل الدخول") }
             }
-            if (!setupMode && !recoveryMode && !resetMode) {
+            if (!setupMode && !pinSetupMode && !recoveryMode && !resetMode) {
                 TextButton(onClick = { recoveryMode = true; resetMode = false; setupMode = false; preparation = null; recoveryPreparation = null; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("استرداد الحساب بجهاز جديد") }
             }
             if (preparation != null || recoveryPreparation != null) {
