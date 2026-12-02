@@ -14,6 +14,9 @@ export interface Env {
   CUSTOMER_CONFIG_VERSION?: string;
   ADMIN_MFA_ENCRYPTION_KEY?: string;
   ADMIN_API_ENABLED?: string;
+  // Server-side only. Never expose the extractor API key to the Android client.
+  EXTRACTOR_API_URL?: string;
+  EXTRACTOR_API_KEY?: string;
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -52,6 +55,57 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         return withHeaders(new Response(null, { status: 403 }));
       }
       return withHeaders(new Response(null, { status: 204 }), origin, allowedOrigin);
+    }
+
+    // SnapDragon media gateway. The Worker injects the extractor credential
+    // server-side; the Android application never receives the Railway API key.
+    const mediaPrefix = "/api/media";
+    if (url.pathname === mediaPrefix || url.pathname.startsWith(mediaPrefix + "/")) {
+      const upstreamBase = env.EXTRACTOR_API_URL?.trim().replace(/\\/$/, "");
+      const upstreamKey = env.EXTRACTOR_API_KEY?.trim();
+      if (!upstreamBase || !upstreamKey) {
+        return withHeaders(Response.json({ error: "media_service_not_configured" }, { status: 503 }), origin, allowedOrigin);
+      }
+      const upstreamPath = url.pathname.slice(mediaPrefix.length) || "/";
+      const allowed =
+        upstreamPath === "/health" ||
+        upstreamPath === "/extract" ||
+        upstreamPath === "/download" ||
+        upstreamPath === "/audio" ||
+        upstreamPath === "/api/v1/tasks" ||
+        /^\\/api\\/v1\\/tasks\\/[a-f0-9]{32}(?:\\/(?:cancel|file))?$/.test(upstreamPath);
+      if (!allowed) {
+        return withHeaders(Response.json({ error: "media_route_not_found" }, { status: 404 }), origin, allowedOrigin);
+      }
+      const upstreamUrl = new URL(upstreamBase + upstreamPath);
+      upstreamUrl.search = url.search;
+      const headers = new Headers();
+      const contentType = request.headers.get("Content-Type");
+      const accept = request.headers.get("Accept");
+      const range = request.headers.get("Range");
+      if (contentType) headers.set("Content-Type", contentType);
+      if (accept) headers.set("Accept", accept);
+      if (range) headers.set("Range", range);
+      headers.set("Authorization", "Bearer " + upstreamKey);
+      try {
+        const upstream = await fetch(upstreamUrl.toString(), {
+          method: request.method,
+          headers,
+          body: request.method === "GET" || request.method === "HEAD" ? undefined : request.body,
+          redirect: "manual"
+        });
+        const responseHeaders = new Headers(upstream.headers);
+        responseHeaders.delete("set-cookie");
+        responseHeaders.set("Cache-Control", "no-store");
+        responseHeaders.set("X-Content-Type-Options", "nosniff");
+        return withHeaders(new Response(upstream.body, {
+          status: upstream.status,
+          statusText: upstream.statusText,
+          headers: responseHeaders
+        }), origin, allowedOrigin);
+      } catch {
+        return withHeaders(Response.json({ error: "media_upstream_unavailable" }, { status: 502 }), origin, allowedOrigin);
+      }
     }
 
     // Explicitly report the legacy MP3 conversion route as unsupported.
