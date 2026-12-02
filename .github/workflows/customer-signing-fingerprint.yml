@@ -1,0 +1,47 @@
+name: Customer APK Signing Fingerprint
+
+on:
+  push:
+    paths:
+      - ".github/workflows/customer-signing-fingerprint.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fingerprint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install Android build tools
+        uses: android-actions/setup-android@v3
+
+      - name: Install apksigner
+        run: sdkmanager "build-tools;35.0.0"
+
+      - name: Download published customer APK
+        run: |
+          curl --fail --location --retry 3 \
+            "https://github.com/xo6000/SnapDragon-Releases/releases/download/v76571526/snapdragon_signed.apk" \
+            --output snapdragon_signed.apk
+          test -s snapdragon_signed.apk
+
+      - name: Extract signing certificate SHA-256
+        id: fingerprint
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs snapdragon_signed.apk | tee signing-certificate.txt
+          DIGEST="$(sed -n 's/.*certificate SHA-256 digest: //p' signing-certificate.txt | head -n 1)"
+          if [ -z "$DIGEST" ]; then
+            echo "::error::Could not extract the APK signing certificate SHA-256 digest."
+            exit 1
+          fi
+          {
+            echo "## SnapDragon customer APK signing certificate"
+            echo
+            echo "- Release: v76571526"
+            echo "- Package: com.snapdragon.customer"
+            echo "- SHA-256: `$DIGEST`"
+            echo
+            echo "This fingerprint is read from the published customer APK; no keystore password or private key is exposed."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "SHA-256: $DIGEST"
