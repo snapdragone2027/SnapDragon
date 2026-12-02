@@ -2,6 +2,9 @@ name = "snapdragon-cloud-platform-2026"
 main = "src/index.ts"
 compatibility_date = "2025-11-25"
 
+[triggers]
+crons = ["* * * * *"]
+
 [vars]
 DASHBOARD_ORIGIN = "https://snapdragon.bbtt77290.workers.dev"
 ADMIN_API_ENABLED = "true"
