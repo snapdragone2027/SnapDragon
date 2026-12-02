@@ -14,6 +14,7 @@ on:
     branches: [main, work/snapdragon-completion]
     paths-ignore:
       - "cloudflare/platform/**"
+      - "admin-android/**"
       - ".github/workflows/cloudflare-platform-ci.yml"
       - ".github/workflows/snapdragon-cloudflare-safe-deploy.yml"
   pull_request:
@@ -29,7 +30,7 @@ permissions:
 
 jobs:
   build:
-    if: (github.event_name == 'push' && contains(github.event.head_commit.message, '[customer-build-approved]')) || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
+    if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '[customer-build-approved]'))) || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk

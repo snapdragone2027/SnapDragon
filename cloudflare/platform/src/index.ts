@@ -234,4 +234,14 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     return withHeaders(new Response("Not Found", { status: 404 }), origin, allowedOrigin);
   }
 
-export default { fetch: handleRequest } satisfies ExportedHandler<Env>;
+export default {
+  fetch: handleRequest,
+  scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+    // Deliver due in-app notifications even when no customer opens the notifications screen.
+    ctx.waitUntil(
+      env.DB.prepare(
+        "UPDATE platform_notifications SET status='sent',sent_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE status='scheduled' AND scheduled_at IS NOT NULL AND scheduled_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now')"
+      ).run()
+    );
+  }
+} satisfies ExportedHandler<Env>;

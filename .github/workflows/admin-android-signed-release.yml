@@ -3,6 +3,11 @@ name: SnapDragon Admin Signed Release
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
+    paths:
+      - "admin-android/**"
+      - ".github/workflows/admin-android-signed-release.yml"
     tags:
       - "admin-v*"
 
@@ -65,12 +70,19 @@ jobs:
           ADMIN_KEY_ALIAS: ${{ secrets.ADMIN_KEY_ALIAS }}
           ADMIN_KEY_PASSWORD: ${{ secrets.ADMIN_KEY_PASSWORD }}
         run: |
-          gradle --no-daemon :app:assembleRelease
+          gradle --no-daemon -PADMIN_VERSION_CODE="$GITHUB_RUN_NUMBER" -PADMIN_VERSION_NAME="0.1.$GITHUB_RUN_NUMBER" :app:assembleRelease
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose "$APK"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
+          test -x "$AAPT"
+          ACTUAL_CODE="$("$AAPT" dump badging "$APK" | sed -n "s/.*versionCode=\x27\([0-9]*\)\x27.*/\1/p" | head -n 1)"
+          ACTUAL_NAME="$("$AAPT" dump badging "$APK" | sed -n "s/.*versionName=\x27\([^\x27]*\)\x27.*/\1/p" | head -n 1)"
+          test "$ACTUAL_CODE" = "$GITHUB_RUN_NUMBER"
+          test "$ACTUAL_NAME" = "0.1.$GITHUB_RUN_NUMBER"
+          echo "Verified Admin APK version $ACTUAL_NAME ($ACTUAL_CODE)"
           sha256sum "$APK" | tee app/build/outputs/apk/release/SHA256SUMS.txt
 
       - name: Publish Admin APK release
