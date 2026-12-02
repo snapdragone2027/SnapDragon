@@ -166,10 +166,10 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     ).bind(tokenHash, email).first<{ invite_id: string; email: string; created_by: string | null }>();
     if (!invite) return json({ error: "invite_invalid_or_expired" }, 400);
     const invitedPin = typeof body.pin === "string" ? body.pin : null;
-    if (invite.created_by !== null && (!invitedPin || !/^\\d{6}$/.test(invitedPin))) {
+    if (invite.created_by !== null && (!invitedPin || !/^\d{6}$/.test(invitedPin))) {
       return json({ error: "six_digit_pin_required" }, 400);
     }
-    if (invitedPin !== null && !/^\\d{6}$/.test(invitedPin)) return json({ error: "invalid_pin" }, 400);
+    if (invitedPin !== null && !/^\d{6}$/.test(invitedPin)) return json({ error: "invalid_pin" }, 400);
     let invitedPinHash: string | null = null;
     if (invitedPin !== null) {
       const pepper = env.ADMIN_MFA_ENCRYPTION_KEY;
