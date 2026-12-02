@@ -6,6 +6,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -30,7 +32,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     var settings by remember{mutableStateOf(AdminControlApi.Settings(false,"",true,true,false))}
     var services by remember{mutableStateOf(emptyList<AdminControlApi.Service>())}
     var deployments by remember{mutableStateOf(emptyList<AdminControlApi.Deployment>())}
-    var audit by remember{mutableStateOf(emptyList<AdminAuditApi.AuditEvent>())}
+    var audit by remember{mutableStateOf(emptyList<AdminAuditApi.AuditEvent>())}\n    var admins by remember{mutableStateOf(emptyList<AdminControlApi.AdminAccount>())}\n    var showAdminInvite by remember{mutableStateOf(false)}\n    var adminInviteEmail by remember{mutableStateOf("")}\n    var adminInviteToken by remember{mutableStateOf<String?>(null)}\n    val clipboard = LocalClipboardManager.current
     var showAd by remember{mutableStateOf(false)}
     var adId by remember{mutableStateOf<String?>(null)}
     var adTitle by remember{mutableStateOf("")}
@@ -73,7 +75,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                     "settings"->settings=api.getSettings(accessToken)
                     "services"->services=api.listServices(accessToken)
                     "deployments"->deployments=api.listDeployments(accessToken)
-                    "audit"->{val p=AdminAuditApi().listEvents(accessToken,50,null);audit=p.events}
+                    "audit"->{val p=AdminAuditApi().listEvents(accessToken,50,null);audit=p.events}\n                    "admins"->admins=api.listAdmins(accessToken)
                     "all"->{overview=api.overview(accessToken);ads=api.listAds(accessToken);users=api.listUsers(accessToken);notices=api.listNotifications(accessToken);releases=api.listReleases(accessToken);settings=api.getSettings(accessToken)}
                 }
             }catch(e:Exception){error=e.message?: "تعذر الاتصال بالسيرفر."}
@@ -161,7 +163,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                 }
                 "more"->{
                     Text("أدوات إضافية",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                    MoreButton("إصدارات APK","إدارة الإصدارات وروابط التنزيل"){moreSection="releases";load("releases")}
+                    MoreButton("حسابات الأدمن","إضافة أدمن وإيقاف الحسابات وإدارة الوصول"){moreSection="admins";load("admins")}\n                    MoreButton("إصدارات APK","إدارة الإصدارات وروابط التنزيل"){moreSection="releases";load("releases")}
                     MoreButton("إعدادات التطبيق","الصيانة والإعلانات والتسجيل والتحديث الإجباري"){moreSection="settings";load("settings")}
                     MoreButton("سجل النشاط","عمليات الأدمن والتغييرات"){moreSection="audit";load("audit")}
                     MoreButton("الخدمات","الخدمات المسجلة في المنصة"){moreSection="services";load("services")}
@@ -190,6 +192,11 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
             Button(onClick={busy=true;scope.launch{try{onLogout()}finally{busy=false}}},modifier=Modifier.fillMaxWidth()){Text("تسجيل الخروج")}
         }
     }
+    if(showAdminInvite)AlertDialog(onDismissRequest={showAdminInvite=false},title={Text("دعوة أدمن جديد")},
+        text={OutlinedTextField(adminInviteEmail,{adminInviteEmail=it},label={Text("البريد الإلكتروني للأدمن")},singleLine=true)},
+        confirmButton={Button(enabled=adminInviteEmail.contains("@"),onClick={scope.launch{try{val invite=api.createAdminInvite(accessToken,adminInviteEmail);adminInviteToken=invite.token;showAdminInvite=false;load("admins");info="تم إنشاء الدعوة. أرسل الرمز إلى البريد المحدد خلال 24 ساعة."}catch(e:Exception){error=e.message}}}){Text("إنشاء الدعوة")}},
+        dismissButton={TextButton(onClick={showAdminInvite=false}){Text("إلغاء")}}
+    )
     if(showAd)AlertDialog(onDismissRequest={showAd=false},title={Text(if(adId==null)"إضافة إعلان" else "تعديل الإعلان")},
         text={Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){
             OutlinedTextField(adTitle,{adTitle=it},label={Text("اسم الإعلان")})
