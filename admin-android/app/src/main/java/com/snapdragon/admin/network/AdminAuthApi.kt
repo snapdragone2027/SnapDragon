@@ -198,6 +198,11 @@ class AdminApiException(val httpStatus: Int, val errorCode: String? = null) : Ex
         "unauthorized" -> "انتهت جلسة الأدمن أو أن الجهاز غير مسجل. سجّل الدخول مرة أخرى."
         "origin_not_allowed" -> "عنوان واجهة الإدارة غير متطابق مع إعداد السيرفر."
         "bootstrap_already_used" -> "حساب المالك موجود بالفعل. استخدم تسجيل الدخول بدل إنشاء حساب جديد."
+        "invalid_credentials" -> "البريد أو كلمة المرور أو رمز الدخول الثابت غير صحيح."
+        "pin_setup_rejected" -> "تعذر إعداد رمز الدخول. تحقق من البريد وكلمة المرور ورمز التهيئة."
+        "pin_setup_not_authorized" -> "رمز التهيئة من Cloudflare غير صحيح."
+        "pin_setup_unavailable" -> "إعداد رمز الدخول غير متاح؛ تحقق من إعداد مفتاح الحماية السري في Worker."
+        "pin_already_configured" -> "رمز الدخول الثابت تم إعداده بالفعل."
         else -> "خدمة الإدارة رجعت HTTP $httpStatus" + (errorCode?.let { " ($it)" } ?: "")
     }
 )
