@@ -3,7 +3,6 @@ package com.snapdragon.admin
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -102,17 +101,17 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     LaunchedEffect(Unit){load("all")}
     Scaffold(
         containerColor=MaterialTheme.colorScheme.background,
-        bottomBar={NavigationBar(containerColor=Color(0xFFFFFFFF),contentColor=Color(0xFFF3F7FC)){
+        bottomBar={NavigationBar(containerColor=Color(0xFFFFFFFF),contentColor=Color(0xFF211A12)){
             listOf("home" to "الرئيسية","ads" to "الإعلانات","users" to "المستخدمون","notices" to "الرسائل","more" to "المزيد").forEach{item->
                 NavigationBarItem(selected=section==item.first,onClick={section=item.first;if(item.first=="more")moreSection="more";load(item.first)},icon={Icon(painter=painterResource(id=when(item.first){"home"->R.drawable.ic_nav_home;"ads"->R.drawable.ic_nav_ads;"users"->R.drawable.ic_nav_users;"notices"->R.drawable.ic_nav_notices;else->R.drawable.ic_nav_more}),contentDescription=item.second)},label={Text(item.second)})
             }
         }}
     ){padding->
         Column(Modifier.fillMaxSize().background(Color(0xFFFFF8E7)).padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-            Card(Modifier.fillMaxWidth(), shape=androidx.compose.foundation.shape.RoundedCornerShape(26.dp), colors=CardDefaults.cardColors(containerColor=Color(0xFF13243A)), elevation=CardDefaults.cardElevation(defaultElevation=6.dp)) {
+            Card(Modifier.fillMaxWidth(), shape=androidx.compose.foundation.shape.RoundedCornerShape(26.dp), colors=CardDefaults.cardColors(containerColor=Color(0xFFFFF0C2)), elevation=CardDefaults.cardElevation(defaultElevation=6.dp)) {
                 Row(Modifier.fillMaxWidth().background(Color(0xFFFFD323)).padding(20.dp), horizontalArrangement=Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
-                        Text("🐉  SnapDragon",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black,color=Color(0xFFFF9A52))
+                        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){Image(painter=painterResource(R.drawable.ic_snapdragon_mark),contentDescription="SnapDragon",modifier=Modifier.size(42.dp));Text("SnapDragon",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black,color=Color(0xFFFF6800))}
                         Text("ADMIN CONTROL CENTER",style=MaterialTheme.typography.labelSmall,color=Color(0xFFFF6800),fontWeight=FontWeight.Bold)
                         Text("مركز التحكم • جلسة " + sessionId.take(8),style=MaterialTheme.typography.bodySmall,color=Color(0xFF6F6250))
                     }
