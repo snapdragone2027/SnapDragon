@@ -193,7 +193,8 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
       if ((results[1]?.meta?.changes ?? 0) !== 1) {
         return json({ error: "invite_already_consumed" }, 409);
       }
-    } catch {
+    } catch (error) {
+      console.error("Admin enrollment transaction failed:", error instanceof Error ? error.message : String(error));
       return json({ error: "enrollment_conflict" }, 409);
     }
     return json({ status: "ok", admin: { id: adminId, email } }, 201);
