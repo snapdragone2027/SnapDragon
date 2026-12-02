@@ -20,8 +20,19 @@ class AdminControlApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
     data class AppUser(val id:String,val email:String?,val displayName:String,val status:String,val createdAt:String,val lastSeenAt:String?)
     data class Notice(val id:String,val title:String,val body:String,val audience:String,val status:String,val scheduledAt:String?,val sentAt:String?)
     data class Release(val id:String,val applicationId:String,val versionName:String,val versionCode:Int,val apkUrl:String,val sha256:String,val notes:String,val status:String)
-    data class Settings(val maintenanceMode:Boolean,val maintenanceMessage:String,val adsEnabled:Boolean,val allowRegistration:Boolean,val forceUpdate:Boolean)
+    data class Settings(val maintenanceMode:Boolean,val maintenanceMessage:String,val adsEnabled:Boolean,val allowRegistration:Boolean,val forceUpdate:Boolean)\n    data class AdminAccount(val id:String,val email:String,val status:String,val createdAt:String,val lastLoginAt:String?)\n    data class AdminInvite(val id:String,val email:String,val token:String,val expiresInSeconds:Int)
 
+    suspend fun listAdmins(token:String)=withContext(Dispatchers.IO){
+        val rows=get("/api/admin/admins",token).optJSONArray("admins")?:JSONArray()
+        (0 until rows.length()).map{val x=rows.getJSONObject(it);AdminAccount(x.optString("admin_id"),x.optString("email"),x.optString("status"),x.optString("created_at"),nullable(x,"last_login_at"))}
+    }
+    suspend fun createAdminInvite(token:String,email:String)=withContext(Dispatchers.IO){
+        val o=request("/api/admin/admin-invites","POST",token,JSONObject().put("email",email.trim()))
+        AdminInvite(o.optString("invite_id"),o.optString("email"),o.getString("invite_token"),o.optInt("expires_in_seconds"))
+    }
+    suspend fun setAdminStatus(token:String,id:String,status:String)=withContext(Dispatchers.IO){
+        request("/api/admin/admins/$id","PATCH",token,JSONObject().put("status",status))
+    }
     suspend fun overview(token:String)=withContext(Dispatchers.IO){
         val o=get("/api/admin/overview",token).getJSONObject("overview")
         Overview(o.optInt("users"),o.optInt("active_users"),o.optInt("ads"),o.optInt("active_ads"),o.optLong("impressions"),o.optLong("clicks"),o.optInt("notifications"),o.optInt("published_releases"))
