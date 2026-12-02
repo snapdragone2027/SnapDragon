@@ -3,6 +3,11 @@ name: SnapDragon Admin Signed Release
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
+    paths:
+      - "admin-android/**"
+      - ".github/workflows/admin-android-signed-release.yml"
     tags:
       - "admin-v*"
 
