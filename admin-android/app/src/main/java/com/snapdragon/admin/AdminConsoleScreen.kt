@@ -6,6 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.snapdragon.admin.network.AdminAuditApi
@@ -91,14 +92,20 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
         containerColor=MaterialTheme.colorScheme.background,
         bottomBar={NavigationBar{
             listOf("home" to "الرئيسية","ads" to "الإعلانات","users" to "المستخدمون","notices" to "الرسائل","more" to "المزيد").forEach{item->
-                NavigationBarItem(selected=section==item.first,onClick={section=item.first;if(item.first=="more")moreSection="more";load(item.first)},icon={Text(item.second.take(1))},label={Text(item.second)})
+                NavigationBarItem(selected=section==item.first,onClick={section=item.first;if(item.first=="more")moreSection="more";load(item.first)},icon={Text(when(item.first){"home"->"⌂";"ads"->"◈";"users"->"♙";"notices"->"✉";else->"☷"},fontWeight=FontWeight.Bold)},label={Text(item.second)})
             }
         }}
     ){padding->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                Column{Text("SnapDragon Admin",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold);Text("مركز التحكم الخاص • جلسة " + sessionId.take(8),style=MaterialTheme.typography.bodySmall)}
-                TextButton(onClick={load(if(section=="more")moreSection else section)}){Text("تحديث")}
+            Card(Modifier.fillMaxWidth(), shape=androidx.compose.foundation.shape.RoundedCornerShape(26.dp), colors=CardDefaults.cardColors(containerColor=Color(0xFF14243A))) {
+                Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement=Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text("🐉  SnapDragon",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black)
+                        Text("ADMIN CONTROL CENTER",style=MaterialTheme.typography.labelSmall,color=Color(0xFF39D6CF),fontWeight=FontWeight.Bold)
+                        Text("مركز التحكم • جلسة " + sessionId.take(8),style=MaterialTheme.typography.bodySmall,color=Color(0xFFB7C7D9))
+                    }
+                    TextButton(onClick={load(if(section=="more")moreSection else section)}){Text("⟳ تحديث")}
+                }
             }
             if(recoveryCodes.isNotEmpty())Panel("رموز الاسترداد","احفظ الرموز التالية خارج الهاتف؛ لن تظهر مرة أخرى: " + recoveryCodes.joinToString(" • "))
             error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
@@ -222,8 +229,8 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     )
 }
 
-@Composable private fun Metric(label:String,value:String,modifier:Modifier=Modifier){Card(modifier){Column(Modifier.padding(12.dp)){Text(label,style=MaterialTheme.typography.bodySmall);Text(value,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)}}}
-@Composable private fun Panel(title:String,body:String){Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(title,fontWeight=FontWeight.Bold);Text(body,style=MaterialTheme.typography.bodySmall)}}}
+@Composable private fun Metric(label:String,value:String,modifier:Modifier=Modifier){Card(modifier,shape=androidx.compose.foundation.shape.RoundedCornerShape(20.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFF15263B))){Column(Modifier.padding(16.dp)){Text(label,style=MaterialTheme.typography.bodySmall,color=Color(0xFFAFC2D8));Text(value,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.ExtraBold,color=Color(0xFFFFA15E))}}}
+@Composable private fun Panel(title:String,body:String){Card(Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFF14243A))){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){Text(title,fontWeight=FontWeight.Bold,color=Color(0xFF45D2CC));Text(body,style=MaterialTheme.typography.bodySmall,color=Color(0xFFD4DFEC))}}}
 @Composable private fun Status(value:String){AssistChip(onClick={},label={Text(when(value){"active"->"نشط";"paused"->"متوقف";"draft"->"مسودة";"archived"->"مؤرشف";"suspended"->"موقوف";"sent"->"منشور";"scheduled"->"مجدول";"published"->"منشور";"withdrawn"->"مسحوب";else->value})})}
 @Composable private fun MoreButton(title:String,subtitle:String,onClick:()->Unit){OutlinedButton(onClick=onClick,modifier=Modifier.fillMaxWidth()){Column(Modifier.fillMaxWidth()){Text(title,fontWeight=FontWeight.Bold);Text(subtitle,style=MaterialTheme.typography.bodySmall)}}}
 @Composable private fun SettingSwitch(label:String,checked:Boolean,onChange:(Boolean)->Unit){Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(label,modifier=Modifier.padding(top=12.dp));Switch(checked=checked,onCheckedChange=onChange)}}
