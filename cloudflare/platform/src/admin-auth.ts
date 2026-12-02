@@ -165,6 +165,17 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
       "SELECT invite_id, email, created_by FROM platform_admin_invites WHERE token_hash = ?1 AND email = ?2 COLLATE NOCASE AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
     ).bind(tokenHash, email).first<{ invite_id: string; email: string; created_by: string | null }>();
     if (!invite) return json({ error: "invite_invalid_or_expired" }, 400);
+    const invitedPin = typeof body.pin === "string" ? body.pin : null;
+    if (invite.created_by !== null && (!invitedPin || !/^\\d{6}$/.test(invitedPin))) {
+      return json({ error: "six_digit_pin_required" }, 400);
+    }
+    if (invitedPin !== null && !/^\\d{6}$/.test(invitedPin)) return json({ error: "invalid_pin" }, 400);
+    let invitedPinHash: string | null = null;
+    if (invitedPin !== null) {
+      const pepper = env.ADMIN_MFA_ENCRYPTION_KEY;
+      if (!pepper || pepper.length < 32) return json({ error: "pin_setup_unavailable" }, 503);
+      invitedPinHash = await hashPassword(invitedPin + pepper);
+    }
     const passwordHash = await hashPassword(body.password);
     const adminId = crypto.randomUUID();
     try {
@@ -173,8 +184,8 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
           "UPDATE platform_admin_invites SET consumed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE invite_id = ?1 AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now') AND (created_by IS NOT NULL OR NOT EXISTS (SELECT 1 FROM platform_admins))"
         ).bind(invite.invite_id),
         env.DB.prepare(
-          "INSERT INTO platform_admins (admin_id, email, password_hash, status) SELECT ?1, ?2, ?3, 'active' WHERE EXISTS (SELECT 1 FROM platform_admin_invites WHERE invite_id = ?4 AND consumed_at IS NOT NULL) AND ((SELECT created_by FROM platform_admin_invites WHERE invite_id = ?4) IS NOT NULL OR NOT EXISTS (SELECT 1 FROM platform_admins)))"
-        ).bind(adminId, email, passwordHash, invite.invite_id),
+          "INSERT INTO platform_admins (admin_id, email, password_hash, status, pin_hash, pin_enabled_at) SELECT ?1, ?2, ?3, 'active', ?5, CASE WHEN ?5 IS NOT NULL THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE NULL END WHERE EXISTS (SELECT 1 FROM platform_admin_invites WHERE invite_id = ?4 AND consumed_at IS NOT NULL) AND ((SELECT created_by FROM platform_admin_invites WHERE invite_id = ?4) IS NOT NULL OR NOT EXISTS (SELECT 1 FROM platform_admins)))"
+        ).bind(adminId, email, passwordHash, invite.invite_id, invitedPinHash),
         env.DB.prepare(
           "INSERT INTO platform_audit_events (event_id, actor_admin_id, action, resource_type, resource_id, outcome) SELECT ?1, (SELECT created_by FROM platform_admin_invites WHERE invite_id = ?3), 'admin.enroll', 'admin', ?2, 'success' WHERE EXISTS (SELECT 1 FROM platform_admins WHERE admin_id = ?2)"
         ).bind(crypto.randomUUID(), adminId, invite.invite_id)
