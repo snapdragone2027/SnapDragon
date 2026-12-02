@@ -1,6 +1,8 @@
 package com.snapdragon.admin
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -32,7 +34,12 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     var settings by remember{mutableStateOf(AdminControlApi.Settings(false,"",true,true,false))}
     var services by remember{mutableStateOf(emptyList<AdminControlApi.Service>())}
     var deployments by remember{mutableStateOf(emptyList<AdminControlApi.Deployment>())}
-    var audit by remember{mutableStateOf(emptyList<AdminAuditApi.AuditEvent>())}\n    var admins by remember{mutableStateOf(emptyList<AdminControlApi.AdminAccount>())}\n    var showAdminInvite by remember{mutableStateOf(false)}\n    var adminInviteEmail by remember{mutableStateOf("")}\n    var adminInviteToken by remember{mutableStateOf<String?>(null)}\n    val clipboard = LocalClipboardManager.current
+    var audit by remember{mutableStateOf(emptyList<AdminAuditApi.AuditEvent>())}
+    var admins by remember{mutableStateOf(emptyList<AdminControlApi.AdminAccount>())}
+    var showAdminInvite by remember{mutableStateOf(false)}
+    var adminInviteEmail by remember{mutableStateOf("")}
+    var adminInviteToken by remember{mutableStateOf<String?>(null)}
+    val clipboard = LocalClipboardManager.current
     var showAd by remember{mutableStateOf(false)}
     var adId by remember{mutableStateOf<String?>(null)}
     var adTitle by remember{mutableStateOf("")}
@@ -75,7 +82,8 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                     "settings"->settings=api.getSettings(accessToken)
                     "services"->services=api.listServices(accessToken)
                     "deployments"->deployments=api.listDeployments(accessToken)
-                    "audit"->{val p=AdminAuditApi().listEvents(accessToken,50,null);audit=p.events}\n                    "admins"->admins=api.listAdmins(accessToken)
+                    "audit"->{val p=AdminAuditApi().listEvents(accessToken,50,null);audit=p.events}
+                    "admins"->admins=api.listAdmins(accessToken)
                     "all"->{overview=api.overview(accessToken);ads=api.listAds(accessToken);users=api.listUsers(accessToken);notices=api.listNotifications(accessToken);releases=api.listReleases(accessToken);settings=api.getSettings(accessToken)}
                 }
             }catch(e:Exception){error=e.message?: "تعذر الاتصال بالسيرفر."}
@@ -92,17 +100,17 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     LaunchedEffect(Unit){load("all")}
     Scaffold(
         containerColor=MaterialTheme.colorScheme.background,
-        bottomBar={NavigationBar{
+        bottomBar={NavigationBar(containerColor=Color(0xFF111C2D),contentColor=Color(0xFFF3F7FC){
             listOf("home" to "الرئيسية","ads" to "الإعلانات","users" to "المستخدمون","notices" to "الرسائل","more" to "المزيد").forEach{item->
                 NavigationBarItem(selected=section==item.first,onClick={section=item.first;if(item.first=="more")moreSection="more";load(item.first)},icon={Text(when(item.first){"home"->"⌂";"ads"->"◈";"users"->"♙";"notices"->"✉";else->"☷"},fontWeight=FontWeight.Bold)},label={Text(item.second)})
             }
         }}
     ){padding->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-            Card(Modifier.fillMaxWidth(), shape=androidx.compose.foundation.shape.RoundedCornerShape(26.dp), colors=CardDefaults.cardColors(containerColor=Color(0xFF14243A))) {
-                Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement=Arrangement.SpaceBetween) {
+        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF070D19),Color(0xFF0B1728),Color(0xFF101B2C)))).padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            Card(Modifier.fillMaxWidth(), shape=androidx.compose.foundation.shape.RoundedCornerShape(26.dp), colors=CardDefaults.cardColors(containerColor=Color(0xFF13243A)), elevation=CardDefaults.cardElevation(defaultElevation=6.dp)) {
+                Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF1B3852),Color(0xFF111D30),Color(0xFF2B1D24)))).padding(20.dp), horizontalArrangement=Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
-                        Text("🐉  SnapDragon",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black)
+                        Text("🐉  SnapDragon",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black,color=Color(0xFFFF9A52))
                         Text("ADMIN CONTROL CENTER",style=MaterialTheme.typography.labelSmall,color=Color(0xFF39D6CF),fontWeight=FontWeight.Bold)
                         Text("مركز التحكم • جلسة " + sessionId.take(8),style=MaterialTheme.typography.bodySmall,color=Color(0xFFB7C7D9))
                     }
@@ -128,7 +136,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                 "ads"->{
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("إدارة الإعلانات",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Button(onClick={editAd(null)}){Text("＋ إعلان")}}
                     Text("إحصائيات المشاهدات والنقرات لكل حملة.")
-                    ads.forEach{a->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
+                    ads.forEach{a->Card(Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFF14243A))){Column(Modifier.padding(14.dp)){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(a.title,fontWeight=FontWeight.Bold);Status(a.status)}
                         Text(a.type+" • "+a.placement+" • أولوية "+a.priority,style=MaterialTheme.typography.bodySmall)
                         Text("مشاهدات "+a.impressions+" • نقرات "+a.clicks,style=MaterialTheme.typography.bodySmall)
@@ -163,7 +171,8 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                 }
                 "more"->{
                     Text("أدوات إضافية",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                    MoreButton("حسابات الأدمن","إضافة أدمن وإيقاف الحسابات وإدارة الوصول"){moreSection="admins";load("admins")}\n                    MoreButton("إصدارات APK","إدارة الإصدارات وروابط التنزيل"){moreSection="releases";load("releases")}
+                    MoreButton("حسابات الأدمن","إضافة أدمن وإيقاف الحسابات وإدارة الوصول"){moreSection="admins";load("admins")}
+                    MoreButton("إصدارات APK","إدارة الإصدارات وروابط التنزيل"){moreSection="releases";load("releases")}
                     MoreButton("إعدادات التطبيق","الصيانة والإعلانات والتسجيل والتحديث الإجباري"){moreSection="settings";load("settings")}
                     MoreButton("سجل النشاط","عمليات الأدمن والتغييرات"){moreSection="audit";load("audit")}
                     MoreButton("الخدمات","الخدمات المسجلة في المنصة"){moreSection="services";load("services")}
