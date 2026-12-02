@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.graphics.Color
@@ -20,6 +21,11 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<String>,onLogout:suspend()->Unit){
+    val context=LocalContext.current
+    var darkMode by remember{mutableStateOf(context.getSharedPreferences("admin_ui",0).getBoolean("dark_mode",false))}
+    val pageBackground=if(darkMode) Color(0xFF101820) else Color(0xFFFFF8E7)
+    val cardBackground=if(darkMode) Color(0xFF1B2935) else Color(0xFFFFF0C2)
+    val headerBackground=if(darkMode) Color(0xFF263746) else Color(0xFFFFD323)
     val api=remember{AdminControlApi()}
     val scope=rememberCoroutineScope()
     var section by remember{mutableStateOf("home")}
@@ -102,15 +108,15 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     LaunchedEffect(Unit){load("all")}
     Scaffold(
         containerColor=MaterialTheme.colorScheme.background,
-        bottomBar={NavigationBar(containerColor=Color(0xFFFFFFFF),contentColor=Color(0xFF211A12)){
+        bottomBar={NavigationBar(containerColor=if(darkMode) Color(0xFF17232D) else Color(0xFFFFFFFF),contentColor=if(darkMode) Color.White else Color(0xFF211A12)){
             listOf("home" to "الرئيسية","ads" to "الإعلانات","users" to "المستخدمون","notices" to "الرسائل").forEach{item->
                 NavigationBarItem(selected=section==item.first,onClick={section=item.first;load(item.first)},icon={Icon(painter=painterResource(id=when(item.first){"home"->R.drawable.ic_nav_home;"ads"->R.drawable.ic_nav_ads;"users"->R.drawable.ic_nav_users;else->R.drawable.ic_nav_notices}),contentDescription=item.second)},label={Text(item.second)})
             }
         }}
     ){padding->
-        Column(Modifier.fillMaxSize().background(Color(0xFFFFF8E7)).padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-            Card(Modifier.fillMaxWidth(), shape=androidx.compose.foundation.shape.RoundedCornerShape(26.dp), colors=CardDefaults.cardColors(containerColor=Color(0xFFFFF0C2)), elevation=CardDefaults.cardElevation(defaultElevation=6.dp)) {
-                Row(Modifier.fillMaxWidth().background(Color(0xFFFFD323)).padding(20.dp), horizontalArrangement=Arrangement.SpaceBetween) {
+        Column(Modifier.fillMaxSize().background(pageBackground).padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            Card(Modifier.fillMaxWidth(), shape=androidx.compose.foundation.shape.RoundedCornerShape(26.dp), colors=CardDefaults.cardColors(containerColor=cardBackground), elevation=CardDefaults.cardElevation(defaultElevation=6.dp)) {
+                Row(Modifier.fillMaxWidth().background(headerBackground).padding(20.dp), horizontalArrangement=Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){Image(painter=painterResource(R.drawable.ic_snapdragon_mark),contentDescription="SnapDragon",modifier=Modifier.size(42.dp));Text("SnapDragon",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black,color=Color(0xFFFFA000))}
                         Text("ADMIN CONTROL CENTER",style=MaterialTheme.typography.labelSmall,color=Color(0xFFFF6800),fontWeight=FontWeight.Bold)
@@ -121,6 +127,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                         Box {
                             TextButton(onClick={moreMenuExpanded=true}){Text("المزيد  ⋮",fontWeight=FontWeight.Bold)}
                             DropdownMenu(expanded=moreMenuExpanded,onDismissRequest={moreMenuExpanded=false}) {
+                                DropdownMenuItem(text={Text(if(darkMode) "إيقاف الوضع الداكن" else "تفعيل الوضع الداكن")},onClick={darkMode=!darkMode;context.getSharedPreferences("admin_ui",0).edit().putBoolean("dark_mode",darkMode).apply();moreMenuExpanded=false})
                                 listOf("admins" to "حسابات الأدمن","releases" to "إصدارات APK","settings" to "إعدادات التطبيق","audit" to "سجل النشاط","services" to "الخدمات","deployments" to "عمليات النشر").forEach { entry ->
                                     DropdownMenuItem(text={Text(entry.second)},onClick={moreMenuExpanded=false;section="more";moreSection=entry.first;load(entry.first)})
                                 }
@@ -150,7 +157,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                 "ads"->{
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("إدارة الإعلانات",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Button(onClick={editAd(null)}){Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Icon(painter=painterResource(R.drawable.ic_nav_add),contentDescription=null);Text("إعلان")}}}
                     Text("إحصائيات المشاهدات والنقرات لكل حملة.")
-                    ads.forEach{a->Card(Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFFFFD323))){Column(Modifier.padding(14.dp)){
+                    ads.forEach{a->Card(Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=if(darkMode) Color(0xFF263746) else Color(0xFFFFD323))){Column(Modifier.padding(14.dp)){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(a.title,fontWeight=FontWeight.Bold);Status(a.status)}
                         Text(a.type+" • "+a.placement+" • أولوية "+a.priority,style=MaterialTheme.typography.bodySmall)
                         Text("مشاهدات "+a.impressions+" • نقرات "+a.clicks,style=MaterialTheme.typography.bodySmall)
@@ -296,8 +303,8 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     )
 }
 
-@Composable private fun Metric(label:String,value:String,modifier:Modifier=Modifier){Card(modifier,shape=androidx.compose.foundation.shape.RoundedCornerShape(20.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFFFFF0C2))){Column(Modifier.padding(16.dp)){Text(label,style=MaterialTheme.typography.bodySmall,color=Color(0xFF75664F));Text(value,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.ExtraBold,color=Color(0xFFFF6800))}}}
-@Composable private fun Panel(title:String,body:String){Card(Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFFFFFFFF))){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){Text(title,fontWeight=FontWeight.Bold,color=Color(0xFFFFA000));Text(body,style=MaterialTheme.typography.bodySmall,color=Color(0xFF4B4030))}}}
+@Composable private fun Metric(label:String,value:String,modifier:Modifier=Modifier){Card(modifier,shape=androidx.compose.foundation.shape.RoundedCornerShape(20.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceVariant)){Column(Modifier.padding(16.dp)){Text(label,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(value,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.ExtraBold,color=MaterialTheme.colorScheme.primary))}}}
+@Composable private fun Panel(title:String,body:String){Card(Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){Text(title,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary);Text(body,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurface)}}}
 @Composable private fun Status(value:String){AssistChip(onClick={},label={Text(when(value){"active"->"نشط";"paused"->"متوقف";"draft"->"مسودة";"archived"->"مؤرشف";"suspended"->"موقوف";"sent"->"منشور";"scheduled"->"مجدول";"published"->"منشور";"withdrawn"->"مسحوب";else->value})})}
 @Composable private fun MoreButton(title:String,subtitle:String,onClick:()->Unit){OutlinedButton(onClick=onClick,modifier=Modifier.fillMaxWidth()){Column(Modifier.fillMaxWidth()){Text(title,fontWeight=FontWeight.Bold);Text(subtitle,style=MaterialTheme.typography.bodySmall)}}}
 @Composable private fun SettingSwitch(label:String,checked:Boolean,onChange:(Boolean)->Unit){Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(label,modifier=Modifier.padding(top=12.dp));Switch(checked=checked,onCheckedChange=onChange)}}
