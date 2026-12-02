@@ -247,7 +247,7 @@ main{width:min(100%,440px);border:1px solid #343747;background:linear-gradient(1
 h1{font-size:27px;margin:20px 0 6px;letter-spacing:.2px} .sub{color:#aeb4c5;font-size:14px;margin:0 0 26px}
 .panel{border:1px solid #34394b;border-radius:18px;padding:18px;background:#121722}
 .panel h2{font-size:16px;margin:0 0 8px}.panel p{color:#b9bfd0;font-size:14px;line-height:1.8;margin:0}
-a.primary{display:flex;justify-content:center;align-items:center;text-decoration:none;margin-top:20px;border-radius:14px;padding:15px 18px;background:linear-gradient(90deg,#7959ef,#5d45d3);color:white;font-weight:700}
+a.primary{display:flex;justify-content:center;align-items:center;gap:10px;text-decoration:none;margin-top:20px;border-radius:14px;padding:16px 18px;background:linear-gradient(100deg,#19a974,#087f68);color:white;font-weight:800;box-shadow:0 10px 28px #0a9b7050}a.primary:active{transform:translateY(1px)}
 a.secondary{display:block;text-align:center;color:#aeb4c5;text-decoration:none;font-size:13px;margin-top:18px}
 .foot{color:#777f93;text-align:center;font-size:12px;margin-top:24px}
 </style>
@@ -257,10 +257,10 @@ a.secondary{display:block;text-align:center;color:#aeb4c5;text-decoration:none;f
 <h1>SnapDragon Cloud</h1>
 <p class="sub">منصة إدارة SnapDragon</p>
 <section class="panel">
-<h2>الإدارة من التطبيق الرسمي</h2>
-<p>تم إيقاف التسجيل وإنشاء حساب الأدمن من صفحة الويب. للحفاظ على أمان الحسابات، سجّل الدخول وأدر التطبيق من SnapDragon Admin.</p>
+<h2>SnapDragon — تطبيقك المفضل</h2>
+<p>حمّل تطبيق SnapDragon مباشرةً على هاتفك، واستمتع بالتنزيل والمشاهدة من مكان واحد.</p>
 </section>
-<a class="primary" href="https://github.com/snapdragon2300/SnapDragon/releases/download/admin-v152/app-release.apk">تنزيل تطبيق SnapDragon Admin</a>
+<a class="primary" href="https://github.com/xo6000/SnapDragon-Releases/releases/download/v76571526/snapdragon_signed.apk" download><span aria-hidden="true">⬇</span><span>تنزيل SnapDragon APK</span></a>
 <a class="secondary" href="/health">حالة خدمة المنصة</a>
 <div class="foot">SnapDragon • Secure Control Platform</div>
 </main></body></html>`;
