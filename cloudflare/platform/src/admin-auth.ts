@@ -222,7 +222,9 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
       ).bind(throttleKey).run();
       return json({ error: "pin_setup_rejected" }, 401);
     }
-    const pinHash = await hashPassword(body.pin + env.BOOTSTRAP_SECRET);
+    const pinPepper = env.ADMIN_MFA_ENCRYPTION_KEY;
+    if (!pinPepper || pinPepper.length < 32) return json({ error: "pin_setup_unavailable" }, 503);
+    const pinHash = await hashPassword(body.pin + pinPepper);
     const marker = new Date().toISOString();
     const result = await env.DB.batch([
       env.DB.prepare("UPDATE platform_admins SET pin_hash=?1,pin_enabled_at=?2,updated_at=?2 WHERE admin_id=?3 AND pin_hash IS NULL AND status='active'")
@@ -495,7 +497,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     const passwordOk = admin
       ? await verifyPassword(credentials.password, admin.password_hash)
       : await verifyPassword(credentials.password, DUMMY_PASSWORD_HASH);
-    const pinPepper = env.BOOTSTRAP_SECRET ?? "";
+    const pinPepper = env.ADMIN_MFA_ENCRYPTION_KEY ?? "";
     const pinOk = admin?.pin_hash && pinPepper.length >= 32
       ? await verifyPassword(credentials.pin + pinPepper, admin.pin_hash)
       : await verifyPassword(credentials.pin + (pinPepper || "missing-server-pepper"), DUMMY_PASSWORD_HASH);
