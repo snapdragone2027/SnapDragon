@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -126,11 +127,11 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
+        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF070D19),Color(0xFF0B1728),Color(0xFF101B2C)))).padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
             Card(modifier = Modifier.fillMaxWidth().padding(bottom = 22.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color(0xFF14243A))) {
                 Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF1B3852), Color(0xFF101A2B), Color(0xFF2B1D24)))).padding(22.dp)) {
-                    Text("🐉", style = MaterialTheme.typography.displayMedium)
-                    Text("SnapDragon", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Color.White)
+                    Text("🐉", style = MaterialTheme.typography.displayMedium, color = Color(0xFFFF9A52))
+                    Text("SnapDragon", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Color(0xFFFF9A52))
                     Text("ADMIN CONTROL CENTER", style = MaterialTheme.typography.labelLarge, color = Color(0xFF43D9D1), fontWeight = FontWeight.Bold)
                     Text("إدارة آمنة. تحكم كامل. رؤية واضحة.", modifier = Modifier.padding(top = 8.dp), color = Color(0xFFD8E4F1), style = MaterialTheme.typography.bodyMedium)
                 }
