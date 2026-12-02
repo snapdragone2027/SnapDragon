@@ -78,7 +78,7 @@ class AdminControlApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
     private fun nullable(o:JSONObject,key:String):String?=o.optString(key).takeUnless{it.isBlank()||it=="null"}
     private fun get(path:String,token:String)=request(path,"GET",token,null)
     private fun request(path:String,method:String,token:String,body:JSONObject?):JSONObject{
-        require(token.startsWith("sd_at_")){"انتهت جلسة الإدارة. سجّل الدخول مرة أخرى."}
+        require(token.matches(Regex("^[A-Za-z0-9_-]{40,64}$"))){"انتهت جلسة الإدارة. سجّل الدخول مرة أخرى."}
         val origin=baseUrl.trim().trimEnd('/')
         require(origin.startsWith("https://",ignoreCase=true)){"عنوان السيرفر الآمن غير مضبوط."}
         val parsed=URL(origin);require(parsed.userInfo==null&&parsed.query==null&&parsed.ref==null)
