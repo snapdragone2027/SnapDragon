@@ -156,10 +156,7 @@ def _extract(video_id: str) -> dict[str, Any]:
         "Media output ready: name=%s size_bytes=%d",
         result.name, result.stat().st_size,
     )
-    return resultath(output_dir).glob(f"*{suffix}") if p.is_file()]
-    if not matches:
-        raise RuntimeError("FFmpeg did not produce the expected output file")
-    return matches[0]
+    return result
 
 
 def _file_response(video_id: str, quality: str | None, audio_only: bool):
