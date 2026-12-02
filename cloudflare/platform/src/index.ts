@@ -231,6 +231,42 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       return withHeaders(Response.json({ error: "not_found" }, { status: 404 }), origin, allowedOrigin);
     }
 
+    if ((url.pathname === "/" || url.pathname === "/admin") && request.method === "GET") {
+      const html = `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10131d">
+<title>SnapDragon Cloud</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#10131d;color:#f5f6fa}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% -15%,#34304d 0,transparent 55%),#10131d}
+main{width:min(100%,440px);border:1px solid #343747;background:linear-gradient(160deg,#202433,#171b27 72%);border-radius:28px;padding:30px;box-shadow:0 24px 80px #0008}
+.mark{width:66px;height:66px;border-radius:20px;display:grid;place-items:center;background:linear-gradient(145deg,#8d6cff,#543bd0);font-size:35px;box-shadow:0 10px 30px #7657ef55}
+h1{font-size:27px;margin:20px 0 6px;letter-spacing:.2px} .sub{color:#aeb4c5;font-size:14px;margin:0 0 26px}
+.panel{border:1px solid #34394b;border-radius:18px;padding:18px;background:#121722}
+.panel h2{font-size:16px;margin:0 0 8px}.panel p{color:#b9bfd0;font-size:14px;line-height:1.8;margin:0}
+a.primary{display:flex;justify-content:center;align-items:center;text-decoration:none;margin-top:20px;border-radius:14px;padding:15px 18px;background:linear-gradient(90deg,#7959ef,#5d45d3);color:white;font-weight:700}
+a.secondary{display:block;text-align:center;color:#aeb4c5;text-decoration:none;font-size:13px;margin-top:18px}
+.foot{color:#777f93;text-align:center;font-size:12px;margin-top:24px}
+</style>
+</head>
+<body><main>
+<div class="mark" aria-hidden="true">🐉</div>
+<h1>SnapDragon Cloud</h1>
+<p class="sub">منصة إدارة SnapDragon</p>
+<section class="panel">
+<h2>الإدارة من التطبيق الرسمي</h2>
+<p>تم إيقاف التسجيل وإنشاء حساب الأدمن من صفحة الويب. للحفاظ على أمان الحسابات، سجّل الدخول وأدر التطبيق من SnapDragon Admin.</p>
+</section>
+<a class="primary" href="https://github.com/snapdragon2300/SnapDragon/releases/download/admin-v152/app-release.apk">تنزيل تطبيق SnapDragon Admin</a>
+<a class="secondary" href="/health">حالة خدمة المنصة</a>
+<div class="foot">SnapDragon • Secure Control Platform</div>
+</main></body></html>`;
+      return withHeaders(new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } }), origin, allowedOrigin);
+    }
+
     return withHeaders(new Response("Not Found", { status: 404 }), origin, allowedOrigin);
   }
 
