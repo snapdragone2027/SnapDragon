@@ -43,7 +43,7 @@ jobs:
           gradle-version: "8.9"
       - name: Build, test, and lint
         working-directory: admin-android
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+        run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
       - name: Upload admin APK
         uses: actions/upload-artifact@v4
         with:
