@@ -173,7 +173,7 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
           "UPDATE platform_admin_invites SET consumed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE invite_id = ?1 AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now') AND (created_by IS NOT NULL OR NOT EXISTS (SELECT 1 FROM platform_admins))"
         ).bind(invite.invite_id),
         env.DB.prepare(
-          "INSERT INTO platform_admins (admin_id, email, password_hash, status) SELECT ?1, ?2, ?3, 'active' WHERE EXISTS (SELECT 1 FROM platform_admin_invites WHERE invite_id = ?4 AND consumed_at IS NOT NULL) AND (SELECT created_by FROM platform_admin_invites WHERE invite_id = ?4) IS NOT NULL OR NOT EXISTS (SELECT 1 FROM platform_admins))"
+          "INSERT INTO platform_admins (admin_id, email, password_hash, status) SELECT ?1, ?2, ?3, 'active' WHERE EXISTS (SELECT 1 FROM platform_admin_invites WHERE invite_id = ?4 AND consumed_at IS NOT NULL) AND ((SELECT created_by FROM platform_admin_invites WHERE invite_id = ?4) IS NOT NULL OR NOT EXISTS (SELECT 1 FROM platform_admins)))"
         ).bind(adminId, email, passwordHash, invite.invite_id),
         env.DB.prepare(
           "INSERT INTO platform_audit_events (event_id, actor_admin_id, action, resource_type, resource_id, outcome) SELECT ?1, (SELECT created_by FROM platform_admin_invites WHERE invite_id = ?3), 'admin.enroll', 'admin', ?2, 'success' WHERE EXISTS (SELECT 1 FROM platform_admins WHERE admin_id = ?2)"
