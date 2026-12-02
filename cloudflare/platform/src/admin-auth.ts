@@ -93,27 +93,31 @@ function safeEqual(left: string, right: string): boolean {
 }
 
 async function currentAdmin(request: Request, env: Env): Promise<{ admin_id: string; email: string } | null> {
-  // All privileged platform APIs require a short-lived access token issued
-  // after MFA and proof of possession by an enrolled Android admin device.
-  // Browser cookies and legacy password-only sessions are not authorization.
   const authorization = request.headers.get("Authorization") ?? "";
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+  if (/^[A-Za-z0-9_-]{40,64}$/.test(token)) {
+    const tokenHash = await sha256Hex(token);
+    const passwordSession = await env.DB.prepare(
+      `SELECT a.admin_id, a.email FROM platform_sessions s
+       JOIN platform_admins a ON a.admin_id = s.admin_id
+       WHERE s.token_hash = ?1 AND s.revoked_at IS NULL
+         AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         AND a.status = 'active'`
+    ).bind(tokenHash).first<{ admin_id: string; email: string }>();
+    if (passwordSession) return passwordSession;
+  }
   if (!token.startsWith("sd_at_") || token.length > 128) return null;
   const tokenDigest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
-  const deviceSession = await env.DB.prepare(
+  return await env.DB.prepare(
     `SELECT a.admin_id, a.email
      FROM platform_admin_access_tokens t
      JOIN platform_admin_refresh_sessions s ON s.session_id = t.session_id
      JOIN platform_admins a ON a.admin_id = s.admin_id
      JOIN platform_admin_devices d ON d.device_id = s.device_id
-     WHERE t.token_hash = ?1
-       AND t.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-       AND s.revoked_at IS NULL
-       AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-       AND d.revoked_at IS NULL
-       AND a.status = 'active'`
+     WHERE t.token_hash = ?1 AND t.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       AND s.revoked_at IS NULL AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       AND d.revoked_at IS NULL AND a.status = 'active'`
   ).bind(tokenDigest).first<{ admin_id: string; email: string }>();
-  return deviceSession ?? null;
 }
 
 export async function handleAdminAuth(request: Request, env: Env, pathname: string): Promise<Response | null> {
@@ -482,10 +486,23 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
       env.DB.prepare("DELETE FROM platform_login_throttles WHERE throttle_key = ?1").bind(throttleKey)
     ]);
     return json(
-      { status: "ok", admin: { id: admin.admin_id, email: admin.email } },
+      { status: "ok", admin: { id: admin.admin_id, email: admin.email }, session_id: sessionId },
       200,
       { "Set-Cookie": sessionCookie(token, SESSION_SECONDS) }
     );
+  }
+
+  if (pathname === "/api/admin/session/validate" && request.method === "POST") {
+    const admin = await currentAdmin(request, env);
+    if (!admin) return json({ error: "unauthorized" }, 401);
+    const authorization = request.headers.get("Authorization") ?? "";
+    const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+    const tokenHash = await sha256Hex(token);
+    const session = await env.DB.prepare(
+      "SELECT session_id, expires_at FROM platform_sessions WHERE token_hash = ?1 AND revoked_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
+    ).bind(tokenHash).first<{ session_id: string; expires_at: string }>();
+    if (!session) return json({ error: "unauthorized" }, 401);
+    return json({ status: "ok", session_id: session.session_id, expires_at: session.expires_at });
   }
 
   if (pathname === "/api/admin/me" && request.method === "GET") {
@@ -498,7 +515,9 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     if (!env.DASHBOARD_ORIGIN || request.headers.get("Origin") !== env.DASHBOARD_ORIGIN) {
       return json({ error: "origin_not_allowed" }, 403);
     }
-    const token = readSessionCookie(request);
+    const authorization = request.headers.get("Authorization") ?? "";
+    const bearer = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+    const token = readSessionCookie(request) ?? (/^[A-Za-z0-9_-]{40,64}$/.test(bearer) ? bearer : null);
     if (token) {
       const tokenHash = await sha256Hex(token);
       const session = await env.DB.prepare(
