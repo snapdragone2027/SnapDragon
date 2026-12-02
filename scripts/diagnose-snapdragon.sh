@@ -28,6 +28,15 @@ apktool d base.apk -o "$OUT/original" -f
   echo
   echo "=== Migration and install references ==="
   grep -RInE 'AppCoordinatorUtil|DOWNLOAD_CHOOSE_FORMAT|InstallNewPackageActivity|selfupgrade|market://' "$OUT/original"/smali* 2>/dev/null | head -n 1500 || true
+  echo
+  echo "=== Download task and format pipeline inventory ==="
+  grep -RIlE 'DownloadTask|TaskManager|AppCoordinatorUtil|DOWNLOAD_CHOOSE_FORMAT|DownloadUrl|downloadUrl|download_url|video_to_audio|merge_output_format|yt-dlp|youtube\.com/watch' "$OUT/original"/smali* 2>/dev/null | sort -u || true
+  echo
+  echo "=== Download API, URL, and HTTP client references ==="
+  grep -RInE 'https?://|/download|/extract|/api/media|/api/v1/tasks|okhttp3|retrofit2|HttpURLConnection|DownloadManager|RequestBody|ResponseBody' "$OUT/original"/smali* 2>/dev/null | grep -Ei 'download|extract|media|youtube|okhttp|retrofit|httpurlconnection|requestbody|responsebody|taskmanager|coordinator' | head -n 2500 || true
+  echo
+  echo "=== Download failure and completion handling ==="
+  grep -RInE 'download_failed|download_fail|download_succeed|download_complete|download_completed|video_to_audio_failed|TaskStatus;->(ERROR|FINISH)|Media processing failed|Download failed' "$OUT/original"/smali* "$OUT/original"/res 2>/dev/null | head -n 1500 || true
 } > "$OUT/REPORT.txt"
 find "$OUT/original" -path '*/MeAboutActivity*.smali' -exec cp --parents {} "$OUT" \;
 find "$OUT/original" -path '*/CheckSelfUpgradeManager*.smali' -exec cp --parents {} "$OUT" \;
