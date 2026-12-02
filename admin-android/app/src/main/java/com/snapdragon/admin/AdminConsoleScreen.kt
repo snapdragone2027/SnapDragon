@@ -24,6 +24,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     val scope=rememberCoroutineScope()
     var section by remember{mutableStateOf("home")}
     var moreSection by remember{mutableStateOf("more")}
+    var moreMenuExpanded by remember{mutableStateOf(false)}
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf<String?>(null)}
     var info by remember{mutableStateOf<String?>(null)}
@@ -102,8 +103,8 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     Scaffold(
         containerColor=MaterialTheme.colorScheme.background,
         bottomBar={NavigationBar(containerColor=Color(0xFFFFFFFF),contentColor=Color(0xFF211A12)){
-            listOf("home" to "الرئيسية","ads" to "الإعلانات","users" to "المستخدمون","notices" to "الرسائل","more" to "المزيد").forEach{item->
-                NavigationBarItem(selected=section==item.first,onClick={section=item.first;if(item.first=="more")moreSection="more";load(item.first)},icon={Icon(painter=painterResource(id=when(item.first){"home"->R.drawable.ic_nav_home;"ads"->R.drawable.ic_nav_ads;"users"->R.drawable.ic_nav_users;"notices"->R.drawable.ic_nav_notices;else->R.drawable.ic_nav_more}),contentDescription=item.second)},label={Text(item.second)})
+            listOf("home" to "الرئيسية","ads" to "الإعلانات","users" to "المستخدمون","notices" to "الرسائل").forEach{item->
+                NavigationBarItem(selected=section==item.first,onClick={section=item.first;load(item.first)},icon={Icon(painter=painterResource(id=when(item.first){"home"->R.drawable.ic_nav_home;"ads"->R.drawable.ic_nav_ads;"users"->R.drawable.ic_nav_users;else->R.drawable.ic_nav_notices}),contentDescription=item.second)},label={Text(item.second)})
             }
         }}
     ){padding->
@@ -115,7 +116,19 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                         Text("ADMIN CONTROL CENTER",style=MaterialTheme.typography.labelSmall,color=Color(0xFFFF6800),fontWeight=FontWeight.Bold)
                         Text("مركز التحكم • جلسة " + sessionId.take(8),style=MaterialTheme.typography.bodySmall,color=Color(0xFF6F6250))
                     }
-                    TextButton(onClick={load(if(section=="more")moreSection else section)}){Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Icon(painter=painterResource(R.drawable.ic_nav_refresh),contentDescription=null);Text("تحديث")}}
+                    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                        TextButton(onClick={load(if(section=="more")moreSection else section)}){Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Icon(painter=painterResource(R.drawable.ic_nav_refresh),contentDescription=null);Text("تحديث")}}
+                        Box {
+                            TextButton(onClick={moreMenuExpanded=true}){Text("المزيد  ⋮",fontWeight=FontWeight.Bold)}
+                            DropdownMenu(expanded=moreMenuExpanded,onDismissRequest={moreMenuExpanded=false}) {
+                                listOf("admins" to "حسابات الأدمن","releases" to "إصدارات APK","settings" to "إعدادات التطبيق","audit" to "سجل النشاط","services" to "الخدمات","deployments" to "عمليات النشر").forEach { entry ->
+                                    DropdownMenuItem(text={Text(entry.second)},onClick={moreMenuExpanded=false;section="more";moreSection=entry.first;load(entry.first)})
+                                }
+                                Divider()
+                                DropdownMenuItem(text={Text("تسجيل الخروج",color=MaterialTheme.colorScheme.error)},onClick={moreMenuExpanded=false;scope.launch{try{onLogout()}catch(e:Exception){error=e.message?: "تعذر إنهاء الجلسة."}}})
+                            }
+                        }
+                    }
                 }
             }
             if(recoveryCodes.isNotEmpty())Panel("رموز الاسترداد","احفظ الرموز التالية خارج الهاتف؛ لن تظهر مرة أخرى: " + recoveryCodes.joinToString(" • "))
@@ -171,13 +184,10 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                     Panel("نوع الإرسال","الرسائل تُحفظ في موجز التطبيق. إشعارات Push تحتاج ربط Firebase Cloud Messaging على السيرفر.")
                 }
                 "more"->{
-                    Text("أدوات إضافية",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                    MoreButton("حسابات الأدمن","إضافة أدمن وإيقاف الحسابات وإدارة الوصول"){moreSection="admins";load("admins")}
-                    MoreButton("إصدارات APK","إدارة الإصدارات وروابط التنزيل"){moreSection="releases";load("releases")}
-                    MoreButton("إعدادات التطبيق","الصيانة والإعلانات والتسجيل والتحديث الإجباري"){moreSection="settings";load("settings")}
-                    MoreButton("سجل النشاط","عمليات الأدمن والتغييرات"){moreSection="audit";load("audit")}
-                    MoreButton("الخدمات","الخدمات المسجلة في المنصة"){moreSection="services";load("services")}
-                    MoreButton("عمليات النشر","سجل عمليات النشر"){moreSection="deployments";load("deployments")}
+                    if(moreSection=="more") {
+                        Text("المزيد",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                        Text("اختار القسم من زر «المزيد» أعلى يمين الشاشة لفتحه مباشرة.",style=MaterialTheme.typography.bodyMedium)
+                    }
                     when(moreSection){
                         "releases"->{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("إصدارات APK",fontWeight=FontWeight.Bold);Button(onClick={releaseVersion="";releaseCode="";releaseUrl="";releaseSha="";releaseNotes="";showRelease=true}){Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Icon(painter=painterResource(R.drawable.ic_nav_add),contentDescription=null);Text("إصدار")}}}
                             releases.forEach{r->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(r.applicationId+" • "+r.versionName+" ("+r.versionCode+")",fontWeight=FontWeight.Bold);Status(r.status);Text(r.apkUrl,style=MaterialTheme.typography.bodySmall);Text("SHA-256: "+r.sha256,style=MaterialTheme.typography.bodySmall)
@@ -239,7 +249,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                     }
                 }
             }
-            Button(onClick={busy=true;scope.launch{try{onLogout()}finally{busy=false}}},modifier=Modifier.fillMaxWidth()){Text("تسجيل الخروج")}
+            
         }
     }
     if(showAdminInvite)AlertDialog(onDismissRequest={showAdminInvite=false},title={Text("دعوة أدمن جديد")},
