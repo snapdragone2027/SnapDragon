@@ -20,9 +20,6 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: cloudflare/platform
     env:
       CLOUDFLARE_ACCOUNT_ID: cef651ec4e60b143acc3066a3ffdb7af
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -39,14 +36,20 @@ jobs:
         with:
           node-version: 22
       - name: Install dependencies
+        working-directory: cloudflare/platform
         run: npm install --no-audit --no-fund
       - name: Type-check production Worker
+        working-directory: cloudflare/platform
         run: npm run typecheck
       - name: Validate Worker bundle
+        working-directory: cloudflare/platform
         run: npx wrangler deploy --dry-run --config wrangler.toml
       - name: Apply production D1 migrations
+        working-directory: cloudflare/platform
         run: npx wrangler d1 migrations apply snapdragon-cloud-control-plane --remote --config wrangler.toml
       - name: Deploy production Worker
+        working-directory: cloudflare/platform
         run: npx wrangler deploy --config wrangler.toml
       - name: Run production smoke tests
+        working-directory: cloudflare/platform
         run: node scripts/production-smoke-test.mjs
