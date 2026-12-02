@@ -172,7 +172,13 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
                 busy = true; message = null
                 scope.launch {
                     try {
-                        if (resetMode) {
+                        if (inviteMode) {
+                            require(password.length >= 12 && password == confirmPassword) { "تأكد من تطابق كلمتي المرور وأنهما 12 حرفًا على الأقل." }
+                            require(pin.length == 6 && pin == confirmPin) { "تأكد من تطابق رمز الدخول المكوّن من 6 أرقام." }
+                            api.enrollInvitedAdmin(email, password, pin, inviteToken)
+                            inviteMode = false; inviteToken = ""; password = ""; confirmPassword = ""; pin = ""; confirmPin = ""
+                            message = "تم إنشاء حساب الأدمن. يمكنك الآن تسجيل الدخول بالبريد وكلمة المرور ورمز PIN."
+                        } else if (resetMode) {
                             require(password.length >= 12 && password == confirmPassword) { "تأكد من تطابق كلمتي المرور وأنهما 12 حرفًا على الأقل." }
                             api.resetOwnerPassword(email, password, resetSecret)
                             password = ""; confirmPassword = ""; resetSecret = ""; resetMode = false
@@ -210,11 +216,11 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
             }, modifier = Modifier.fillMaxWidth().padding(top = 18.dp), enabled = !busy && email.contains("@") && password.isNotEmpty() && (!setupMode || (bootstrapSecret.length >= 32 && confirmPassword == password && password.length >= 12 && pin.length == 6 && pin == confirmPin)) && (!inviteMode || (inviteToken.length >= 40 && confirmPassword == password && password.length >= 12 && pin.length == 6 && pin == confirmPin)) && (!pinSetupMode || (bootstrapSecret.length >= 32 && pin.length == 6 && pin == confirmPin)) && (!resetMode || (resetSecret.length >= 32 && confirmPassword == password && password.length >= 12)) && (!recoveryMode || recoveryPreparation != null || recoveryCode.isNotBlank()) && ((setupMode || pinSetupMode || resetMode) || (recoveryMode && recoveryPreparation == null) || (recoveryMode && totp.length == 6) || (!recoveryMode && pin.length == 6))) {
                 if (busy) CircularProgressIndicator() else Text(when { inviteMode -> "تفعيل دعوة الأدمن"; setupMode -> "إنشاء حساب المالك"; pinSetupMode -> "حفظ رمز الدخول الثابت"; resetMode -> "تغيير كلمة السر"; recoveryMode && recoveryPreparation != null -> "تأكيد الاسترداد"; recoveryMode -> "التحقق من رمز الاسترداد"; else -> "تسجيل الدخول" })
             }
-            if (!setupMode && !pinSetupMode && !recoveryMode && !resetMode) {
+            if (!setupMode && !pinSetupMode && !recoveryMode && !resetMode && !inviteMode) {
                 TextButton(onClick = { setupMode = true; pinSetupMode = false; resetMode = false; preparation = null; bootstrapSecret = ""; confirmPassword = ""; pin = ""; confirmPin = ""; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("تهيئة حساب المالك لأول مرة") }
                 TextButton(onClick = { pinSetupMode = true; setupMode = false; resetMode = false; recoveryMode = false; preparation = null; bootstrapSecret = ""; pin = ""; confirmPin = ""; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("إعداد رمز الدخول الثابت لأول مرة") }
                 TextButton(onClick = { resetMode = true; setupMode = false; pinSetupMode = false; recoveryMode = false; preparation = null; password = ""; confirmPassword = ""; resetSecret = ""; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("نسيت كلمة سر الأدمن؟ تغيير كلمة السر") }
-            } else if (setupMode || pinSetupMode || resetMode) {
+            } else if (setupMode || pinSetupMode || resetMode || inviteMode) {
                 TextButton(onClick = { setupMode = false; pinSetupMode = false; resetMode = false; bootstrapSecret = ""; resetSecret = ""; confirmPassword = ""; confirmPin = ""; pin = ""; password = ""; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("العودة إلى تسجيل الدخول") }
             } else {
                 Button(onClick = { recoveryMode = false; preparation = null; recoveryPreparation = null; totp = ""; recoveryCode = ""; message = null }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !busy) { Text("العودة إلى تسجيل الدخول") }
