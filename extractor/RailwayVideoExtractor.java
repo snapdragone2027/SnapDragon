@@ -105,7 +105,7 @@ public final class RailwayVideoExtractor {
             videoInfo.put("title", upstream.optString("title", id));
             videoInfo.put("thumbnailUrl", upstream.optString("thumbnailUrl", ""));
             videoInfo.put("durationInSecond", upstream.optLong("duration", 0));
-            videoInfo.put("source", "YouTube");
+            videoInfo.put("source", pageUrl);
             videoInfo.put("extractorType", "SnapDragonRailway");
             videoInfo.put("titleExtracted", false);
             videoInfo.put("formats", formats);
