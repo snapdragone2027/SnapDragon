@@ -24,7 +24,13 @@ executor = ThreadPoolExecutor(max_workers=4)
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "snapdragon-video-extractor", "ffmpeg": _ffmpeg_available()}
+    return {
+        "status": "ok",
+        "service": "snapdragon-video-extractor",
+        "ffmpeg": _ffmpeg_available(),
+        "yt_dlp_version": yt_dlp.version.__version__,
+        "javascript_runtime": shutil.which("deno") is not None,
+    }
 
 
 def _ffmpeg_available() -> bool:
@@ -48,7 +54,7 @@ def _extract(video_id: str) -> dict[str, Any]:
         "noplaylist": True, "socket_timeout": 20,
         "youtube_include_dash_manifest": False,
         "format": "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
-        "extractor_args": {"youtube": {"player_client": ["android"], "player_skip": ["webpage"]}},
+        "extractor_args": {"youtube": {"player_client": ["default"]}},
         "http_headers": {
             "User-Agent": "com.google.android.youtube/17.36.4 (Linux; U; Android 12; GB) gzip"
         },
@@ -70,7 +76,13 @@ def _extract(video_id: str) -> dict[str, Any]:
         key=lambda item: int(item["quality"].replace("p", "")),
         reverse=True,
     )
-    return {"id": video_id, "formats": formats}
+    return {
+        "id": video_id,
+        "title": info.get("title") or video_id,
+        "thumbnailUrl": info.get("thumbnail") or "",
+        "duration": int(info.get("duration") or 0),
+        "formats": formats,
+    }
 
 
 def _download(video_id: str, quality: str | None, audio_only: bool, output_dir: str) -> Path:
@@ -103,7 +115,7 @@ def _download(video_id: str, quality: str | None, audio_only: bool, output_dir: 
         "socket_timeout": 30, "retries": 3, "fragment_retries": 3,
         "outtmpl": outtmpl, "overwrites": True,
         "ffmpeg_location": ffmpeg_path,
-        "extractor_args": {"youtube": {"player_client": ["android"], "player_skip": ["webpage"]}},
+        "extractor_args": {"youtube": {"player_client": ["default"]}},
         "http_headers": {
             "User-Agent": "com.google.android.youtube/17.36.4 (Linux; U; Android 12; GB) gzip"
         },
