@@ -12,7 +12,6 @@ if not (root / "AndroidManifest.xml").is_file():
     raise SystemExit(f"Not an Apktool decoded tree: {root}")
 
 descriptor = "Lcom/snapdragon/customer/extractor/BaseVideoUrlExtractor;"
-video_info_descriptor = "Lcom/snaptube/extractor/pluginlib/models/VideoInfo;"
 class_matches = []
 for tree in root.glob("smali*"):
     for path in tree.rglob("*.smali"):
@@ -40,6 +39,7 @@ if len(matches) != 1:
 
 method_match = matches[0]
 params = method_match.group(2)
+video_info_descriptor = method_match.group(4)
 first_param = re.match(r"(L[^;]+;)", params)
 if not first_param:
     raise SystemExit(f"Could not resolve first D parameter descriptor: {params}")
