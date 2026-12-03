@@ -16,7 +16,7 @@ class_matches = []
 for tree in root.glob("smali*"):
     for path in tree.rglob("*.smali"):
         source = path.read_text(encoding="utf-8")
-        if re.search(r"(?m)^\\.class\\s+[^\\n]*" + re.escape(descriptor) + r"\\s*$", source):
+        if re.search(r"(?m)^\.class\s+[^\n]*" + re.escape(descriptor) + r"\s*$", source):
             class_matches.append((path, source))
 
 if len(class_matches) != 1:
@@ -24,22 +24,22 @@ if len(class_matches) != 1:
 
 path, source = class_matches[0]
 signature = ".method public D(Lcom/snapdragon/customer/extractor/a;Lo/av4;)Lcom/snaptube/extractor/pluginlib/models/VideoInfo;"
-matches = list(re.finditer(r"(?m)^" + re.escape(signature) + r"\\s*$", source))
+matches = list(re.finditer(r"(?m)^" + re.escape(signature) + r"\s*$", source))
 if len(matches) != 1:
     raise SystemExit(f"Expected one YouTube extraction method D(...), found {len(matches)}")
 
 start = matches[0].start()
-end_marker = source.find("\\n.end method", matches[0].end())
+end_marker = source.find("\n.end method", matches[0].end())
 if end_marker < 0:
     raise SystemExit("BaseVideoUrlExtractor.D is missing .end method")
-end = end_marker + len("\\n.end method")
+end = end_marker + len("\n.end method")
 method = source[start:end]
 
 if "RailwayVideoExtractor;->extract" in method:
     print("SnapDragon Railway extraction hook already present; leaving it unchanged.")
     raise SystemExit(0)
 
-locals_match = re.search(r"(?m)^    \\.locals (\\d+)\\s*$", method)
+locals_match = re.search(r"(?m)^    \.locals (\d+)\s*$", method)
 if not locals_match:
     raise SystemExit("Could not locate D method local-register declaration")
 if int(locals_match.group(1)) < 3:
@@ -69,6 +69,6 @@ hook = """    invoke-virtual {p1}, Lcom/snapdragon/customer/extractor/a;->n()Lja
 """
 
 insert_at = locals_match.end()
-method = method[:insert_at] + "\\n\\n" + hook + method[insert_at:]
+method = method[:insert_at] + "\n\n" + hook + method[insert_at:]
 path.write_text(source[:start] + method + source[end:], encoding="utf-8")
 print(f"Patched YouTube extraction hook in {path.relative_to(root)}")
