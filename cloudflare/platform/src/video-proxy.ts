@@ -1,6 +1,7 @@
 import type { Env } from "./index";
 import { sha256Hex } from "./auth-crypto";
 
+// The Railway credential is only attached by this Worker; never forward client-supplied credentials.
 const RAILWAY_ORIGIN = "https://video-extractor-production-44dcb8cc.up.railway.app";
 const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 const QUALITY_RE = /^(144|240|360|480|720|1080|1440|2160)p$/;
