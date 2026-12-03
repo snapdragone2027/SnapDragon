@@ -12,7 +12,7 @@ if not (root / "AndroidManifest.xml").is_file():
     raise SystemExit(f"Not an Apktool decoded tree: {root}")
 
 descriptor = "Lcom/snapdragon/customer/extractor/BaseVideoUrlExtractor;"
-video_info_descriptor = "Lcom/snapdragon/extractor/pluginlib/models/VideoInfo;"
+video_info_descriptor = "Lcom/snaptube/extractor/pluginlib/models/VideoInfo;"
 class_matches = []
 for tree in root.glob("smali*"):
     for path in tree.rglob("*.smali"):
@@ -70,10 +70,10 @@ hook = f"""    invoke-virtual {{p1}}, {request_descriptor}->n()Ljava/lang/String
     :try_start_snapdragon_railway
     new-instance v1, Lorg/json/JSONObject;
     invoke-direct {{v1, v0}}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
-    invoke-static {{v1}}, Lcom/snapdragon/extractor/pluginlib/models/VideoInfo;->fromJson(Lorg/json/JSONObject;)Lcom/snapdragon/extractor/pluginlib/models/VideoInfo;
+    invoke-static {{v1}}, Lcom/snaptube/extractor/pluginlib/models/VideoInfo;->fromJson(Lorg/json/JSONObject;)Lcom/snapdragon/extractor/pluginlib/models/VideoInfo;
     move-result-object v1
     if-eqz v1, :snapdragon_legacy_extractor
-    invoke-virtual {{v1}}, Lcom/snapdragon/extractor/pluginlib/models/VideoInfo;->isValid()Z
+    invoke-virtual {{v1}}, Lcom/snaptube/extractor/pluginlib/models/VideoInfo;->isValid()Z
     move-result v2
     if-eqz v2, :snapdragon_legacy_extractor
     return-object v1
