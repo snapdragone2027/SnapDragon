@@ -63,7 +63,13 @@ jobs:
             test "$status" = "$expected"
           }
           check "/health" "200"
-          check "/api/app/config" "200"
+          config="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/api/app/config")"
+          echo "$config" | jq -e '.endpoints.video_extract == "/api/app/video/extract" and .endpoints.video_download == "/api/app/video/download" and .endpoints.audio_download == "/api/app/video/audio" and .capabilities.video_extraction == true and .capabilities.video_stream_proxy == true' >/dev/null
+          echo "Customer config advertises all three Railway proxy endpoints."
           check "/api/app/video/extract?id=bad" "400"
           check "/api/app/video/download?id=bad&quality=720p" "400"
           check "/api/app/video/audio?id=bad" "400"
+          check "/api/app/video/download?id=BaW_jenozKc&quality=not-a-quality" "400"
+          video="$(curl --connect-timeout 15 --max-time 45 -fsS "$BASE/api/app/video/extract?id=BaW_jenozKc")"
+          echo "$video" | jq -e --arg base "$BASE" '.id == "BaW_jenozKc" and (.formats | length > 0) and all(.formats[]; (.url | startswith($base + "/api/app/video/download?")))' >/dev/null
+          echo "Railway extraction authenticated and returned Worker-only download URLs."
