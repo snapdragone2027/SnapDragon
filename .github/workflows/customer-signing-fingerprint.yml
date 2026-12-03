@@ -13,24 +13,39 @@ jobs:
   fingerprint:
     runs-on: ubuntu-latest
     steps:
-      - name: Install Android APK signing verifier
+      - name: Locate Android APK signing verifier
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y apksigner
-          command -v apksigner
+          ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "$APKSIGNER" ]; then
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            test -x "$SDKMANAGER" || { echo "::error::Android sdkmanager is unavailable"; exit 1; }
+            yes | "$SDKMANAGER" --licenses >/dev/null
+            "$SDKMANAGER" --install "build-tools;35.0.0"
+            APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          fi
+          test -x "$APKSIGNER" || { echo "::error::apksigner was not installed"; exit 1; }
+          echo "APKSIGNER=$APKSIGNER" >> "$GITHUB_ENV"
 
-      - name: Download published customer APK
+      - name: Download latest published customer APK
+        shell: bash
         run: |
+          set -euo pipefail
+          RELEASE_TAG="$(curl --fail --silent --show-error --location https://api.github.com/repos/xo6000/SnapDragon-Releases/releases/latest | jq -r '.tag_name')"
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+$ ]] || { echo "::error::Unexpected latest release tag: $RELEASE_TAG"; exit 1; }
           curl --fail --location --retry 3 \
-            "https://github.com/xo6000/SnapDragon-Releases/releases/download/v76571527/snapdragon_signed.apk" \
+            "https://github.com/xo6000/SnapDragon-Releases/releases/latest/download/snapdragon_signed.apk" \
             --output snapdragon_signed.apk
           test -s snapdragon_signed.apk
+          echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
 
-      - name: Extract signing certificate SHA-256
+      - name: Extract and verify signing certificate SHA-256
+        shell: bash
         run: |
-          apksigner verify --verbose --print-certs snapdragon_signed.apk | tee signing-certificate.txt
+          set -euo pipefail
+          "$APKSIGNER" verify --verbose --print-certs snapdragon_signed.apk | tee signing-certificate.txt
           DIGEST="$(sed -n 's/.*certificate SHA-256 digest: //p' signing-certificate.txt | head -n 1)"
           if [ -z "$DIGEST" ]; then
             echo "::error::Could not extract the APK signing certificate SHA-256 digest."
@@ -39,10 +54,10 @@ jobs:
           {
             echo "## SnapDragon customer APK signing certificate"
             echo
-            echo "- Release: v76571527"
+            echo "- Release: $RELEASE_TAG"
             echo "- Package: com.snapdragon.customer"
             echo "- SHA-256: `$DIGEST`"
             echo
-            echo "This fingerprint is read from the published customer APK; no keystore password or private key is exposed."
+            echo "Fingerprint extracted from the published APK certificate. No keystore password or private key is exposed."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "SHA-256: $DIGEST"
