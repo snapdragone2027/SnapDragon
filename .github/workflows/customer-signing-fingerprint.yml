@@ -13,28 +13,24 @@ jobs:
   fingerprint:
     runs-on: ubuntu-latest
     steps:
-      - name: Locate preinstalled apksigner
-        id: tools
+      - name: Install Android APK signing verifier
         shell: bash
         run: |
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner 2>/dev/null | sort -V | tail -n 1)"
-          if [ -z "$APKSIGNER" ]; then
-            echo "::error::No preinstalled apksigner found in the GitHub runner Android SDK."
-            exit 1
-          fi
-          echo "path=$APKSIGNER" >> "$GITHUB_OUTPUT"
-          echo "Using $APKSIGNER"
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apksigner
+          command -v apksigner
 
       - name: Download published customer APK
         run: |
           curl --fail --location --retry 3 \
-            "https://github.com/xo6000/SnapDragon-Releases/releases/download/v76571526/snapdragon_signed.apk" \
+            "https://github.com/xo6000/SnapDragon-Releases/releases/download/v76571527/snapdragon_signed.apk" \
             --output snapdragon_signed.apk
           test -s snapdragon_signed.apk
 
       - name: Extract signing certificate SHA-256
         run: |
-          "${{ steps.tools.outputs.path }}" verify --verbose --print-certs snapdragon_signed.apk | tee signing-certificate.txt
+          apksigner verify --verbose --print-certs snapdragon_signed.apk | tee signing-certificate.txt
           DIGEST="$(sed -n 's/.*certificate SHA-256 digest: //p' signing-certificate.txt | head -n 1)"
           if [ -z "$DIGEST" ]; then
             echo "::error::Could not extract the APK signing certificate SHA-256 digest."
@@ -43,7 +39,7 @@ jobs:
           {
             echo "## SnapDragon customer APK signing certificate"
             echo
-            echo "- Release: v76571526"
+            echo "- Release: v76571527"
             echo "- Package: com.snapdragon.customer"
             echo "- SHA-256: `$DIGEST`"
             echo
