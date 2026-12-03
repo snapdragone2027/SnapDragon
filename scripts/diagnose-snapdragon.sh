@@ -61,6 +61,39 @@ for rel in \
   src=$(find "$OUT/original"/smali* -path "*/$rel" -print -quit)
   if [ -n "$src" ]; then cp --parents "$src" "$OUT/source"; fi
 done
+# Preserve the complete YouTube entry-point screens; these contain the actual
+# format-selection and download-start wiring that must be traced before integration.
+mkdir -p "$OUT/source/youtube-entry-points"
+for rel in \
+  'com/snaptube/plugin/extension/nonlifecycle/BaseSingleContentFragment.smali' \
+  'com/snaptube/plugin/extension/nonlifecycle/youtube/YoutubeContentFragment.smali' \
+  'com/snaptube/plugin/extension/nonlifecycle/youtube/YoutubeAllFormatFragment.smali'; do
+  src=$(find "$OUT/original"/smali* -path "*/$rel" -print -quit)
+  if [ -n "$src" ]; then
+    cp --parents "$src" "$OUT/source/youtube-entry-points"
+    echo "Preserved YouTube entry point: $src"
+  else
+    echo "WARNING: YouTube entry point not found: $rel"
+  fi
+done
+
+# Build a focused inventory of classes involved in video metadata, format
+# selection, extractor/network requests, and download dispatch. Keep complete
+# source for the matched classes so call chains can be verified, not guessed.
+{
+  echo "=== Focused YouTube extraction / format / request class inventory ==="
+  grep -RIlE 'youtube\.com/watch|youtubei/v1|googlevideo\.com|VideoInfo|videoInfo|VideoFormat|videoFormat|FormatList|formatList|extractor|Extractor|DownloadRequest|downloadRequest|DownloadUrl|downloadUrl|AppCoordinatorUtil;->s\(' "$OUT/original"/smali* --include='*.smali' 2>/dev/null | sort -u || true
+} > "$OUT/YOUTUBE_EXTRACTION_CLASS_INVENTORY.txt"
+
+mkdir -p "$OUT/source/youtube-extraction-candidates"
+count=0
+while IFS= read -r src; do
+  [ -f "$src" ] || continue
+  cp --parents "$src" "$OUT/source/youtube-extraction-candidates"
+  count=$((count + 1))
+done < <(grep -RIlE 'youtube\.com/watch|youtubei/v1|googlevideo\.com|VideoInfo|videoInfo|VideoFormat|videoFormat|FormatList|formatList|extractor|Extractor|DownloadRequest|downloadRequest|DownloadUrl|downloadUrl|AppCoordinatorUtil;->s\(' "$OUT/original"/smali* --include='*.smali' 2>/dev/null | sort -u)
+echo "Preserved focused extraction candidate classes: $count"
+
 find "$OUT/original" -path '*/AndroidManifest.xml' -exec cp {} "$OUT/AndroidManifest.original.xml" \;
 find "$OUT/original/res" -type f \( -name '*.xml' \) | grep -E 'layout|values' | while read -r f; do
   if grep -qE 'check_for_updates|about_update_up_to_date|about_dialog_version' "$f"; then
