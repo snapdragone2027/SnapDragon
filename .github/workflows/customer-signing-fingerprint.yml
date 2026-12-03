@@ -56,7 +56,7 @@ jobs:
             echo
             echo "- Release: $RELEASE_TAG"
             echo "- Package: com.snapdragon.customer"
-            echo "- SHA-256: `$DIGEST`"
+            echo "- SHA-256: \`$DIGEST\`"
             echo
             echo "Fingerprint extracted from the published APK certificate. No keystore password or private key is exposed."
           } >> "$GITHUB_STEP_SUMMARY"
