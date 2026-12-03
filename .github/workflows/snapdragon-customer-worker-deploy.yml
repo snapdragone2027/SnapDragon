@@ -69,7 +69,7 @@ jobs:
           check "/api/app/video/extract?id=bad" "400"
           check "/api/app/video/download?id=bad&quality=720p" "400"
           check "/api/app/video/audio?id=bad" "400"
-          check "/api/app/video/download?id=BaW_jenozKc&quality=not-a-quality" "400"
-          video="$(curl --connect-timeout 15 --max-time 45 -fsS "$BASE/api/app/video/extract?id=BaW_jenozKc")"
-          echo "$video" | jq -e --arg base "$BASE" '.id == "BaW_jenozKc" and (.formats | length > 0) and all(.formats[]; (.url | startswith($base + "/api/app/video/download?")))' >/dev/null
+          check "/api/app/video/download?id=aqz-KE-bpKQ&quality=not-a-quality" "400"
+          video="$(curl --connect-timeout 15 --max-time 45 -fsS "$BASE/api/app/video/extract?id=aqz-KE-bpKQ")"
+          echo "$video" | jq -e --arg base "$BASE" '.id == "aqz-KE-bpKQ" and (.formats | length > 0) and all(.formats[]; (.url | startswith($base + "/api/app/video/download?")))' >/dev/null
           echo "Railway extraction authenticated and returned Worker-only download URLs."
