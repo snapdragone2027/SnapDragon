@@ -1,0 +1,68 @@
+name: SnapDragon Customer Worker Deploy
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "cloudflare/platform/src/**"
+      - "cloudflare/platform/wrangler.customer.toml"
+      - "cloudflare/platform/package.json"
+      - ".github/workflows/snapdragon-customer-worker-deploy.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: snapdragon-customer-worker-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_ACCOUNT_ID: cef651ec4e60b143acc3066a3ffdb7af
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    defaults:
+      run:
+        working-directory: cloudflare/platform
+    steps:
+      - name: Check deployment credentials
+        shell: bash
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN}" ]; then
+            echo "::error::Repository secret CLOUDFLARE_API_TOKEN is missing."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Type-check Worker
+        run: npm run typecheck
+      - name: Validate customer Worker bundle
+        run: npx wrangler deploy --dry-run --config wrangler.customer.toml
+      - name: Deploy SnapDragon customer Worker
+        run: npx wrangler deploy --config wrangler.customer.toml
+      - name: Verify customer Worker and video proxy guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://snapdragon.bbtt77290.workers.dev"
+          check() {
+            local path="$1" expected="$2" body status
+            body="$(mktemp)"
+            status="$(curl --connect-timeout 15 --max-time 30 -sS -o "$body" -w '%{http_code}' "$BASE$path")"
+            printf '%s -> HTTP %s | %s\n' "$path" "$status" "$(cat "$body")"
+            rm -f "$body"
+            test "$status" = "$expected"
+          }
+          check "/health" "200"
+          check "/api/app/config" "200"
+          check "/api/app/video/extract?id=bad" "400"
+          check "/api/app/video/download?id=bad&quality=720p" "400"
+          check "/api/app/video/audio?id=bad" "400"
