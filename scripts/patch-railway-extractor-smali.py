@@ -70,10 +70,10 @@ hook = f"""    invoke-virtual {{p1}}, {request_descriptor}->n()Ljava/lang/String
     :try_start_snapdragon_railway
     new-instance v1, Lorg/json/JSONObject;
     invoke-direct {{v1, v0}}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
-    invoke-static {{v1}}, Lcom/snaptube/extractor/pluginlib/models/VideoInfo;->fromJson(Lorg/json/JSONObject;)Lcom/snapdragon/extractor/pluginlib/models/VideoInfo;
+    invoke-static {{v1}}, Lcom/snapdragon/extractor/pluginlib/models/VideoInfo;->fromJson(Lorg/json/JSONObject;)Lcom/snapdragon/extractor/pluginlib/models/VideoInfo;
     move-result-object v1
     if-eqz v1, :snapdragon_legacy_extractor
-    invoke-virtual {{v1}}, Lcom/snaptube/extractor/pluginlib/models/VideoInfo;->isValid()Z
+    invoke-virtual {{v1}}, Lcom/snapdragon/extractor/pluginlib/models/VideoInfo;->isValid()Z
     move-result v2
     if-eqz v2, :snapdragon_legacy_extractor
     return-object v1
@@ -85,6 +85,11 @@ hook = f"""    invoke-virtual {{p1}}, {request_descriptor}->n()Ljava/lang/String
 """
 
 insert_at = locals_match.end()
+if "Lcom/snaptube/extractor/pluginlib/models/VideoInfo;" in hook:
+    raise SystemExit("Legacy VideoInfo namespace remains in Railway extraction hook")
+if hook.count("Lcom/snapdragon/extractor/pluginlib/models/VideoInfo;") != 2:
+    raise SystemExit("Railway extraction hook VideoInfo descriptors failed validation")
+
 method = method[:insert_at] + "\n\n" + hook + method[insert_at:]
 path.write_text(source[:start] + method + source[end:], encoding="utf-8")
 print(
