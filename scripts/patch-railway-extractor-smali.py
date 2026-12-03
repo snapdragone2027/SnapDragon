@@ -87,7 +87,7 @@ hook = f"""    invoke-virtual {{p1}}, {request_descriptor}->n()Ljava/lang/String
 insert_at = locals_match.end()
 if "Lcom/snaptube/extractor/pluginlib/models/VideoInfo;" in hook:
     raise SystemExit("Legacy VideoInfo namespace remains in Railway extraction hook")
-if hook.count("Lcom/snapdragon/extractor/pluginlib/models/VideoInfo;") != 2:
+if hook.count("Lcom/snapdragon/extractor/pluginlib/models/VideoInfo;") != 3:
     raise SystemExit("Railway extraction hook VideoInfo descriptors failed validation")
 
 method = method[:insert_at] + "\n\n" + hook + method[insert_at:]
