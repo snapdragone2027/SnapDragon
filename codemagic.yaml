@@ -1,0 +1,106 @@
+workflows:
+  snapdragon-customer-apk:
+    name: SnapDragon Customer APK
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      java: 17
+      groups:
+        - snapdragon_signing
+      vars:
+        SNAPDRAGON_API_BASE_URL: https://snapdragon.bbtt77290.workers.dev
+        SNAPDRAGON_PACKAGE_NAME: com.snapdragon.customer
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+          source: true
+    scripts:
+      - name: Build and sign SnapDragon APK
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+
+          # Never create a throwaway signing key: every customer release must use
+          # the persistent signing identity configured in Codemagic secrets.
+          for name in KEYSTORE_B64 KEYSTORE_PASS KEY_ALIAS KEY_PASS; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing required Codemagic secret: $name"
+              echo "Create the snapdragon_signing variable group and add all four signing values as Secret variables."
+              exit 1
+            fi
+          done
+
+          echo "=== Validate SnapDragon backend ==="
+          curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/health" | jq -e '.status == "ok"' >/dev/null
+          curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/config" | jq -e --arg base "$SNAPDRAGON_API_BASE_URL" '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and .api_base_url == $base' >/dev/null
+          curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/release" | jq -e '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and (.version | test("^v[0-9]+$"))' >/dev/null
+
+          echo "=== Configure Java and Android SDK ==="
+          if ! /usr/libexec/java_home -v 17 >/dev/null 2>&1; then
+            brew install openjdk@17
+          fi
+          export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version
+
+          : "${ANDROID_SDK_ROOT:=$HOME/Library/Android/sdk}"
+          export ANDROID_SDK_ROOT
+          export ANDROID_HOME="$ANDROID_SDK_ROOT"
+          SDKMANAGER="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -path '*/bin/sdkmanager' 2>/dev/null | sort | tail -n 1)"
+          if [[ -z "$SDKMANAGER" ]]; then
+            echo "::error::Android sdkmanager was not found under $ANDROID_SDK_ROOT/cmdline-tools"
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "build-tools;35.0.0" "platforms;android-35"
+          export PATH="$ANDROID_SDK_ROOT/build-tools/35.0.0:$ANDROID_SDK_ROOT/platform-tools:$PATH"
+
+          echo "=== Install APK build dependencies ==="
+          curl -fsSL https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o apktool.jar
+          export APKTOOL_JAR="$PWD/apktool.jar"
+          python3 -m venv .codemagic-venv
+          source .codemagic-venv/bin/activate
+          python -m pip install --upgrade pip
+          python -m pip install Pillow
+
+          echo "=== Assemble and verify source APK ==="
+          bash assemble-apk.sh
+
+          echo "=== Resolve current public release version ==="
+          RELEASE_TAG="$(curl -fsSL https://api.github.com/repos/xo6000/SnapDragon-Releases/releases/latest | jq -r '.tag_name')"
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+$ ]]; then
+            echo "::error::Latest public release tag is not numeric: $RELEASE_TAG"
+            exit 1
+          fi
+          export SNAPDRAGON_VERSION_CODE="${RELEASE_TAG#v}"
+          export SNAPDRAGON_VERSION_NAME="$RELEASE_TAG"
+          echo "Building customer APK version $RELEASE_TAG"
+
+          echo "=== Patch SnapDragon APK ==="
+          bash patch.sh
+
+          echo "=== Verify package identity and APK structure ==="
+          aapt dump badging unsigned_snapdragon.apk | tee customer-badging.txt
+          grep -q "^package: name='com.snapdragon.customer'" customer-badging.txt
+          grep -q "application-label:'SnapDragon'" customer-badging.txt
+          unzip -t unsigned_snapdragon.apk >/dev/null
+
+          echo "=== Sign with persistent customer key ==="
+          bash sign.sh unsigned_snapdragon.apk
+          apksigner verify --verbose --print-certs snapdragon_signed.apk
+          ACTUAL_VERSION="$(aapt dump badging snapdragon_signed.apk | sed -n "s/.*versionCode='\\([0-9]*\\)'.*/\\1/p" | head -n 1)"
+          test "$ACTUAL_VERSION" = "$SNAPDRAGON_VERSION_CODE"
+
+          echo "=== Build complete ==="
+          ls -lh snapdragon_signed.apk
+    artifacts:
+      - snapdragon_signed.apk
+      - customer-badging.txt
+      - force_update_diagnostic.txt
+      - force_update_flow_diagnostic.txt
+      - about_page_audit.txt
+      - url_inventory.txt
+      - reports/*.txt
