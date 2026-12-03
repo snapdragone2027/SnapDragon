@@ -102,12 +102,13 @@ public final class RailwayVideoExtractor {
             if (formats.length() == 0) return null;
 
             JSONObject videoInfo = new JSONObject();
-            videoInfo.put("title", upstream.optString("title", id));
+            String title = upstream.optString("title", id);
+            videoInfo.put("title", title);
             videoInfo.put("thumbnailUrl", upstream.optString("thumbnailUrl", ""));
             videoInfo.put("durationInSecond", upstream.optLong("duration", 0));
             videoInfo.put("source", pageUrl);
             videoInfo.put("extractorType", "SnapDragonRailway");
-            videoInfo.put("titleExtracted", false);
+            videoInfo.put("titleExtracted", !title.equals(id));
             videoInfo.put("formats", formats);
             videoInfo.put("allFormats", formats);
             return videoInfo.toString();
