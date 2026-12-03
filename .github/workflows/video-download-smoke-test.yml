@@ -1,0 +1,80 @@
+name: SnapDragon Video Download Smoke Test
+
+on:
+  push:
+    paths:
+      - ".github/workflows/video-download-smoke-test.yml"
+  workflow_dispatch:
+    inputs:
+      video_id:
+        description: Public YouTube video ID for the end-to-end test
+        required: false
+        default: "aqz-KE-bpKQ"
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Test Cloudflare extraction, MP4 download, and MP3 conversion
+        env:
+          VIDEO_ID: ${{ inputs.video_id || 'aqz-KE-bpKQ' }}
+          WORKER: https://snapdragon.bbtt77290.workers.dev
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import urllib.request
+          import urllib.error
+
+          worker = os.environ["WORKER"].rstrip("/")
+          video_id = os.environ["VIDEO_ID"]
+          if len(video_id) != 11:
+              raise SystemExit("VIDEO_ID must be an 11-character YouTube ID")
+
+          def get(url, headers=None, timeout=600):
+              req = urllib.request.Request(url, headers=headers or {})
+              return urllib.request.urlopen(req, timeout=timeout)
+
+          print("1. Checking Cloudflare health...")
+          with get(worker + "/health", timeout=20) as response:
+              print("Cloudflare health:", response.status, response.read(1000).decode("utf-8", "replace"))
+              assert response.status == 200
+
+          print("2. Requesting video metadata through Cloudflare -> Railway...")
+          with get(worker + "/api/app/video/extract?id=" + video_id, timeout=90) as response:
+              payload = json.loads(response.read().decode("utf-8"))
+              assert response.status == 200
+          formats = payload.get("formats") or []
+          assert formats, "Extractor returned no supported video formats"
+          assert payload.get("audio_url", "").startswith(worker + "/api/app/video/audio?")
+          print("Extracted title:", payload.get("title"))
+          print("Available qualities:", ", ".join(x.get("quality", "?") for x in formats))
+          print("Audio proxy URL present: yes")
+
+          preferred = next((x for x in formats if x.get("quality") == "360p"), formats[-1])
+          video_url = preferred.get("url", "")
+          assert video_url.startswith(worker + "/api/app/video/download?")
+          print("3. Testing actual MP4 generation and streaming:", preferred.get("quality"))
+          with get(video_url, headers={"Range": "bytes=0-2047"}, timeout=900) as response:
+              chunk = response.read(2048)
+              content_type = response.headers.get("Content-Type", "")
+              print("MP4 response:", response.status, content_type, "bytes received:", len(chunk))
+              assert response.status in (200, 206), "MP4 endpoint returned an unexpected status"
+              assert content_type.startswith("video/mp4"), "MP4 endpoint returned wrong Content-Type"
+              assert len(chunk) > 0, "MP4 endpoint returned an empty body"
+
+          print("4. Testing actual MP3 conversion and streaming...")
+          with get(payload["audio_url"], headers={"Range": "bytes=0-2047"}, timeout=900) as response:
+              chunk = response.read(2048)
+              content_type = response.headers.get("Content-Type", "")
+              print("MP3 response:", response.status, content_type, "bytes received:", len(chunk))
+              assert response.status in (200, 206), "MP3 endpoint returned an unexpected status"
+              assert content_type.startswith("audio/mpeg"), "MP3 endpoint returned wrong Content-Type"
+              assert len(chunk) > 0, "MP3 endpoint returned an empty body"
+
+          print("PASS: Cloudflare -> Railway extraction, MP4 download, and MP3 conversion all worked.")
+          PY
