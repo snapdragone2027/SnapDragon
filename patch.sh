@@ -290,6 +290,7 @@ python3 scripts/rename-first-party-snapdragon-classes.py "$WORK_DIR"
 
 # Route YouTube extraction through the server-side Railway proxy while preserving the native downloader.
 python3 scripts/patch-railway-extractor-smali.py "$WORK_DIR"
+# The helper is injected as a separate multidex entry after Apktool assembles the base APK.
 
 # Align PhoenixApplication and any remaining customer manifest references with the renamed namespace.
 sed -i 's/com\.snapdragon\.premium\.app\.PhoenixApplication/com.snapdragon.customer.app.PhoenixApplication/g' "$WORK_DIR/AndroidManifest.xml"
