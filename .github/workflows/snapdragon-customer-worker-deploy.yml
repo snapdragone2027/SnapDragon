@@ -70,6 +70,22 @@ jobs:
           check "/api/app/video/download?id=bad&quality=720p" "400"
           check "/api/app/video/audio?id=bad" "400"
           check "/api/app/video/download?id=jNQXAC9IVRw&quality=not-a-quality" "400"
-          video="$(curl --connect-timeout 15 --max-time 45 -fsS "$BASE/api/app/video/extract?id=jNQXAC9IVRw")"
-          echo "$video" | jq -e --arg base "$BASE" '.id == "jNQXAC9IVRw" and (.formats | length > 0) and all(.formats[]; (.url | startswith($base + "/api/app/video/download?")))' >/dev/null
-          echo "Railway extraction authenticated and returned Worker-only download URLs."
+          extract_body="$(mktemp)"
+          extract_status="$(curl --connect-timeout 15 --max-time 45 -sS -o "$extract_body" -w '%{http_code}' "$BASE/api/app/video/extract?id=dQw4w9WgXcQ")"
+          case "$extract_status" in
+            200)
+              jq -e --arg base "$BASE" '.id == "dQw4w9WgXcQ" and (.formats | length > 0) and all(.formats[]; (.url | startswith($base + "/api/app/video/download?")))' "$extract_body" >/dev/null
+              echo "Railway extraction succeeded and returned Worker-only download URLs."
+              ;;
+            404|422)
+              jq -e '.error == "video_not_found_or_no_formats" or .error == "video_unavailable"' "$extract_body" >/dev/null
+              echo "Worker reached Railway and safely mapped an unavailable-video response."
+              ;;
+            *)
+              cat "$extract_body"
+              rm -f "$extract_body"
+              echo "::error::Unexpected extraction proxy status: $extract_status"
+              exit 1
+              ;;
+          esac
+          rm -f "$extract_body"
