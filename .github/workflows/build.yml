@@ -17,6 +17,8 @@ on:
       - "admin-android/**"
       - ".github/workflows/cloudflare-platform-ci.yml"
       - ".github/workflows/snapdragon-cloudflare-safe-deploy.yml"
+      - ".github/workflows/snapdragon-customer-worker-deploy.yml"
+      - ".github/workflows/build.yml"
   pull_request:
     branches: [main]
     paths-ignore:
