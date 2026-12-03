@@ -288,6 +288,9 @@ python3 scripts/rename-remaining-snapdragon-namespace.py "$WORK_DIR" reports/nam
 # first-party SnapDragon namespaces plus the app-owned Phoenix logger wrapper.
 python3 scripts/rename-first-party-snapdragon-classes.py "$WORK_DIR"
 
+# Route YouTube extraction through the server-side Railway proxy while preserving the native downloader.
+python3 scripts/patch-railway-extractor-smali.py "$WORK_DIR"
+
 # Align PhoenixApplication and any remaining customer manifest references with the renamed namespace.
 sed -i 's/com\.snapdragon\.premium\.app\.PhoenixApplication/com.snapdragon.customer.app.PhoenixApplication/g' "$WORK_DIR/AndroidManifest.xml"
 sed -i 's/com\.snapdragon\.premium/com.snapdragon.customer/g' "$WORK_DIR/AndroidManifest.xml"
@@ -446,6 +449,7 @@ else
 fi
 bash scripts/inject-github-updater-dex.sh "$OUT_APK"
 bash scripts/inject-snapdragon-ads-dex.sh "$OUT_APK"
+bash scripts/inject-railway-extractor-dex.sh "$OUT_APK"
 test -s "$OUT_APK"
 unzip -t "$OUT_APK" >/dev/null
 echo "Built unsigned SnapDragon customer APK: $OUT_APK"
