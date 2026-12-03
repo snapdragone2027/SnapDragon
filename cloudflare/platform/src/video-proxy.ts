@@ -67,7 +67,7 @@ async function callExtractor(path: string, env: Env, request?: Request): Promise
       method: "GET",
       headers,
       redirect: "manual",
-      signal: AbortSignal.timeout(path.startsWith("/extract") ? 35_000 : 180_000)
+      signal: AbortSignal.timeout(path.startsWith("/extract") ? 35_000 : 600_000)
     });
   } catch {
     return json({ error: "extractor_unreachable" }, 502);
@@ -93,7 +93,12 @@ export async function handleVideoProxy(request: Request, env: Env, url: URL): Pr
     if (!payload || typeof payload !== "object" || !Array.isArray((payload as { formats?: unknown }).formats)) {
       return json({ error: "invalid_extractor_response" }, 502);
     }
-    const data = payload as { formats: Array<{ quality?: unknown; [key: string]: unknown }> };
+    const data = payload as {
+      title?: unknown;
+      thumbnailUrl?: unknown;
+      duration?: unknown;
+      formats: Array<{ quality?: unknown; [key: string]: unknown }>;
+    };
     const formats = data.formats.flatMap((format) => {
       if (typeof format.quality !== "string" || !QUALITY_RE.test(format.quality)) return [];
       return [{
@@ -105,6 +110,9 @@ export async function handleVideoProxy(request: Request, env: Env, url: URL): Pr
     if (!formats.length) return json({ error: "no_supported_formats" }, 404);
     return json({
       id,
+      title: typeof data.title === "string" ? data.title : id,
+      thumbnailUrl: typeof data.thumbnailUrl === "string" ? data.thumbnailUrl : "",
+      duration: typeof data.duration === "number" && Number.isFinite(data.duration) ? data.duration : 0,
       formats,
       audio_url: `${url.origin}/api/app/video/audio?id=${encodeURIComponent(id)}`
     }, 200, { "Cache-Control": "private, max-age=30" });
