@@ -62,7 +62,7 @@ if "RailwayVideoExtractor;->extract" in method:
         r".*?\n    :snapdragon_legacy_extractor\n",
         re.S,
     )
-    method, replacements = old_hook.subn("\n    :snapdragon_legacy_extractor\n", method, count=1)
+    method, replacements = old_hook.subn("\n", method, count=1)
     if replacements != 1:
         raise SystemExit("Could not safely replace the previous Railway hook.")
 
