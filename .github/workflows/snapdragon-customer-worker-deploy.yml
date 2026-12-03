@@ -30,6 +30,7 @@ jobs:
         working-directory: cloudflare/platform
     steps:
       - name: Check deployment credentials
+        working-directory: .
         shell: bash
         run: |
           if [ -z "${CLOUDFLARE_API_TOKEN}" ]; then
