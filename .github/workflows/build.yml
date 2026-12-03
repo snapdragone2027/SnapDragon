@@ -229,6 +229,8 @@ jobs:
               dex = [n for n in names if re.fullmatch(r"classes([0-9]+)?[.]dex", n)]
               if not any(b"GitHubUpdater" in z.read(n) for n in dex):
                   raise SystemExit("GitHubUpdater code is not present in APK DEX")
+              if not any(b"RailwayVideoExtractor" in z.read(n) for n in dex):
+                  raise SystemExit("SnapDragon Railway extractor code is not present in APK DEX")
           print("Package, SnapDragon wordmark, Firebase project, and updater checks passed.")
           PY
 
