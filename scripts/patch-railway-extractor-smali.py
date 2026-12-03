@@ -24,7 +24,7 @@ if len(class_matches) != 1:
 
 path, source = class_matches[0]
 method_pattern = re.compile(
-    r"(?m)^(\.method\s+[^\n]*?\sD\()([^\n)]*)(\)(L[^;]*VideoInfo;)\s*$"
+    r"(?m)^(\.method\s+[^\n]*?\sD\()([^\n)]*)(\))(L[^;\n]*VideoInfo;)\s*$"
 )
 matches = list(method_pattern.finditer(source))
 if len(matches) != 1:
