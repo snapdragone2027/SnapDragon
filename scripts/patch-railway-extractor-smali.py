@@ -16,7 +16,7 @@ class_matches = []
 for tree in root.glob("smali*"):
     for path in tree.rglob("*.smali"):
         source = path.read_text(encoding="utf-8")
-        if re.search(r"(?m)^\\.class\\s+[^\\n]*" + re.escape(descriptor) + r"\\s*$", source):
+        if re.search(r"(?m)^\.class\s+[^\n]*" + re.escape(descriptor) + r"\s*$", source):
             class_matches.append((path, source))
 
 if len(class_matches) != 1:
@@ -24,7 +24,7 @@ if len(class_matches) != 1:
 
 path, source = class_matches[0]
 method_pattern = re.compile(
-    r"(?m)^(\\.method\\s+[^\\n]*?\\sD\\()([^\\n)]*)(\\))(L[^;\\n]*VideoInfo;)\\s*$"
+    r"(?m)^(\.method\s+[^\n]*?\sD\()([^\n)]*)(\))(L[^;\n]*VideoInfo;)\s*$"
 )
 matches = list(method_pattern.finditer(source))
 if len(matches) != 1:
@@ -44,28 +44,29 @@ if not first_param:
     raise SystemExit(f"Could not resolve first D parameter descriptor: {params}")
 request_descriptor = first_param.group(1)
 start = method_match.start()
-end_marker = source.find("\\n.end method", method_match.end())
+end_marker = source.find("\n.end method", method_match.end())
 if end_marker < 0:
     raise SystemExit("BaseVideoUrlExtractor.D is missing .end method")
-end = end_marker + len("\\n.end method")
+end = end_marker + len("\n.end method")
 method = source[start:end]
 
+# Remove a previously injected hook, including the old null/invalid-result
+# branches that silently continued into Snaptube's original extractor.
 if "RailwayVideoExtractor;->extract" in method:
-    print("Existing SnapDragon Railway hook found; replacing it with strict diagnostic hook.")
-    method_without_hook = re.sub(
-        r"(?s)\\n\\s*invoke-virtual \\{p1\\}, .*?\\n    :snapdragon_legacy_extractor\\n",
-        "\\n",
-        method,
-        count=1,
+    old_hook = re.compile(
+        r"\n    invoke-virtual \{p1\}, [^\n]*->n\(\)Ljava/lang/String;\n"
+        r"    move-result-object v0\n"
+        r"    invoke-static \{v0\}, Lcom/snapdragon/extractor/RailwayVideoExtractor;"
+        r"->extract\(Ljava/lang/String;\)Ljava/lang/String;\n"
+        r"    move-result-object v0\n"
+        r".*?\n    :snapdragon_legacy_extractor\n",
+        re.S,
     )
-    if method_without_hook == method:
-        raise SystemExit("Could not safely locate the existing Railway hook for replacement.")
-    method = method_without_hook
-    # Recompute the local-register declaration after removing the old hook.
-    locals_match = re.search(r"(?m)^    \\.locals (\\d+)\\s*$", method)
-else:
-    locals_match = re.search(r"(?m)^    \\.locals (\\d+)\\s*$", method)
+    method, replacements = old_hook.subn("\n    :snapdragon_legacy_extractor\n", method, count=1)
+    if replacements != 1:
+        raise SystemExit("Could not safely replace the previous Railway hook.")
 
+locals_match = re.search(r"(?m)^    \.locals (\d+)\s*$", method)
 if not locals_match:
     raise SystemExit("Could not locate D method local-register declaration")
 if int(locals_match.group(1)) < 3:
@@ -75,9 +76,8 @@ hook = f"""    invoke-virtual {{p1}}, {request_descriptor}->n()Ljava/lang/String
     move-result-object v0
     invoke-static {{v0}}, Lcom/snapdragon/extractor/RailwayVideoExtractor;->extract(Ljava/lang/String;)Ljava/lang/String;
     move-result-object v0
-    # A null result now means a non-YouTube URL only. YouTube failures throw
-    # ExtractionFailure and are routed through BaseVideoUrlExtractor's existing
-    # ExtractResult callback; the old extractor is not used for failed YouTube URLs.
+    # Null is reserved for non-YouTube URLs. Failed YouTube extraction throws
+    # and is converted by the enclosing D method into its normal ExtractResult callback.
     if-eqz v0, :snapdragon_legacy_extractor
 
     :try_start_snapdragon_railway
@@ -121,12 +121,12 @@ if "Lcom/snaptube/extractor/pluginlib/models/VideoInfo;" in hook:
 if hook.count("Lcom/snapdragon/extractor/pluginlib/models/VideoInfo;") != 3:
     raise SystemExit("Railway extraction hook VideoInfo descriptors failed validation")
 
-method = method[:insert_at] + "\\n\\n" + hook + method[insert_at:]
+method = method[:insert_at] + "\n\n" + hook + method[insert_at:]
 source = source[:start] + method + source[end:]
 path.write_text(source, encoding="utf-8")
 print(
     f"Patched strict SnapDragon YouTube extraction hook in {path.relative_to(root)} "
     f"using request descriptor {request_descriptor}"
 )
-print("YouTube failures now stop here and use the existing ExtractResult error callback;")
-print("native fallback remains available only for non-YouTube URLs.")
+print("YouTube failures now stop here and use the existing ExtractResult error callback.")
+print("Native fallback remains available only for non-YouTube URLs.")
