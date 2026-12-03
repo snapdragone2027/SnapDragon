@@ -94,6 +94,35 @@ while IFS= read -r src; do
 done < <(grep -RIlE 'youtube\.com/watch|youtubei/v1|googlevideo\.com|VideoInfo|videoInfo|VideoFormat|videoFormat|FormatList|formatList|extractor|Extractor|DownloadRequest|downloadRequest|DownloadUrl|downloadUrl|AppCoordinatorUtil;->s\(' "$OUT/original"/smali* --include='*.smali' 2>/dev/null | sort -u)
 echo "Preserved focused extraction candidate classes: $count"
 
+# Preserve the concrete extractor bridge and task-to-download-request adapters.
+# These classes are needed to replace only URL extraction while retaining the
+# existing download queue, quality selection, progress, and history pipeline.
+mkdir -p "$OUT/source/extractor-runtime"
+for rel in \
+  'com/snaptube/premium/extractor/BaseVideoUrlExtractor.smali' \
+  'com/snaptube/premium/app/PhoenixApplication.smali' \
+  'com/snaptube/taskManager/task/video/b.smali' \
+  'o/c57.smali' \
+  'o/q59.smali' \
+  'o/fvb.smali' \
+  'o/vg3.smali' \
+  'o/yz6.smali'; do
+  src=$(find "$OUT/original"/smali* -path "*/$rel" -print -quit)
+  if [ -n "$src" ]; then
+    cp --parents "$src" "$OUT/source/extractor-runtime"
+    echo "Preserved extractor runtime class: $src"
+  else
+    echo "NOTE: extractor runtime class not found in original APK: $rel"
+  fi
+done
+# Also preserve any additional classes in the central extractor and video-task
+# packages, because their call signatures may be split across helper classes.
+for package in \
+  'com/snaptube/premium/extractor' \
+  'com/snaptube/taskManager/task/video'; do
+  find "$OUT/original"/smali* -path "*/$package/*.smali" -exec cp --parents {} "$OUT/source/extractor-runtime" \; 2>/dev/null || true
+done
+
 find "$OUT/original" -path '*/AndroidManifest.xml' -exec cp {} "$OUT/AndroidManifest.original.xml" \;
 find "$OUT/original/res" -type f \( -name '*.xml' \) | grep -E 'layout|values' | while read -r f; do
   if grep -qE 'check_for_updates|about_update_up_to_date|about_dialog_version' "$f"; then
