@@ -289,6 +289,7 @@ python3 scripts/rename-remaining-snapdragon-namespace.py "$WORK_DIR" reports/nam
 python3 scripts/rename-first-party-snapdragon-classes.py "$WORK_DIR"
 
 # Route YouTube extraction through the server-side Railway proxy while preserving the native downloader.
+# Railway Smali matcher fix validated in scripts/patch-railway-extractor-smali.py.
 python3 scripts/patch-railway-extractor-smali.py "$WORK_DIR"
 # The helper is injected as a separate multidex entry after Apktool assembles the base APK.
 
