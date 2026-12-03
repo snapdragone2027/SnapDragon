@@ -30,19 +30,22 @@ public final class RailwayVideoExtractor {
      */
     public static String extract(String pageUrl) {
         if (pageUrl == null || pageUrl.trim().length() == 0) {
-            throw fail("INPUT", "The video page URL is empty.");
+            Log.w(TAG, "SKIP reason=EMPTY_PAGE_URL; native extractor remains enabled");
+            return null;
         }
 
         final Uri pageUri;
         try {
             pageUri = Uri.parse(pageUrl);
         } catch (Exception e) {
-            throw fail("INPUT", "The video page URL could not be parsed.", e);
+            Log.w(TAG, "SKIP reason=UNPARSEABLE_PAGE_URL; native extractor remains enabled", e);
+            return null;
         }
 
         String host = pageUri.getHost();
         if (host == null) {
-            throw fail("INPUT", "The video page URL has no hostname.");
+            Log.w(TAG, "SKIP reason=MISSING_HOST; native extractor remains enabled");
+            return null;
         }
         host = host.toLowerCase();
 
