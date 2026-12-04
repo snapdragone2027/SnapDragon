@@ -97,7 +97,12 @@ jobs:
             [ -f "$file" ] || continue
             {
               echo "===== $file ====="
-              awk '
+              case "$file" in
+                */SearchYoutubeAllFragment.smali|*/SearchVideoFragment.smali|*/o/h9.smali)
+                  cat "$file"
+                  ;;
+                *)
+                  awk '
                 /^\.method([[:space:]]|$)/ { method=$0; body=$0; active=1; next }
                 active { body=body "\n" $0 }
                 /^\.end method/ {
@@ -108,7 +113,9 @@ jobs:
                   }
                   active=0; method=""; body=""
                 }
-              ' "$file"
+                  ' "$file"
+                  ;;
+              esac
             } >> "$REPORT"
           done
           echo "===== Layout and resource host identifiers =====" >> "$REPORT"
