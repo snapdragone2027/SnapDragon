@@ -175,7 +175,7 @@ export async function handleAds(request: Request, env: Env, pathname: string, ad
     ).first<{ setting_value: string }>();
     if (setting?.setting_value === "false") return json({ status: "ok", ads: [] });
     const result = await env.DB.prepare(
-      `SELECT campaign_id AS id, title, message, placement, target_url, media_url, media_type, ad_format AS type, priority
+      `SELECT campaign_id AS id, title, message, placement, target_url, media_url, media_type, ad_format AS type, priority, source_type
        FROM platform_ad_campaigns WHERE ${ACTIVE_WHERE} AND source_type = 'first_party'
        ORDER BY priority DESC, created_at ASC LIMIT 100`
     ).all();
