@@ -51,6 +51,15 @@ test -s "$AD_REMOVAL_PATCH" || { echo "Missing integrated ad-removal patch: $AD_
 )
 echo "Integrated SnapDragon ad-removal patch applied."
 
+# Disable the original SnapTube/Falcon ad configuration and callback endpoints.
+OWNER_AD_PATCH="$(dirname "$0")/SNAPDRAGON_OWNER_AD_ENDPOINTS_DISABLE.patch"
+test -s "$OWNER_AD_PATCH" || { echo "Missing legacy ad endpoint disable patch: $OWNER_AD_PATCH" >&2; exit 1; }
+(
+  cd "$WORK_DIR"
+  patch --forward --batch -p1 < "../$OWNER_AD_PATCH"
+)
+echo "Legacy SnapTube/Falcon ad configuration endpoints disabled."
+
 # Apply separate, source-verified SnapDragon Ads Smali patches; keep the integrated patch unchanged.
 python3 scripts/apply-snapdragon-ads-smali-patches.py "$WORK_DIR"
 
@@ -322,58 +331,30 @@ if grep -r -n -E 'staging[.]api[.]snaptube[.]app|api[.]thejeu[.]com|online-confi
 fi
 echo "SnapDragon server URL redirects applied to Smali/XML."
 
-# Redirect PubNative native-ad requests to the SnapDragon Cloudflare Worker.
-# The Worker serves /api/v3/native; preserve the original path and query by replacing
-# only the upstream hostname in the APK's original URL constant.
-PUBNATIVE_SOURCE_HOST="api.pubnative.net"
-PUBNATIVE_WORKER_HOST="snapdragon.bbtt77290.workers.dev"
-PUBNATIVE_BEFORE="$(grep -r -lF "$PUBNATIVE_SOURCE_HOST" "$WORK_DIR"/smali* --include="*.smali" 2>/dev/null | wc -l || true)"
-find "$WORK_DIR"/smali* -name "*.smali" -exec sed -i "s|$PUBNATIVE_SOURCE_HOST|$PUBNATIVE_WORKER_HOST|g" {} \; 2>/dev/null || true
-if grep -r -nF "$PUBNATIVE_SOURCE_HOST" "$WORK_DIR"/smali* --include="*.smali" 2>/dev/null; then
-  echo "PubNative host redirect did not replace every occurrence." >&2
-  exit 1
-fi
-PUBNATIVE_AFTER="$(grep -r -lF "$PUBNATIVE_WORKER_HOST" "$WORK_DIR"/smali* --include="*.smali" 2>/dev/null | wc -l || true)"
-echo "PUBNATIVE_SMALI_FILES_BEFORE_REDIRECT=$PUBNATIVE_BEFORE"
-echo "PUBNATIVE_WORKER_HOST_FILES_AFTER_REDIRECT=$PUBNATIVE_AFTER"
-if [ "$PUBNATIVE_BEFORE" -gt 0 ] && [ "$PUBNATIVE_AFTER" -eq 0 ]; then
-  echo "PubNative redirect verification failed: no rewritten Worker host found." >&2
-  exit 1
-fi
-echo "PubNative /api/v3/native host redirect applied and verified."
-
-# Redirect InMobi API requests to the SnapDragon Worker.
-find apk_work/smali* -name "*.smali" -exec sed -i \
-  's|api\.inmobi\.com|snapdragon.bbtt77290.workers.dev|g' {} \; 2>/dev/null || true
-
-# Redirect Vungle API requests to the SnapDragon Worker.
-find apk_work/smali* -name "*.smali" -exec sed -i \
-  's|api\.vungle\.com|snapdragon.bbtt77290.workers.dev|g' {} \; 2>/dev/null || true
-
-# Redirect Pangle API requests to the SnapDragon Worker.
-find apk_work/smali* -name "*.smali" -exec sed -i \
-  's|mediation-sg\.pangle\.io|snapdragon.bbtt77290.workers.dev|g' {} \; 2>/dev/null || true
-find apk_work/smali* -name "*.smali" -exec sed -i \
-  's|ssdk-sg\.pangle\.io|snapdragon.bbtt77290.workers.dev|g' {} \; 2>/dev/null || true
-
-# Redirect additional discovered ad-network hosts to the SnapDragon Worker.
-# Use find rather than ** globs so every nested Smali directory is covered.
-for host in \
-  'ads.inmobi.com' \
-  'adx.ads.vungle.com' \
-  'api16-access-sg.pangle.io' \
-  'ssdk-va.pangle.io'; do
+# Disable all legacy third-party ad endpoints. SnapDragonAds is the only active ad client.
+# These hosts are deliberately looped back locally; they are not redirected to our Worker,
+# because legacy SDK request paths are not first-party campaign API paths.
+LEGACY_AD_HOSTS=(
+  "api.pubnative.net"
+  "api.inmobi.com"
+  "ads.inmobi.com"
+  "api.vungle.com"
+  "adx.ads.vungle.com"
+  "mediation-sg.pangle.io"
+  "ssdk-sg.pangle.io"
+  "api16-access-sg.pangle.io"
+  "ssdk-va.pangle.io"
+)
+for host in "${LEGACY_AD_HOSTS[@]}"; do
+  escaped="$(printf '%s' "$host" | sed 's/[.]/\\\\./g')"
   before="$(grep -r -lF "$host" "$WORK_DIR"/smali* --include='*.smali' 2>/dev/null | wc -l || true)"
-  find "$WORK_DIR"/smali* -type f -name '*.smali' -exec sed -i "s|$host|snapdragon.bbtt77290.workers.dev|g" {} \; 2>/dev/null
+  find "$WORK_DIR"/smali* -type f -name '*.smali' -exec sed -i "s|$host|127.0.0.1|g" {} ; 2>/dev/null || true
   if grep -r -nF "$host" "$WORK_DIR"/smali* --include='*.smali' 2>/dev/null; then
-    echo "Ad host redirect verification failed: $host remains." >&2
+    echo "Legacy ad endpoint still present after blocking: $host" >&2
     exit 1
   fi
-  after="$(grep -r -lF 'snapdragon.bbtt77290.workers.dev' "$WORK_DIR"/smali* --include='*.smali' 2>/dev/null | wc -l || true)"
-  echo "AD_HOST_REDIRECT=$host FILES_BEFORE=$before WORKER_HOST_FILES_AFTER=$after"
+  echo "LEGACY_AD_HOST_BLOCKED=$host FILES_BEFORE=$before"
 done
-
-
 
 # Pre-build integrity checks: package metadata, class descriptors, and file locations.
 python3 - "$WORK_DIR" <<'PY'
