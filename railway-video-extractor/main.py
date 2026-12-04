@@ -280,11 +280,9 @@ def _file_response(media_url: str, quality: str | None, audio_only: bool):
     try:
         path = _download(media_url, quality, audio_only, temp_dir)
     except yt_dlp.utils.DownloadError as exc:
-        import shutil
         shutil.rmtree(temp_dir, ignore_errors=True)
         raise HTTPException(status_code=422, detail="Video is unavailable or cannot be downloaded") from exc
     except Exception as exc:
-        import shutil
         shutil.rmtree(temp_dir, ignore_errors=True)
         raise HTTPException(status_code=502, detail=str(exc) if "FFmpeg" in str(exc) else "Media processing failed") from exc
     filename = f"snapdragon-media.{'mp3' if audio_only else 'mp4'}"
