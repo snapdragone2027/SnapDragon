@@ -9,7 +9,7 @@ on:
       media_url:
         description: Public media page URL from a website supported by yt-dlp
         required: false
-        default: "https://youtube.com/shorts/crrUfcw-Z9c?si=nG2DjtOjxqw1i_R8"
+        default: "https://youtu.be/w8KL6gjW09E?si=3jagZyMNzY7GLRUC"
 
 permissions:
   contents: read
@@ -21,7 +21,7 @@ jobs:
     steps:
       - name: Test Cloudflare extraction, MP4 download, and MP3 conversion
         env:
-          MEDIA_URL: ${{ inputs.media_url || 'https://youtube.com/shorts/crrUfcw-Z9c?si=nG2DjtOjxqw1i_R8' }}
+          MEDIA_URL: ${{ inputs.media_url || 'https://youtu.be/w8KL6gjW09E?si=3jagZyMNzY7GLRUC' }}
           WORKER: https://snapdragon.bbtt77290.workers.dev
         run: |
           python - <<'PY'
