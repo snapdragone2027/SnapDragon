@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Route YouTube extraction through SnapDragon Cloudflare/Railway without silent YouTube fallback."""
+"""Route supported multi-platform extraction through SnapDragon Cloudflare/Railway."""
 from pathlib import Path
 import re
 import sys
@@ -76,8 +76,8 @@ hook = f"""    invoke-virtual {{p1}}, {request_descriptor}->n()Ljava/lang/String
     move-result-object v0
     invoke-static {{v0}}, Lcom/snapdragon/extractor/RailwayVideoExtractor;->extract(Ljava/lang/String;)Ljava/lang/String;
     move-result-object v0
-    # Null is reserved for non-YouTube URLs. Failed YouTube extraction throws
-    # and is converted by the enclosing D method into its normal ExtractResult callback.
+    # Null means this URL is not handled by the remote extractor; keep the native fallback.
+    # Other remote extraction failures use the existing ExtractResult error callback.
     if-eqz v0, :snapdragon_legacy_extractor
 
     :try_start_snapdragon_railway
@@ -125,8 +125,8 @@ method = method[:insert_at] + "\n\n" + hook + method[insert_at:]
 source = source[:start] + method + source[end:]
 path.write_text(source, encoding="utf-8")
 print(
-    f"Patched strict SnapDragon YouTube extraction hook in {path.relative_to(root)} "
+    f"Patched multi-platform SnapDragon extraction hook in {path.relative_to(root)} "
     f"using request descriptor {request_descriptor}"
 )
-print("YouTube failures now stop here and use the existing ExtractResult error callback.")
-print("Native fallback remains available only for non-YouTube URLs.")
+print("Remote extraction failures use the existing ExtractResult error callback.")
+print("Native fallback remains available when the remote extractor declines a URL.")
