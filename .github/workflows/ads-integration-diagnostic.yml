@@ -117,5 +117,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: snapdragon-ad-integration-diagnostic
-          path: reports/ad-integration-diagnostic.txt
+          path: reports/*.txt
           retention-days: 14
