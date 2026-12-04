@@ -55,7 +55,7 @@ jobs:
             pattern="${spec#*:}"
             {
               echo "===== $label method signatures ====="
-              find "$ROOT"/smali* -path "$pattern" -type f -print -exec grep -nE '^\\.method([[:space:]]|$)' {} \\; 2>/dev/null || true
+              find "$ROOT"/smali* -path "$pattern" -type f -print0 2>/dev/null | while IFS= read -r -d '' file; do grep -nE '^\\.method([[:space:]]|$)' "$file" || true; done
               echo
             } >> "$REPORT"
           done
