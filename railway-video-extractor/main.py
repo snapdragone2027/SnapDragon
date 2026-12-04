@@ -102,9 +102,7 @@ def _youtube_auth_options(client: str) -> dict[str, Any]:
     # Prefer an installed yt-dlp PO Token Provider plugin for automatic refresh.
     po_token = os.getenv("YTDLP_PO_TOKEN", "").strip()
     if po_token:
-        options["extractor_args"] = {
-            "youtube": {"po_token": [f"{client}+{po_token}"]}
-        }
+        options["po_token"] = f"{client}+{po_token}"
     return options
 
 
@@ -120,7 +118,11 @@ def _extract(media_url: str) -> dict[str, Any]:
             "extractor_args": {"youtube": {"player_client": [client]}},
             "http_headers": {"User-Agent": user_agent},
         }
-        ydl_opts.update(_youtube_auth_options(client))
+        auth_options = _youtube_auth_options(client)
+        po_token = auth_options.pop("po_token", None)
+        ydl_opts.update(auth_options)
+        if po_token:
+            ydl_opts["extractor_args"]["youtube"]["po_token"] = [po_token]
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 info = ydl.extract_info(media_url, download=False)
@@ -187,7 +189,11 @@ def _download_once(media_url: str, quality: str | None, audio_only: bool, output
         "extractor_args": {"youtube": {"player_client": [client]}},
         "http_headers": {"User-Agent": user_agent},
     }
-    opts.update(_youtube_auth_options(client))
+    auth_options = _youtube_auth_options(client)
+    po_token = auth_options.pop("po_token", None)
+    opts.update(auth_options)
+    if po_token:
+        opts["extractor_args"]["youtube"]["po_token"] = [po_token]
     if audio_only:
         opts.update({
             "format": "bestaudio/best",
