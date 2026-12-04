@@ -77,6 +77,42 @@ jobs:
           echo "Diagnostic report written to $REPORT"
           cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Extract exact legacy ad placement methods and host references
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="work/apk_decoded"
+          REPORT="reports/ad-placement-methods.txt"
+          : > "$REPORT"
+          for file in \
+            "$ROOT"/smali*/com/snaptube/premium/activity/ExploreActivity.smali \
+            "$ROOT"/smali*/com/snaptube/premium/playback/detail/VideoPlaybackFragment.smali \
+            "$ROOT"/smali*/com/snaptube/premium/fragment/VideoWebViewFragment.smali \
+            "$ROOT"/smali*/com/snaptube/premium/files/downloaded/DownloadedTaskViewModel.smali \
+            "$ROOT"/smali*/com/snaptube/search/view/SearchYoutubeAllFragment.smali \
+            "$ROOT"/smali*/com/snaptube/search/view/SearchVideoFragment.smali; do
+            [ -f "$file" ] || continue
+            {
+              echo "===== $file ====="
+              awk '
+                /^\.method([[:space:]]|$)/ { method=$0; body=$0; active=1; next }
+                active { body=body "\n" $0 }
+                /^\.end method/ {
+                  if (body ~ /AdsPos|AdOldListDelegate|NativeAd|AdView|loadAd|showAd|requestAd|ad_request|VideoPlaybackFragment|ViewGroup|findViewById/) {
+                    print method
+                    print body
+                    print "-----"
+                  }
+                  active=0; method=""; body=""
+                }
+              ' "$file"
+            } >> "$REPORT"
+          done
+          echo "===== Layout and resource host identifiers =====" >> "$REPORT"
+          grep -R -n -i -E 'ad.*(container|banner|native)|((container|banner|native).*ad)' "$ROOT"/res/layout "$ROOT"/res/values 2>/dev/null | head -500 >> "$REPORT" || true
+          echo "Exact placement method report generated." >> "$GITHUB_STEP_SUMMARY"
+          cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload diagnostic report
         uses: actions/upload-artifact@v4
         with:
