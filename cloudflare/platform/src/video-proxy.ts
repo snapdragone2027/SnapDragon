@@ -103,7 +103,7 @@ export async function handleVideoProxy(request: Request, env: Env, url: URL): Pr
   }
   // Keep legacy YouTube-ID requests working while new app builds send the original page URL.
   const mediaQuery = validVideoId(id)
-    ? `id=${encodeURIComponent(id)}`
+    ? `url=${encodeURIComponent("https://www.youtube.com/watch?v=" + id)}`
     : `url=${encodeURIComponent(mediaUrl!)}`;
   const mediaKey = validVideoId(id) ? id! : "media";
 
