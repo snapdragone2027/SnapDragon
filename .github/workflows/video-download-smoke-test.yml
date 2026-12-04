@@ -36,9 +36,24 @@ jobs:
           if not media_url.startswith("https://") or len(media_url) > 2048:
               raise SystemExit("MEDIA_URL must be a valid HTTPS media page URL")
 
+          HEADERS = {
+              "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 SnapDragonSmokeTest/1.0",
+              "Accept": "application/json, video/mp4, audio/mpeg, */*",
+          }
+
           def get(url, headers=None, timeout=600):
-              req = urllib.request.Request(url, headers=headers or {})
-              return urllib.request.urlopen(req, timeout=timeout)
+              request_headers = dict(HEADERS)
+              if headers:
+                  request_headers.update(headers)
+              req = urllib.request.Request(url, headers=request_headers)
+              try:
+                  return urllib.request.urlopen(req, timeout=timeout)
+              except urllib.error.HTTPError as error:
+                  body = error.read(2000).decode("utf-8", "replace")
+                  print("HTTP ERROR:", error.code, error.reason)
+                  print("Response headers:", dict(error.headers.items()))
+                  print("Response body:", body)
+                  raise
 
           print("1. Checking Cloudflare health...")
           with get(worker + "/health", timeout=20) as response:
