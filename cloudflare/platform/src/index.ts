@@ -75,7 +75,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       for (const row of settingRows.results ?? []) appSettings[String(row.setting_key)] = String(row.setting_value);
       const adsEnabled = appSettings.ads_enabled !== "false";
       const appAds = adsEnabled ? (await env.DB.prepare(
-          `SELECT campaign_id AS id, title, ad_format AS type, placement, media_url, media_type, target_url, priority
+          `SELECT campaign_id AS id, title, ad_format AS type, placement, media_url, media_type, target_url, priority, source_type
            FROM platform_ad_campaigns
            WHERE status = 'active'
              AND source_type = 'first_party'
