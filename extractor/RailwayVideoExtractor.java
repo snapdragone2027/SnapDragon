@@ -70,6 +70,11 @@ public final class RailwayVideoExtractor {
 
             stage = "HTTP_STATUS";
             int status = connection.getResponseCode();
+            if (status == HttpURLConnection.HTTP_UNPROCESSABLE_ENTITY) {
+                Log.w(TAG, "FALLBACK reason=SITE_UNSUPPORTED_OR_UNAVAILABLE host=" + host
+                        + "; native extractor may handle this page");
+                return null;
+            }
             if (status != HttpURLConnection.HTTP_OK) {
                 String responseMessage = connection.getResponseMessage();
                 Log.e(TAG, "FAIL stage=HTTP_STATUS status=" + status
