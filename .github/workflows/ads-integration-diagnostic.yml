@@ -89,6 +89,9 @@ jobs:
             "$ROOT"/smali*/com/snaptube/premium/playback/detail/VideoPlaybackFragment.smali \
             "$ROOT"/smali*/com/snaptube/premium/fragment/VideoWebViewFragment.smali \
             "$ROOT"/smali*/com/snaptube/premium/files/downloaded/DownloadedTaskViewModel.smali \
+            "$ROOT"/smali*/com/snaptube/premium/ads/AdOldListDelegate*.smali \
+            "$ROOT"/smali*/com/snaptube/ads/base/AdsPos.smali \
+            "$ROOT"/smali*/o/h9.smali \
             "$ROOT"/smali*/com/snaptube/search/view/SearchYoutubeAllFragment.smali \
             "$ROOT"/smali*/com/snaptube/search/view/SearchVideoFragment.smali; do
             [ -f "$file" ] || continue
