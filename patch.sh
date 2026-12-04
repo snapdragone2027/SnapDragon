@@ -345,16 +345,27 @@ LEGACY_AD_HOSTS=(
   "api16-access-sg.pangle.io"
   "ssdk-va.pangle.io"
 )
-for host in "${LEGACY_AD_HOSTS[@]}"; do
-  escaped="$(printf '%s' "$host" | sed 's/[.]/\\\\./g')"
-  before="$(grep -r -lF "$host" "$WORK_DIR"/smali* --include='*.smali' 2>/dev/null | wc -l || true)"
-  find "$WORK_DIR"/smali* -type f -name '*.smali' -exec sed -i "s|$host|127.0.0.1|g" {} ; 2>/dev/null || true
-  if grep -r -nF "$host" "$WORK_DIR"/smali* --include='*.smali' 2>/dev/null; then
-    echo "Legacy ad endpoint still present after blocking: $host" >&2
-    exit 1
-  fi
-  echo "LEGACY_AD_HOST_BLOCKED=$host FILES_BEFORE=$before"
-done
+python3 - "$WORK_DIR" "${LEGACY_AD_HOSTS[@]}" <<'PY'
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+hosts = sys.argv[2:]
+files = 0
+for path in root.glob("smali*/**/*.smali"):
+    text = path.read_text(encoding="utf-8")
+    original = text
+    for host in hosts:
+        text = text.replace(host, "127.0.0.1")
+    if text != original:
+        path.write_text(text, encoding="utf-8")
+        files += 1
+for host in hosts:
+    remaining = [str(path) for path in root.glob("smali*/**/*.smali") if host in path.read_text(encoding="utf-8")]
+    if remaining:
+        raise SystemExit("Legacy ad endpoint remains: " + host + " in " + ", ".join(remaining[:5]))
+    print("LEGACY_AD_HOST_BLOCKED=" + host)
+print("Legacy ad host block applied; modified Smali files:", files)
+PY
 
 # Pre-build integrity checks: package metadata, class descriptors, and file locations.
 python3 - "$WORK_DIR" <<'PY'
