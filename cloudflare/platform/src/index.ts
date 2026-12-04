@@ -78,6 +78,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           `SELECT campaign_id AS id, title, ad_format AS type, placement, media_url, media_type, target_url, priority
            FROM platform_ad_campaigns
            WHERE status = 'active'
+             AND source_type = 'first_party'
              AND (starts_at IS NULL OR starts_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
              AND (ends_at IS NULL OR ends_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
            ORDER BY priority DESC, created_at ASC LIMIT 100`
