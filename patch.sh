@@ -237,8 +237,9 @@ python3 scripts/rebrand-customer-visible-strings.py "$WORK_DIR"
 python3 scripts/apply-customer-brand-assets.py "$WORK_DIR"
 python3 scripts/rename-customer-namespace.py "$WORK_DIR"
 
-# Repair activity-alias targets after the application namespace migration.
-# Android requires every alias target to match an actual declared activity.
+# Repair and strictly validate activity-alias targets after customer namespace migration.
+# Resolve aliases only to activities actually declared in the manifest, then require
+# every alias to point into the SnapDragon namespace (never the legacy SnapTube namespace).
 python3 - "$WORK_DIR/AndroidManifest.xml" <<'PY'
 import sys
 import xml.etree.ElementTree as ET
@@ -270,23 +271,42 @@ for node in root.iter():
 
 repaired = []
 for alias in aliases:
-    target = resolve(alias.get(android + "targetActivity"))
-    if target in activities:
-        continue
-    simple_name = target.rsplit(".", 1)[-1]
-    candidates = sorted(item for item in activities if item.rsplit(".", 1)[-1] == simple_name)
-    if len(candidates) != 1:
-        raise SystemExit(
-            "Cannot safely resolve activity-alias target "
-            + target + "; matching declared activities: " + repr(candidates)
+    original = alias.get(android + "targetActivity")
+    target = resolve(original)
+    if target not in activities:
+        simple_name = target.rsplit(".", 1)[-1]
+        candidates = sorted(
+            item for item in activities
+            if item.rsplit(".", 1)[-1] == simple_name
+            and item.startswith("com.snapdragon.")
         )
-    alias.set(android + "targetActivity", candidates[0])
-    repaired.append((target, candidates[0]))
+        if len(candidates) != 1:
+            raise SystemExit(
+                "Cannot safely resolve SnapDragon activity-alias target "
+                + str(original) + "; matching declared SnapDragon activities: "
+                + repr(candidates)
+            )
+        target = candidates[0]
+        alias.set(android + "targetActivity", target)
+        repaired.append((original, target))
+
+# Final invariant: every alias resolves to a declared activity in SnapDragon's
+# namespace; no alias may retain the old com.snaptube.premium application namespace.
+validated = 0
+for alias in aliases:
+    target = resolve(alias.get(android + "targetActivity"))
+    if target not in activities:
+        raise SystemExit("activity-alias target is not a declared activity: " + str(target))
+    if target.startswith("com.snaptube.") or target.startswith("com.snaptube/"):
+        raise SystemExit("Legacy SnapTube activity-alias target remains: " + target)
+    if not target.startswith("com.snapdragon."):
+        raise SystemExit("activity-alias target is outside the SnapDragon namespace: " + target)
+    validated += 1
 
 tree.write(path, encoding="utf-8", xml_declaration=True)
 for old, new in repaired:
     print("Repaired activity-alias target:", old, "->", new)
-print("Activity-alias manifest validation passed:", len(aliases), "aliases checked.")
+print("SnapDragon activity-alias validation passed:", validated, "aliases checked.")
 PY
 python3 scripts/rename-customer-modules.py "$WORK_DIR"
 # Migrate all bundled com.snaptube class descriptors/references first, preserving
