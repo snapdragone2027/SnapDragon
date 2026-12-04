@@ -362,6 +362,7 @@ LEGACY_AD_HOSTS=(
   "analytics-tcp.mintegral.net"
   "log-mva.isnssdk.com"
   "api-sdk-callback.falconnet.app"
+  "a.gdfsnt.com"
   "adx.ads.vungle.com"
   "mediation-sg.pangle.io"
   "ssdk-sg.pangle.io"
