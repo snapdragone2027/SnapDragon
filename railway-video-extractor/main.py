@@ -80,19 +80,56 @@ def _check_auth(x_api_key: str | None, authorization: str | None) -> None:
             raise HTTPException(status_code=401, detail="Unauthorized")
 
 
+YOUTUBE_CLIENTS = ("ios", "android", "web")
+YOUTUBE_USER_AGENTS = (
+    "com.google.android.youtube/19.09.37 (Linux; U; Android 14; en_US) gzip",
+    "com.google.android.youtube/18.11.34 (Linux; U; Android 13; en_US) gzip",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+)
+
+
+def _youtube_auth_options(client: str) -> dict[str, Any]:
+    """Optional credentials for content the operator is authorized to access."""
+    options: dict[str, Any] = {}
+    cookies_file = os.getenv("YTDLP_COOKIES_FILE", "").strip()
+    if cookies_file:
+        cookie_path = Path(cookies_file)
+        if cookie_path.is_file():
+            options["cookiefile"] = str(cookie_path)
+        else:
+            logger.warning("YTDLP_COOKIES_FILE is set but the file is not present")
+    # A manually supplied PO Token is video/session-bound and may expire.
+    # Prefer an installed yt-dlp PO Token Provider plugin for automatic refresh.
+    po_token = os.getenv("YTDLP_PO_TOKEN", "").strip()
+    if po_token:
+        options["extractor_args"] = {
+            "youtube": {"po_token": [f"{client}+{po_token}"]}
+        }
+    return options
+
+
 def _extract(media_url: str) -> dict[str, Any]:
-    ydl_opts = {
-        "quiet": True, "no_warnings": True, "skip_download": True,
-        "noplaylist": True, "socket_timeout": 20,
-        "youtube_include_dash_manifest": False,
-        "format": "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
-        "extractor_args": {"youtube": {"player_client": ["default"]}},
-        "http_headers": {
-            "User-Agent": "com.google.android.youtube/17.36.4 (Linux; U; Android 12; GB) gzip"
-        },
-    }
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(media_url, download=False)
+    last_error: Exception | None = None
+    for attempt, client in enumerate(YOUTUBE_CLIENTS):
+        user_agent = YOUTUBE_USER_AGENTS[attempt % len(YOUTUBE_USER_AGENTS)]
+        ydl_opts: dict[str, Any] = {
+            "quiet": True, "no_warnings": True, "skip_download": True,
+            "noplaylist": True, "socket_timeout": 20,
+            "youtube_include_dash_manifest": False,
+            "format": "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
+            "extractor_args": {"youtube": {"player_client": [client]}},
+            "http_headers": {"User-Agent": user_agent},
+        }
+        ydl_opts.update(_youtube_auth_options(client))
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(media_url, download=False)
+            break
+        except yt_dlp.utils.DownloadError as exc:
+            last_error = exc
+            logger.warning("YouTube metadata attempt failed for client=%s", client)
+    else:
+        raise last_error or yt_dlp.utils.DownloadError("No YouTube client succeeded")
 
     formats = []
     for f in info.get("formats", []):
@@ -117,7 +154,7 @@ def _extract(media_url: str) -> dict[str, Any]:
     }
 
 
-def _download(media_url: str, quality: str | None, audio_only: bool, output_dir: str) -> Path:
+def _download_once(media_url: str, quality: str | None, audio_only: bool, output_dir: str, client: str, user_agent: str) -> Path:
     ffmpeg_path = shutil.which("ffmpeg")
     if not ffmpeg_path:
         raise RuntimeError("FFmpeg is not installed on the extractor server")
@@ -147,11 +184,10 @@ def _download(media_url: str, quality: str | None, audio_only: bool, output_dir:
         "socket_timeout": 30, "retries": 3, "fragment_retries": 3,
         "outtmpl": outtmpl, "overwrites": True,
         "ffmpeg_location": ffmpeg_path,
-        "extractor_args": {"youtube": {"player_client": ["default"]}},
-        "http_headers": {
-            "User-Agent": "com.google.android.youtube/17.36.4 (Linux; U; Android 12; GB) gzip"
-        },
+        "extractor_args": {"youtube": {"player_client": [client]}},
+        "http_headers": {"User-Agent": user_agent},
     }
+    opts.update(_youtube_auth_options(client))
     if audio_only:
         opts.update({
             "format": "bestaudio/best",
@@ -211,6 +247,28 @@ def _download(media_url: str, quality: str | None, audio_only: bool, output_dir:
         result.name, result.stat().st_size,
     )
     return result
+
+
+def _download(media_url: str, quality: str | None, audio_only: bool, output_dir: str) -> Path:
+    """Retry supported YouTube clients with distinct User-Agent profiles."""
+    output_path = Path(output_dir)
+    last_error: Exception | None = None
+    for attempt, client in enumerate(YOUTUBE_CLIENTS):
+        user_agent = YOUTUBE_USER_AGENTS[attempt % len(YOUTUBE_USER_AGENTS)]
+        try:
+            logger.info("Trying YouTube download client=%s audio_only=%s", client, audio_only)
+            return _download_once(media_url, quality, audio_only, output_dir, client, user_agent)
+        except yt_dlp.utils.DownloadError as exc:
+            last_error = exc
+            logger.warning("YouTube download attempt failed for client=%s", client)
+            # Remove incomplete artifacts before trying the next client.
+            for item in output_path.iterdir():
+                if item.is_file():
+                    item.unlink(missing_ok=True)
+        except Exception:
+            # Do not mask processing/configuration errors as YouTube client failures.
+            raise
+    raise last_error or yt_dlp.utils.DownloadError("No YouTube download client succeeded")
 
 
 def _file_response(media_url: str, quality: str | None, audio_only: bool):
