@@ -110,7 +110,7 @@ def _extract(media_url: str) -> dict[str, Any]:
     )
     return {
         "id": str(info.get("id") or "media"),
-        "title": info.get("title") or video_id,
+        "title": info.get("title") or str(info.get("id") or "media"),
         "thumbnailUrl": info.get("thumbnail") or "",
         "duration": int(info.get("duration") or 0),
         "formats": formats,
