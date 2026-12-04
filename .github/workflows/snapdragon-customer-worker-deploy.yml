@@ -65,6 +65,12 @@ jobs:
           check "/health" "200"
           config="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/api/app/config")"
           echo "$config" | jq -e '.endpoints.video_extract == "/api/app/video/extract" and .endpoints.video_download == "/api/app/video/download" and .endpoints.audio_download == "/api/app/video/audio" and .capabilities.video_extraction == true and .capabilities.video_stream_proxy == true' >/dev/null
+          ads="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/api/app/ads")"
+          echo "$ads" | jq -e '.status == "ok" and (.ads | type == "array") and all(.ads[]; .source_type == "first_party")' >/dev/null
+          echo "Public ad feed contains only first-party SnapDragon campaigns."
+          config_ads="$(printf '%s' "$config" | jq -c '.ads')"
+          printf '%s' "$config_ads" | jq -e 'type == "array" and all(.[]; .source_type == "first_party")' >/dev/null
+          echo "Customer bootstrap contains only first-party SnapDragon campaigns."
           echo "Customer config advertises all three Railway proxy endpoints."
           check "/api/app/video/extract?id=bad" "400"
           check "/api/app/video/download?id=bad&quality=720p" "400"
