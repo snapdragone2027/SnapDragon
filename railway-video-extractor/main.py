@@ -1,3 +1,4 @@
+import ipaddress
 import logging
 import os
 import re
@@ -5,10 +6,12 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from urllib.parse import quote, urlsplit
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from typing import Any
 
 import yt_dlp
+from yt_dlp.extractor import gen_extractor_classes
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper())
 logger = logging.getLogger("snapdragon.video_extractor")
@@ -17,9 +20,38 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 app = FastAPI(title="SnapDragon Video Extractor", version="1.1.0")
-VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 QUALITY_RE = re.compile(r"^(144|240|360|480|720|1080|1440|2160)p$")
 executor = ThreadPoolExecutor(max_workers=4)
+
+def _validate_media_url(media_url: str) -> str:
+    if not media_url or len(media_url) > 2048:
+        raise HTTPException(status_code=400, detail="Invalid media URL")
+    try:
+        parsed = urlsplit(media_url)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        port = parsed.port
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid media URL") from exc
+    if (parsed.scheme != "https" or not host or parsed.username or parsed.password
+            or port not in (None, 443) or parsed.fragment):
+        raise HTTPException(status_code=400, detail="Only public HTTPS media URLs are accepted")
+    try:
+        address = ipaddress.ip_address(host)
+        if not address.is_global:
+            raise HTTPException(status_code=400, detail="Private network URLs are not allowed")
+        raise HTTPException(status_code=400, detail="IP-address media URLs are not supported")
+    except ValueError:
+        pass
+    if host in {"localhost", "localhost.localdomain"} or host.endswith((".local", ".internal", ".localhost")):
+        raise HTTPException(status_code=400, detail="Private network URLs are not allowed")
+    try:
+        supported = any(cls.ie_key() != "Generic" and cls.suitable(media_url)
+                        for cls in gen_extractor_classes())
+    except Exception:
+        supported = False
+    if not supported:
+        raise HTTPException(status_code=422, detail="This website is not supported by the current extractor")
+    return media_url
 
 
 @app.get("/health")
@@ -48,7 +80,7 @@ def _check_auth(x_api_key: str | None, authorization: str | None) -> None:
             raise HTTPException(status_code=401, detail="Unauthorized")
 
 
-def _extract(video_id: str) -> dict[str, Any]:
+def _extract(media_url: str) -> dict[str, Any]:
     ydl_opts = {
         "quiet": True, "no_warnings": True, "skip_download": True,
         "noplaylist": True, "socket_timeout": 20,
@@ -60,7 +92,7 @@ def _extract(video_id: str) -> dict[str, Any]:
         },
     }
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(f"https://youtube.com/watch?v={video_id}", download=False)
+        info = ydl.extract_info(media_url, download=False)
 
     formats = []
     for f in info.get("formats", []):
@@ -77,7 +109,7 @@ def _extract(video_id: str) -> dict[str, Any]:
         reverse=True,
     )
     return {
-        "id": video_id,
+        "id": str(info.get("id") or "media"),
         "title": info.get("title") or video_id,
         "thumbnailUrl": info.get("thumbnail") or "",
         "duration": int(info.get("duration") or 0),
@@ -85,7 +117,7 @@ def _extract(video_id: str) -> dict[str, Any]:
     }
 
 
-def _download(video_id: str, quality: str | None, audio_only: bool, output_dir: str) -> Path:
+def _download(media_url: str, quality: str | None, audio_only: bool, output_dir: str) -> Path:
     ffmpeg_path = shutil.which("ffmpeg")
     if not ffmpeg_path:
         raise RuntimeError("FFmpeg is not installed on the extractor server")
@@ -145,10 +177,10 @@ def _download(video_id: str, quality: str | None, audio_only: bool, output_dir: 
 
     logger.info(
         "Starting media download: video_id=%s quality=%s audio_only=%s ffmpeg=%s",
-        video_id, quality or "audio", audio_only, ffmpeg_path,
+        "redacted", quality or "audio", audio_only, ffmpeg_path,
     )
     with yt_dlp.YoutubeDL(opts) as ydl:
-        ydl.download([f"https://youtube.com/watch?v={video_id}"])
+        ydl.download([media_url])
 
     # Log names and sizes only; do not log media URLs or request credentials.
     files = sorted((p for p in output_path.iterdir() if p.is_file()), key=lambda p: p.name)
@@ -161,8 +193,7 @@ def _download(video_id: str, quality: str | None, audio_only: bool, output_dir: 
     # Match the requested video ID and final extension instead of assuming a broad *.mp4 glob.
     matches = [
         p for p in files
-        if p.name.startswith(f"{video_id}.")
-        and p.suffix.lower() == expected_suffix
+        if p.suffix.lower() == expected_suffix
         and not p.name.endswith((".part", ".ytdl", ".temp"))
         and p.stat().st_size > 0
     ]
@@ -170,7 +201,7 @@ def _download(video_id: str, quality: str | None, audio_only: bool, output_dir: 
         remaining = ", ".join(p.name for p in files) or "<empty>"
         raise RuntimeError(
             f"FFmpeg did not produce the expected {expected_suffix} output for "
-            f"{video_id}. Files in temp_dir: {remaining}"
+            f"the requested media. Files in temp_dir: {remaining}"
         )
 
     # If more than one matching output exists, return the largest completed file.
@@ -182,10 +213,10 @@ def _download(video_id: str, quality: str | None, audio_only: bool, output_dir: 
     return result
 
 
-def _file_response(video_id: str, quality: str | None, audio_only: bool):
+def _file_response(media_url: str, quality: str | None, audio_only: bool):
     temp_dir = tempfile.mkdtemp(prefix="snapdragon-")
     try:
-        path = _download(video_id, quality, audio_only, temp_dir)
+        path = _download(media_url, quality, audio_only, temp_dir)
     except yt_dlp.utils.DownloadError as exc:
         import shutil
         shutil.rmtree(temp_dir, ignore_errors=True)
@@ -194,7 +225,7 @@ def _file_response(video_id: str, quality: str | None, audio_only: bool):
         import shutil
         shutil.rmtree(temp_dir, ignore_errors=True)
         raise HTTPException(status_code=502, detail=str(exc) if "FFmpeg" in str(exc) else "Media processing failed") from exc
-    filename = f"snapdragon-{video_id}.{'mp3' if audio_only else 'mp4'}"
+    filename = f"snapdragon-media.{'mp3' if audio_only else 'mp4'}"
     return FileResponse(
         path, media_type="audio/mpeg" if audio_only else "video/mp4",
         filename=filename,
@@ -206,56 +237,53 @@ def _file_response(video_id: str, quality: str | None, audio_only: bool):
 @app.get("/extract")
 def extract(
     request: Request,
-    id: str = Query(..., min_length=11, max_length=11),
+    url: str = Query(..., min_length=10, max_length=2048),
     x_api_key: str | None = Header(default=None),
     authorization: str | None = Header(default=None),
 ):
     _check_auth(x_api_key, authorization)
-    if not VIDEO_ID_RE.fullmatch(id):
-        raise HTTPException(status_code=400, detail="id must be an 11-character YouTube video ID")
-    future = executor.submit(_extract, id)
+    media_url = _validate_media_url(url)
+    future = executor.submit(_extract, media_url)
     try:
-        result = future.result(timeout=25)
+        result = future.result(timeout=45)
     except FutureTimeout:
         future.cancel()
-        raise HTTPException(status_code=504, detail="Video extraction timed out")
+        raise HTTPException(status_code=504, detail="Media extraction timed out")
     except yt_dlp.utils.DownloadError as exc:
-        raise HTTPException(status_code=422, detail="Video is unavailable or cannot be extracted") from exc
+        raise HTTPException(status_code=422, detail="Media is unavailable or cannot be extracted") from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail="Extraction failed") from exc
     if not result["formats"]:
         raise HTTPException(status_code=404, detail="No formats found")
-    # Return server-side processing URLs so split video/audio streams are merged before the client receives them.
+    encoded_url = quote(media_url, safe="")
     for item in result["formats"]:
-        item["url"] = str(request.url_for("download_video")) + f"?id={id}&quality={item['quality']}"
+        item["url"] = str(request.url_for("download_video")) + f"?url={encoded_url}&quality={item['quality']}"
         item["ext"] = "mp4"
         item["acodec"] = "aac"
-    result["audio_url"] = str(request.url_for("download_audio")) + f"?id={id}"
+    result["audio_url"] = str(request.url_for("download_audio")) + f"?url={encoded_url}"
     return result
 
 
 @app.get("/download", name="download_video")
 def download_video(
-    id: str = Query(..., min_length=11, max_length=11),
+    url: str = Query(..., min_length=10, max_length=2048),
     quality: str = Query("720p"),
     x_api_key: str | None = Header(default=None),
     authorization: str | None = Header(default=None),
 ):
     _check_auth(x_api_key, authorization)
-    if not VIDEO_ID_RE.fullmatch(id):
-        raise HTTPException(status_code=400, detail="Invalid video ID")
+    media_url = _validate_media_url(url)
     if not QUALITY_RE.fullmatch(quality):
         raise HTTPException(status_code=400, detail="Unsupported quality")
-    return _file_response(id, quality, False)
+    return _file_response(media_url, quality, False)
 
 
 @app.get("/audio", name="download_audio")
 def download_audio(
-    id: str = Query(..., min_length=11, max_length=11),
+    url: str = Query(..., min_length=10, max_length=2048),
     x_api_key: str | None = Header(default=None),
     authorization: str | None = Header(default=None),
 ):
     _check_auth(x_api_key, authorization)
-    if not VIDEO_ID_RE.fullmatch(id):
-        raise HTTPException(status_code=400, detail="Invalid video ID")
-    return _file_response(id, None, True)
+    media_url = _validate_media_url(url)
+    return _file_response(media_url, None, True)
