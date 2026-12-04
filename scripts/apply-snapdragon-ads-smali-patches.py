@@ -115,6 +115,15 @@ for required in (clean_activity, splash_activity, explore_activity, listener, sw
     if not (root / required).is_file():
         raise SystemExit(f"Required Smali file is missing: {required}")
 
+# Reconnect the verified START_DOWNLOAD_INTERSTITIAL transition to the first-party
+# campaign API. The original ad request was removed by the integrated patch; the
+# activity continues its normal download flow while the ad client loads asynchronously.
+replace_method(
+    explore_activity,
+    ".method public final e2()V",
+    ".method public final e2()V\n    .locals 1\n\n    const-string v0, \"download_start\"\n    invoke-static {p0, v0}, Lcom/snapdragon/customer/ads/SnapDragonAds;->showInterstitial(Landroid/app/Activity;Ljava/lang/String;)V\n    return-void\n.end method",
+)
+
 manifest_text = (root / "AndroidManifest.xml").read_text(encoding="utf-8")
 if "CleanSplashAdActivity" not in manifest_text or "ExploreActivity" not in manifest_text:
     raise SystemExit("Manifest does not declare the CleanSplash-to-Explore route")
