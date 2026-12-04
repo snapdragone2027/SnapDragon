@@ -116,29 +116,17 @@ for required in (clean_activity, splash_activity, explore_activity, listener, sw
     if not (root / required).is_file():
         raise SystemExit(f"Required Smali file is missing: {required}")
 
-# Reconnect the verified My Files native-ad list holder to the first-party campaign API.
-# The holder's itemView is the original AdView container and p1.a() returns the exact
-# legacy AdsPos.pos() placement key (currently "play_list").
-replace_method(
+# Keep the original My Files native-ad holder layout and placement margins, but
+# replace only its legacy network loader with the first-party Admin campaign loader.
+replace_in_method(
     myfiles_ad_holder,
     ".method public O(Lo/j75;)V",
-    """.method public O(Lo/j75;)V
-    .locals 3
-
-    iget-object v0, p0, Landroidx/recyclerview/widget/RecyclerView$a0;->itemView:Landroid/view/View;
-    instance-of v1, v0, Landroid/view/ViewGroup;
-    if-eqz v1, :snapdragon_myfiles_ad_done
-    check-cast v0, Landroid/view/ViewGroup;
-
-    invoke-virtual {v0}, Landroid/view/View;->getContext()Landroid/content/Context;
+    "    invoke-virtual {v0}, Lcom/snaptube/ads/nativead/AdView;->n0()V",
+    """    invoke-virtual {v0}, Landroid/view/View;->getContext()Landroid/content/Context;
     move-result-object v1
-    invoke-virtual {p1}, Lo/j75;->a()Ljava/lang/String;
+    invoke-virtual {v0}, Lcom/snaptube/ads/nativead/AdView;->getPlacementAlias()Ljava/lang/String;
     move-result-object v2
-    invoke-static {v1, v0, v2}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadBanner(Landroid/content/Context;Landroid/view/ViewGroup;Ljava/lang/String;)V
-
-    :snapdragon_myfiles_ad_done
-    return-void
-.end method""",
+    invoke-static {v1, v0, v2}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadBanner(Landroid/content/Context;Landroid/view/ViewGroup;Ljava/lang/String;)V""",
 )
 
 # Reconnect the verified START_DOWNLOAD_INTERSTITIAL transition to the first-party
