@@ -309,7 +309,7 @@ def extract(
     media_url = _validate_media_url(url)
     future = executor.submit(_extract, media_url)
     try:
-        result = future.result(timeout=45)
+        result = future.result(timeout=90)
     except FutureTimeout:
         future.cancel()
         raise HTTPException(status_code=504, detail="Media extraction timed out")
