@@ -82,9 +82,7 @@ def _check_auth(x_api_key: str | None, authorization: str | None) -> None:
 
 YOUTUBE_CLIENTS = ("ios", "android", "web")
 YOUTUBE_USER_AGENTS = (
-    "com.google.android.youtube/19.09.37 (Linux; U; Android 14; en_US) gzip",
-    "com.google.android.youtube/18.11.34 (Linux; U; Android 13; en_US) gzip",
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
 )
 
 
@@ -115,7 +113,7 @@ def _extract(media_url: str) -> dict[str, Any]:
             "noplaylist": True, "socket_timeout": 20,
             "youtube_include_dash_manifest": False,
             "format": "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
-            "extractor_args": {"youtube": {"player_client": [client]}},
+            "extractor_args": {"youtube": {"player_client": ["ios", "android", "web"]}},
             "http_headers": {"User-Agent": user_agent},
         }
         auth_options = _youtube_auth_options(client)
@@ -186,7 +184,7 @@ def _download_once(media_url: str, quality: str | None, audio_only: bool, output
         "socket_timeout": 30, "retries": 3, "fragment_retries": 3,
         "outtmpl": outtmpl, "overwrites": True,
         "ffmpeg_location": ffmpeg_path,
-        "extractor_args": {"youtube": {"player_client": [client]}},
+        "extractor_args": {"youtube": {"player_client": ["ios", "android", "web"]}},
         "http_headers": {"User-Agent": user_agent},
     }
     auth_options = _youtube_auth_options(client)
