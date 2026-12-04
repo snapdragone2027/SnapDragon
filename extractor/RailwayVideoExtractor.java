@@ -16,17 +16,15 @@ import java.net.URLEncoder;
 public final class RailwayVideoExtractor {
     private static final String TAG = "SnapDragonRailway";
     private static final String WORKER = "https://snapdragon.bbtt77290.workers.dev";
-    private static final String EXTRACT_PATH = "/api/app/video/extract?id=";
+    private static final String EXTRACT_PATH = "/api/app/video/extract?url=";
     private static final String DOWNLOAD_PREFIX = WORKER + "/api/app/video/download?";
     private static final String AUDIO_PREFIX = WORKER + "/api/app/video/audio?";
 
     private RailwayVideoExtractor() {}
 
     /**
-     * Returns null only for non-YouTube URLs, allowing the app's other native
-     * extractors to continue working. A YouTube extraction failure throws an
-     * ExtractionFailure so BaseVideoUrlExtractor routes it to its normal
-     * ExtractResult error callback instead of silently falling back to Snaptube.
+     * Routes supported media page URLs through the multi-site yt-dlp service.
+     * Empty or malformed URLs are left to the app's native extractors.
      */
     public static String extract(String pageUrl) {
         if (pageUrl == null || pageUrl.trim().length() == 0) {
@@ -43,32 +41,22 @@ public final class RailwayVideoExtractor {
         }
 
         String host = pageUri.getHost();
-        if (host == null) {
-            Log.w(TAG, "SKIP reason=MISSING_HOST; native extractor remains enabled");
+        if (host == null || !"https".equalsIgnoreCase(pageUri.getScheme())
+                || pageUri.getUserInfo() != null
+                || (pageUri.getPort() != -1 && pageUri.getPort() != 443)) {
+            Log.w(TAG, "SKIP reason=INVALID_OR_NON_HTTPS_URL; native extractor remains enabled");
             return null;
         }
         host = host.toLowerCase();
 
-        if (!isYouTubeHost(host)) {
-            Log.i(TAG, "SKIP reason=UNSUPPORTED_HOST host=" + host
-                    + "; native extractor remains enabled for non-YouTube sites");
-            return null;
-        }
-
-        String id = pageUri.getQueryParameter("v");
-        if (id == null || id.length() == 0) {
-            id = pageUri.getLastPathSegment();
-        }
-        if (id == null || !id.matches("[A-Za-z0-9_-]{11}")) {
-            throw fail("VIDEO_ID", "The YouTube URL does not contain a valid 11-character video ID.");
-        }
-
-        Log.i(TAG, "START host=" + host + " videoId=" + id);
+        // Never log the full page URL; it may contain private tokens or tracking parameters.
+        String id = host;
+        Log.i(TAG, "START multi-platform host=" + host);
 
         HttpURLConnection connection = null;
         String stage = "BUILD_REQUEST";
         try {
-            String endpoint = WORKER + EXTRACT_PATH + URLEncoder.encode(id, "UTF-8");
+            String endpoint = WORKER + EXTRACT_PATH + URLEncoder.encode(pageUrl, "UTF-8");
             URL requestUrl = new URL(endpoint);
 
             stage = "CONNECT";
@@ -197,17 +185,17 @@ public final class RailwayVideoExtractor {
 
             stage = "BUILD_VIDEO_INFO";
             JSONObject videoInfo = new JSONObject();
-            String title = upstream.optString("title", id);
+            String title = upstream.optString("title", "Media from " + host);
             videoInfo.put("title", title);
             videoInfo.put("thumbnailUrl", upstream.optString("thumbnailUrl", ""));
             videoInfo.put("durationInSecond", upstream.optLong("duration", 0));
             videoInfo.put("source", pageUrl);
             videoInfo.put("extractorType", "SnapDragonRailway");
-            videoInfo.put("titleExtracted", !title.equals(id));
+            videoInfo.put("titleExtracted", !title.equals("Media from " + host));
             videoInfo.put("formats", formats);
             videoInfo.put("allFormats", formats);
 
-            Log.i(TAG, "SUCCESS videoId=" + id + " formats=" + formats.length());
+            Log.i(TAG, "SUCCESS host=" + host + " formats=" + formats.length());
             return videoInfo.toString();
         } catch (ExtractionFailure e) {
             throw e;
@@ -219,11 +207,6 @@ public final class RailwayVideoExtractor {
         } finally {
             if (connection != null) connection.disconnect();
         }
-    }
-
-    private static boolean isYouTubeHost(String host) {
-        return host.equals("youtube.com") || host.endsWith(".youtube.com")
-                || host.equals("youtu.be") || host.endsWith(".youtu.be");
     }
 
     private static int parseHeight(String quality) {
