@@ -124,9 +124,7 @@ replace_in_method(
     "    invoke-virtual {v0}, Lcom/snaptube/ads/nativead/AdView;->n0()V",
     """    invoke-virtual {v0}, Landroid/view/View;->getContext()Landroid/content/Context;
     move-result-object v1
-    invoke-virtual {v0}, Lcom/snaptube/ads/nativead/AdView;->getPlacementAlias()Ljava/lang/String;
-    move-result-object v2
-    invoke-static {v1, v0, v2}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadBanner(Landroid/content/Context;Landroid/view/ViewGroup;Ljava/lang/String;)V""",
+    invoke-static {v1, v0, p1}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadBanner(Landroid/content/Context;Landroid/view/ViewGroup;Ljava/lang/String;)V""",
 )
 
 # Reconnect the verified START_DOWNLOAD_INTERSTITIAL transition to the first-party
