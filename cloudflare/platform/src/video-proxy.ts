@@ -48,6 +48,20 @@ function validVideoId(value: string | null): value is string {
   return !!value && VIDEO_ID_RE.test(value);
 }
 
+function validMediaUrl(value: string | null): value is string {
+  if (!value || value.length > 2048) return false;
+  try {
+    const parsed = new URL(value);
+    const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password
+        || (parsed.port && parsed.port !== "443") || parsed.hash) return false;
+    if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")
+        || host.endsWith(".internal") || /^\d{1,3}(\.\d{1,3}){3}$/.test(host)
+        || host.startsWith("[")) return false;
+    return host.includes(".") && !host.startsWith(".") && !host.endsWith(".");
+  } catch { return false; }
+}
+
 function upstreamError(status: number): Response {
   if (status === 401 || status === 403) return json({ error: "extractor_auth_failed" }, 502);
   if (status === 404) return json({ error: "video_not_found_or_no_formats" }, 404);
@@ -83,10 +97,18 @@ export async function handleVideoProxy(request: Request, env: Env, url: URL): Pr
   if (limited) return limited;
 
   const id = url.searchParams.get("id");
-  if (!validVideoId(id)) return json({ error: "invalid_video_id" }, 400);
+  const mediaUrl = url.searchParams.get("url");
+  if (!validVideoId(id) && !validMediaUrl(mediaUrl)) {
+    return json({ error: "invalid_or_unsupported_media_url" }, 400);
+  }
+  // Keep legacy YouTube-ID requests working while new app builds send the original page URL.
+  const mediaQuery = validVideoId(id)
+    ? `id=${encodeURIComponent(id)}`
+    : `url=${encodeURIComponent(mediaUrl!)}`;
+  const mediaKey = validVideoId(id) ? id! : "media";
 
   if (route === "/api/app/video/extract") {
-    const upstream = await callExtractor(`/extract?id=${encodeURIComponent(id)}`, env);
+    const upstream = await callExtractor(`/extract?${mediaQuery}`, env);
     if (!upstream.ok) return upstreamError(upstream.status);
     let payload: unknown;
     try { payload = await upstream.json(); } catch { return json({ error: "invalid_extractor_response" }, 502); }
@@ -103,18 +125,18 @@ export async function handleVideoProxy(request: Request, env: Env, url: URL): Pr
       if (typeof format.quality !== "string" || !QUALITY_RE.test(format.quality)) return [];
       return [{
         ...format,
-        url: `${url.origin}/api/app/video/download?id=${encodeURIComponent(id)}&quality=${encodeURIComponent(format.quality)}`,
+        url: `${url.origin}/api/app/video/download?${mediaQuery}&quality=${encodeURIComponent(format.quality)}`,
         ext: "mp4"
       }];
     });
     if (!formats.length) return json({ error: "no_supported_formats" }, 404);
     return json({
-      id,
-      title: typeof data.title === "string" ? data.title : id,
+      id: typeof (payload as { id?: unknown }).id === "string" ? (payload as { id: string }).id : mediaKey,
+      title: typeof data.title === "string" ? data.title : mediaKey,
       thumbnailUrl: typeof data.thumbnailUrl === "string" ? data.thumbnailUrl : "",
       duration: typeof data.duration === "number" && Number.isFinite(data.duration) ? data.duration : 0,
       formats,
-      audio_url: `${url.origin}/api/app/video/audio?id=${encodeURIComponent(id)}`
+      audio_url: `${url.origin}/api/app/video/audio?${mediaQuery}`
     }, 200, { "Cache-Control": "private, max-age=30" });
   }
 
@@ -122,7 +144,7 @@ export async function handleVideoProxy(request: Request, env: Env, url: URL): Pr
     const quality = url.searchParams.get("quality") ?? "720p";
     if (!QUALITY_RE.test(quality)) return json({ error: "invalid_quality" }, 400);
     const upstream = await callExtractor(
-      `/download?id=${encodeURIComponent(id)}&quality=${encodeURIComponent(quality)}`, env, request
+      `/download?${mediaQuery}&quality=${encodeURIComponent(quality)}`, env, request
     );
     if (!upstream.ok) return upstreamError(upstream.status);
     const headers = new Headers();
@@ -136,7 +158,7 @@ export async function handleVideoProxy(request: Request, env: Env, url: URL): Pr
   }
 
   if (route === "/api/app/video/audio") {
-    const upstream = await callExtractor(`/audio?id=${encodeURIComponent(id)}`, env, request);
+    const upstream = await callExtractor(`/audio?${mediaQuery}`, env, request);
     if (!upstream.ok) return upstreamError(upstream.status);
     const headers = new Headers();
     for (const name of ["Content-Type", "Content-Length", "Content-Disposition", "Accept-Ranges", "Content-Range"]) {
