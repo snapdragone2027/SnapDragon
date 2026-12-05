@@ -113,6 +113,7 @@ dotted_re = re.compile(r"(?<![A-Za-z0-9_$])(?:[A-Za-z_$][A-Za-z0-9_$]*\.)+[A-Za-
 edges = {d: set() for d in candidates}
 reachable = set()
 root_sources = {}
+root_evidence = {}
 
 # All non-candidate application classes are roots. Record the exact source
 # files so retained SDK code can be traced to a real app/manifest reference.
@@ -125,8 +126,20 @@ for path, descriptor in source_class.items():
         edges[descriptor].update(targets)
     else:
         reachable.update(targets)
+        relpath = path.relative_to(root).as_posix()
         for target in targets:
-            root_sources.setdefault(target, set()).add(path.relative_to(root).as_posix())
+            root_sources.setdefault(target, set()).add(relpath)
+        method = "<class or field initializer>"
+        for line_number, line in enumerate(source.splitlines(), 1):
+            stripped = line.strip()
+            if stripped.startswith(".method "):
+                method = stripped
+            line_refs = set(descriptor_re.findall(line))
+            line_refs.update("L" + x.replace(".", "/") + ";" for x in dotted_re.findall(line))
+            for target in targets.intersection(line_refs):
+                root_evidence.setdefault(target, []).append((relpath, line_number, method, stripped[:240]))
+            if stripped == ".end method":
+                method = "<class or field initializer>"
 
 # Manifest and resources can name classes without a Smali invoke/reference.
 for path in root.rglob("*"):
@@ -168,6 +181,8 @@ direct_roots = [(d, sorted(root_sources.get(d, ()))) for d in sorted(reachable) 
 print(f"  directly referenced by non-SDK files: {len(direct_roots)} classes")
 for descriptor, sources in direct_roots[:160]:
     print(f"  ROOT {descriptor} <- {', '.join(sources[:4])}" + (f" (+{len(sources)-4} more)" if len(sources) > 4 else ""))
+    for source, line_number, method, snippet in root_evidence.get(descriptor, [])[:3]:
+        print(f"    EVIDENCE {source}:{line_number} [{method}] {snippet}")
 if len(direct_roots) > 160:
     print(f"  ... and {len(direct_roots) - 160} more direct roots")
 for descriptor in removed[:80]:
