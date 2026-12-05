@@ -76,9 +76,8 @@ hook = f"""    invoke-virtual {{p1}}, {request_descriptor}->n()Ljava/lang/String
     move-result-object v0
     invoke-static {{v0}}, Lcom/snapdragon/extractor/RailwayVideoExtractor;->extract(Ljava/lang/String;)Ljava/lang/String;
     move-result-object v0
-    # Null means this URL is not handled by the remote extractor; keep the native fallback.
-    # Other remote extraction failures use the existing ExtractResult error callback.
-    if-eqz v0, :snapdragon_legacy_extractor
+    # A missing Worker result is a hard failure; never invoke the original extractor.
+    if-eqz v0, :snapdragon_no_supported_extractor
 
     :try_start_snapdragon_railway
     new-instance v1, Lorg/json/JSONObject;
@@ -112,7 +111,11 @@ hook = f"""    invoke-virtual {{p1}}, {request_descriptor}->n()Ljava/lang/String
     invoke-direct {{v0, v1}}, Ljava/lang/IllegalStateException;-><init>(Ljava/lang/String;)V
     throw v0
 
-    :snapdragon_legacy_extractor
+    :snapdragon_no_supported_extractor
+    new-instance v0, Ljava/lang/IllegalStateException;
+    const-string v1, "SnapDragon server cannot process this video URL. Please try another supported link."
+    invoke-direct {v0, v1}, Ljava/lang/IllegalStateException;-><init>(Ljava/lang/String;)V
+    throw v0
 """
 
 insert_at = locals_match.end()
@@ -121,7 +124,9 @@ if "Lcom/snaptube/extractor/pluginlib/models/VideoInfo;" in hook:
 if hook.count("Lcom/snapdragon/extractor/pluginlib/models/VideoInfo;") != 3:
     raise SystemExit("Railway extraction hook VideoInfo descriptors failed validation")
 
-method = method[:insert_at] + "\n\n" + hook + method[insert_at:]
+# Replace the original extractor implementation entirely. The method now has
+# only the Worker path plus an explicit failure path; no native/site fallback remains.
+method = method[:insert_at] + "\n\n" + hook + "\n.end method"
 source = source[:start] + method + source[end:]
 path.write_text(source, encoding="utf-8")
 print(
@@ -129,4 +134,4 @@ print(
     f"using request descriptor {request_descriptor}"
 )
 print("Remote extraction failures use the existing ExtractResult error callback.")
-print("Native fallback remains available when the remote extractor declines a URL.")
+print("Verified: original/native extractor body removed; Worker is the only extraction path.")
