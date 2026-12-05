@@ -365,7 +365,8 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                             when(placement){
                                 "download_start","download_complete","splash_launch"->{adType="interstitial";adMediaType="image"}
                                 "choose_format"->{adType="video";adMediaType="video"}
-                                "youtube_details_top_banner"->{adType="banner";adMediaType="image"}\n                                else->{if(adType!="native")adType="banner";adMediaType="image"}
+                                "youtube_details_top_banner"->{adType="banner";adMediaType="image"}
+                                else->{if(adType!="native")adType="banner";adMediaType="image"}
                             }
                             placementMenuExpanded=false
                         }
