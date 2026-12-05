@@ -339,3 +339,19 @@ replace_in_method(
 )
 
 print("SnapDragon legacy mediation/splash-load/browser patches applied.")
+
+
+# Diagnostic: expose the actual downloaded-tab fragment lifecycle and the legacy ad holder
+# from the exact decoded APK so placement changes target the real visible container.
+downloaded_fragment = find_class_file("Lcom/snaptube/premium/files/downloaded/DownloadedTaskFragment;")
+for relative_path in (downloaded_fragment, myfiles_ad_holder):
+    source = (root / relative_path).read_text(encoding="utf-8")
+    print(f"=== SNAPDRAGON_AD_HOST_DIAGNOSTIC_BEGIN {relative_path} ===")
+    for field in re.findall(r"(?m)^\\.field[^\\n]*", source):
+        print(field)
+    methods = re.findall(r"(?ms)^\\.method[^\\n]*\\n.*?^\\.end method", source)
+    for method in methods:
+        signature = method.splitlines()[0]
+        if relative_path == downloaded_fragment or any(key in signature for key in (" O(", " onCreateView(", " onViewCreated(", "getView(")):
+            print(method)
+    print(f"=== SNAPDRAGON_AD_HOST_DIAGNOSTIC_END {relative_path} ===")
