@@ -178,9 +178,8 @@ replace_method(
     """.method public final H4()V
     .locals 1
 
-    invoke-static {p0}, Landroidx/fragment/app/Fragment;->access$getView(Landroidx/fragment/app/Fragment;)Landroid/view/View;
-    move-result-object v0
-    invoke-static {p0, "youtube_details_top_banner"}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadFragmentBanner(Landroidx/fragment/app/Fragment;Ljava/lang/String;)V
+    const-string v0, "youtube_details_top_banner"
+    invoke-static {p0, v0}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadFragmentBanner(Landroidx/fragment/app/Fragment;Ljava/lang/String;)V
     return-void
 .end method""",
 )
