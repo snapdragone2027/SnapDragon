@@ -127,11 +127,151 @@ jobs:
               exit 1
             fi
           else
-            RELEASE_TAG=$(curl -fsSL https://api.github.com/repos/xo6000/SnapDragon-Releases/releases/latest | jq -r '.tag_name')
-            if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+$ ]]; then
-              echo "::error::Latest public release tag is not numeric: $RELEASE_TAG"
+            if [ -z "$GH_TOKEN" ]; then
+              echo "::error::RELEASES_TOKEN is required to read the latest SnapDragon customer release."
               exit 1
             fi
+            LATEST_TAG=$(GH_TOKEN="$GH_TOKEN" gh release list --repo xo6000/SnapDragon-Releases --limit 100 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+
+          VERSION_CODE="${RELEASE_TAG#v}"
+          echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "Resolved APK versionCode=$VERSION_CODE from $RELEASE_TAG"
+      - name: Patch APK
+        env:
+          APK_PATH: base.apk
+          SNAPDRAGON_VERSION_CODE: ${{ steps.release_version.outputs.version_code }}
+          SNAPDRAGON_VERSION_NAME: ${{ steps.release_version.outputs.release_tag }}
+        run: bash patch.sh
+
+      - name: Audit remaining third-party ad URL references
+        shell: bash
+        run: |
+          audit_file=/tmp/remaining_ad_network_audit.txt
+          grep -rn "pubnative\|inmobi\|vungle\|pangle" apk_work/ \
+            --include="*.smali" \
+            | grep "const-string" \
+            | grep -v "snapdragon\.bbtt77290" \
+            > "$audit_file" 2>/dev/null || true
+          echo "=== Matching lines: $(wc -l < "$audit_file") ==="
+          head -40 "$audit_file" || true
+
+      - name: Audit About page SnapTube content
+        shell: bash
+        run: |
+          set -uo pipefail
+          test -d apk_work/res || { echo "::error::apk_work/res is missing after Apktool decompilation"; exit 1; }
+          {
+            echo "=== Files containing SnapTube domains ==="
+            grep -r "snaptube\\|snaptubeapp\\|www.snaptube" apk_work/res --include="*.xml" -l | head -20 || true
+            echo
+            echo "=== About and website-related resource strings ==="
+            grep -r "about_us\\|about_page\\|home_page_url\\|official_website" apk_work/res --include="*.xml" | head -30 || true
+            echo
+            echo "=== SnapTube URL values ==="
+            grep -r "https://www.snaptube\\|http://www.snaptube\\|snaptubeapp.com" apk_work/res --include="*.xml" | head -20 || true
+          } | tee about_page_audit.txt
+      - name: Inventory URLs from decompiled APK
+        shell: bash
+        run: |
+          set -uo pipefail
+          test -d apk_work || { echo "::error::Apktool output directory apk_work/ is missing"; exit 1; }
+          grep -rohE "https?://[^\"'\\\\[:space:]]+" apk_work/ \
+            --include='*.smali' --include='*.xml' \
+            | sort -u > url_inventory.txt || true
+          echo "Found $(wc -l < url_inventory.txt) unique URL strings."
+          cat url_inventory.txt
+
+      - name: Audit legacy customer branding
+        run: |
+          mkdir -p reports
+          python3 scripts/audit-customer-branding.py apk_work reports/customer-brand-audit.txt
+      - name: Verify SnapDragon identity, Firebase resources, and updater
+        shell: bash
+        run: |
+          set -euo pipefail
+          aapt dump badging unsigned_snapdragon.apk | tee customer-badging.txt
+          grep -q "^package: name='com.snapdragon.customer'" customer-badging.txt
+          grep -q "application-label:'SnapDragon'" customer-badging.txt
+          grep -q "^application-icon-" customer-badging.txt
+          python3 - <<'PY'
+          import re, zipfile
+          apk = "unsigned_snapdragon.apk"
+          with zipfile.ZipFile(apk) as z:
+              names = set(z.namelist())
+              resources = z.read("resources.arsc")
+              expected = [
+                  b"1:45625200814:android:455ca33387b63844985d3f",
+                  b"snapdragon-cf95c",
+                  b"snapdragon-cf95c.firebasestorage.app",
+                  b"45625200814",
+              ]
+              for value in expected:
+                  if value not in resources:
+                      raise SystemExit("Missing expected SnapDragon Firebase resource: " + value.decode())
+              if b"snaptube-eb104.firebaseio.com" in resources:
+                  raise SystemExit("Legacy SnapTube Firebase database URL remains")
+              required_brand_assets = [
+                  "res/drawable/ic_snapdragon_text.png",
+                  "res/drawable/snapdragon_logo.png",
+                  "res/drawable-xxhdpi/splash_snapdragon.webp",
+                  "res/drawable-xxhdpi/splash_snapdragon_gray.webp",
+                  "res/drawable-xhdpi/ic_dialog_snapdragon_logo.webp",
+                  "res/drawable-xxhdpi/ic_dialog_snapdragon_logo.webp",
+              ]
+              missing_brand_assets = [name for name in required_brand_assets if name not in names]
+              if missing_brand_assets:
+                  raise SystemExit("Missing renamed SnapDragon brand assets: " + ", ".join(missing_brand_assets))
+              legacy_brand_assets = [name for name in names if "snaptube" in name.lower() and name.startswith("res/")]
+              if legacy_brand_assets:
+                  raise SystemExit("Legacy branded resource paths remain: " + ", ".join(legacy_brand_assets))
+              dex = [n for n in names if re.fullmatch(r"classes([0-9]+)?[.]dex", n)]
+              if not any(b"GitHubUpdater" in z.read(n) for n in dex):
+                  raise SystemExit("GitHubUpdater code is not present in APK DEX")
+              if not any(b"RailwayVideoExtractor" in z.read(n) for n in dex):
+                  raise SystemExit("SnapDragon Railway extractor code is not present in APK DEX")
+          print("Package, SnapDragon wordmark, Firebase project, and updater checks passed.")
+          PY
+
+      - name: Sign APK
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
+        run: bash sign.sh unsigned_snapdragon.apk
+      - name: Verify APK versionCode matches release tag
+        run: |
+          set -euo pipefail
+          EXPECTED="${{ steps.release_version.outputs.version_code }}"
+          ACTUAL=$(aapt dump badging snapdragon_signed.apk | sed -n "s/.*versionCode='\\([0-9]*\\)'.*/\\1/p" | head -n 1)
+          test -n "$ACTUAL"
+          test "$ACTUAL" = "$EXPECTED" || { echo "::error::APK versionCode $ACTUAL does not match release $EXPECTED"; exit 1; }
+          echo "Verified signed APK versionCode=$ACTUAL"
+      - name: Upload signed validation APK artifact
+        if: steps.release_version.outputs.publish != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-validation-${{ github.run_number }}
+          path: snapdragon_signed.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Publish APK to public releases repository
+        if: steps.release_version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          RELEASE_TAG: ${{ steps.release_version.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          gh release create "$RELEASE_TAG" snapdragon_signed.apk --repo xo6000/SnapDragon-Releases \
+            --title "SnapDragon $RELEASE_TAG" \
+            --notes "SnapDragon customer APK. APK versionCode matches release tag. Built from private repository workflow run $GITHUB_RUN_NUMBER."
+ | sort -V | tail -n 1 || true)
+            if [ -z "$LATEST_TAG" ]; then
+              echo "::error::Could not read a numeric release tag from xo6000/SnapDragon-Releases using RELEASES_TOKEN."
+              exit 1
+            fi
+            RELEASE_TAG="$LATEST_TAG"
           fi
           VERSION_CODE="${RELEASE_TAG#v}"
           echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
