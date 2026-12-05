@@ -153,6 +153,34 @@ replace_in_method(
     invoke-static {p0, v1}, Lcom/snapdragon/customer/ads/SnapDragonAds;->showInterstitial(Landroid/app/Activity;Ljava/lang/String;)V""",
 )
 
+# Re-enable the original ad-player host lifecycle but route its video content
+# through SnapDragon campaigns. C0() is the actual SDK VAST/IMA player startup.
+ad_player_container = find_class_file("Lcom/snaptube/ads/view/AdPlayerContainer;")
+replace_method(
+    ad_player_container,
+    ".method public final C0()V",
+    """.method public final C0()V
+    .locals 2
+    invoke-virtual {p0}, Landroid/view/View;->getContext()Landroid/content/Context;
+    move-result-object v0
+    iget-object v1, p0, Lcom/snaptube/ads/view/AdPlayerContainer;->a:Ljava/lang/String;
+    invoke-static {v0, p0, v1}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadVideoAd(Landroid/content/Context;Landroid/view/ViewGroup;Ljava/lang/String;)V
+    return-void
+.end method""",
+)
+replace_method(
+    ad_player_container,
+    ".method public onAttachedToWindow()V",
+    """.method public onAttachedToWindow()V
+    .locals 0
+    invoke-super {p0}, Landroid/widget/FrameLayout;->onAttachedToWindow()V
+    invoke-direct {p0}, Lcom/snaptube/ads/view/AdPlayerContainer;->f0()V
+    invoke-virtual {p0}, Lcom/snaptube/ads/view/AdPlayerContainer;->E0()V
+    invoke-virtual {p0}, Lcom/snaptube/ads/view/AdPlayerContainer;->C0()V
+    return-void
+.end method""",
+)
+
 # Interstitial only in the verified FINISH switch branch (case 2). Require a live,
 # resumed Fragment/Activity. SnapDragonAds also enforces an atomic 3-minute placement cooldown.
 listener_signature = ".method public i(Lcom/snaptube/taskManager/datasets/TaskInfo;)V"
