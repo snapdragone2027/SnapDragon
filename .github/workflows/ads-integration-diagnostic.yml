@@ -7,6 +7,7 @@ on:
       - main
     paths:
       - ".github/workflows/ads-integration-diagnostic.yml"
+      - "scripts/diagnose-snapdragon.sh"
 
 permissions:
   contents: read
@@ -37,6 +38,22 @@ jobs:
 
       - name: Decompile original APK
         run: apktool d -f base.apk -o work/apk_decoded
+
+      - name: Preserve rewarded download-button ad flow
+        run: |
+          bash scripts/diagnose-snapdragon.sh
+          test -d diagnostics/source/youtube-rewarded-ad-flow
+
+      - name: Upload rewarded-ad flow source
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-download-button-rewarded-ad-source
+          path: |
+            diagnostics/REPORT.txt
+            diagnostics/YOUTUBE_EXTRACTION_CLASS_INVENTORY.txt
+            diagnostics/source/youtube-rewarded-ad-flow/**
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Map ad SDK initialization and display call sites
         shell: bash
