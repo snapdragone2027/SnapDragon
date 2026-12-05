@@ -323,6 +323,9 @@ public final class SnapDragonAds {
     public static void loadBanner(final Context context, final ViewGroup host,
                                   final String placement) {
         if (context == null || host == null || placement == null || placement.length() == 0) return;
+        // Do not leave an empty legacy SDK slot visible while the first-party
+        // campaign is fetched, or when the Worker returns no matching campaign.
+        host.setVisibility(View.GONE);
         IO.execute(new Runnable() {
             @Override public void run() {
                 final Ad ad = select(fetchAds(context), placement, false);
