@@ -230,6 +230,18 @@ replace_in_method(
     invoke-static {v2, v1, v3}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadLegacyAdView(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/String;)V""",
 )
 
+# The browser reattaches its AdView when the WebView URL changes. Preserve
+# that original URL/visibility logic, but keep the reattached slot first-party.
+replace_in_method(
+    "smali_classes4/com/snaptube/premium/fragment/VideoWebViewFragment.smali",
+    ".method public final t5()V",
+    "    invoke-virtual {v0}, Lcom/snaptube/ads/nativead/AdView;->n0()V",
+    """    invoke-virtual {v0}, Landroid/view/View;->getContext()Landroid/content/Context;
+    move-result-object v4
+    const-string v5, "browser_banner"
+    invoke-static {v4, v0, v5}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadLegacyAdView(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/String;)V""",
+)
+
 # Preserve SplashAdView's state machine and original load bookkeeping, then
 # attach the first-party interstitial to its actual load transition.
 splash_view = find_class_file("Lcom/snaptube/ads/view/SplashAdView;")
