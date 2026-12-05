@@ -145,7 +145,10 @@ def _extract(media_url: str) -> dict[str, Any]:
             "noplaylist": True, "socket_timeout": 20,
             "youtube_include_dash_manifest": False,
             "format": "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
-            "extractor_args": {"youtube": {"player_client": [client]}},
+            "extractor_args": {
+                "youtube": {"player_client": [client]},
+                "youtubepot-wpc": {"browser_path": ["/usr/bin/chromium"]},
+            },
             "http_headers": {"User-Agent": user_agent},
         }
         auth_options = _youtube_auth_options(client)
@@ -213,7 +216,10 @@ def _download_once(media_url: str, quality: str | None, audio_only: bool, output
         "socket_timeout": 30, "retries": 3, "fragment_retries": 3,
         "outtmpl": outtmpl, "overwrites": True,
         "ffmpeg_location": ffmpeg_path,
-        "extractor_args": {"youtube": {"player_client": [client]}},
+        "extractor_args": {
+                "youtube": {"player_client": [client]},
+                "youtubepot-wpc": {"browser_path": ["/usr/bin/chromium"]},
+            },
         "http_headers": {"User-Agent": user_agent},
     }
     auth_options = _youtube_auth_options(client)
