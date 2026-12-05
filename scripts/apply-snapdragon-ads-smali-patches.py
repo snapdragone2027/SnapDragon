@@ -115,9 +115,7 @@ replace_in_method(
     "    invoke-virtual {v0}, Lcom/snaptube/ads/nativead/AdView;->n0()V",
     """    invoke-virtual {v0}, Landroid/view/View;->getContext()Landroid/content/Context;
     move-result-object v1
-    invoke-virtual {p1}, Lo/j75;->a()Ljava/lang/String;
-    move-result-object v2
-    invoke-static {v1, v0, v2}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadLegacyAdView(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/String;)V""",
+    invoke-static {v1, v0, p1}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadLegacyAdView(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/String;)V""",
 )
 
 # Keep the mf3 source snapshots tied to the exact classes being patched.
