@@ -23,6 +23,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.VideoView;
 
+import androidx.fragment.app.Fragment;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -273,6 +275,19 @@ public final class SnapDragonAds {
                 } catch (Throwable ignored) {}
             }
         });
+    }
+
+    /** Route legacy feed placement callbacks into the first-party Worker campaign renderer. */
+    public static void loadFragmentBanner(final Fragment fragment, final String placement) {
+        if (fragment == null || placement == null || placement.trim().length() == 0) return;
+        try {
+            final View root = fragment.getView();
+            final Context context = fragment.getContext();
+            if (context == null || !(root instanceof ViewGroup)) return;
+            loadBanner(context, (ViewGroup) root, placement.trim());
+        } catch (Throwable ignored) {
+            // A missing/detached feed host must never interrupt navigation or content loading.
+        }
     }
 
     private static View createBanner(final Context context, final Ad ad) {
