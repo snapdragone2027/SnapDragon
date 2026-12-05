@@ -140,6 +140,31 @@ for required in (clean_activity, splash_activity, explore_activity, listener, sw
     if not (root / required).is_file():
         raise SystemExit(f"Required Smali file is missing: {required}")
 
+# Route the YouTube details top-banner host to the first-party campaign service.
+ytb_detail = find_class_file("Lcom/snaptube/premium/youtube/YtbVideoDetailTabFragment;")
+replace_method(
+    ytb_detail,
+    ".method public final J4()V",
+    """.method public final J4()V
+    .locals 3
+
+    invoke-virtual {p0}, Lcom/snaptube/base/BaseFragment;->getContext()Landroid/content/Context;
+    move-result-object v0
+    if-eqz v0, :snapdragon_ytb_banner_done
+    const v1, 0x7f0900b7
+    invoke-virtual {p0, v1}, Lcom/snaptube/base/BaseFragment;->F2(I)Landroid/view/View;
+    move-result-object v1
+    instance-of v2, v1, Landroid/view/ViewGroup;
+    if-eqz v2, :snapdragon_ytb_banner_done
+    check-cast v1, Landroid/view/ViewGroup;
+    const-string v2, "youtube_details_top_banner"
+    invoke-static {v0, v1, v2}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadBanner(Landroid/content/Context;Landroid/view/ViewGroup;Ljava/lang/String;)V
+
+    :snapdragon_ytb_banner_done
+    return-void
+.end method""",
+)
+
 # Interstitial only in the verified FINISH switch branch (case 2). Require a live,
 # resumed Fragment/Activity. SnapDragonAds also enforces an atomic 3-minute placement cooldown.
 listener_signature = ".method public i(Lcom/snaptube/taskManager/datasets/TaskInfo;)V"
