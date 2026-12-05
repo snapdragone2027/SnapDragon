@@ -138,6 +138,18 @@ jobs:
           done
           echo "===== Layout and resource host identifiers =====" >> "$REPORT"
           grep -R -n -i -E 'ad.*(container|banner|native)|((container|banner|native).*ad)' "$ROOT"/res/layout "$ROOT"/res/values 2>/dev/null | head -500 >> "$REPORT" || true
+          mkdir -p reports/source
+          for rel in \
+            'com/snaptube/ads/nativead/AdView.smali' \
+            'com/snaptube/ads/view/SplashAdView.smali' \
+            'com/snaptube/ads/activity/SplashAdActivity.smali' \
+            'com/snaptube/ads/view/AdPlayerContainer.smali'; do
+            src=$(find "$ROOT"/smali* -path "*/$rel" -print -quit)
+            if [ -n "$src" ]; then
+              cp "$src" "reports/source/$(basename "$rel")"
+              echo "Preserved host source: $rel" >> "$REPORT"
+            fi
+          done
           echo "Exact placement method report generated." >> "$GITHUB_STEP_SUMMARY"
           cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
 
@@ -145,5 +157,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: snapdragon-ad-integration-diagnostic
-          path: reports/*.txt
+          path: |
+            reports/*.txt
+            reports/source/*.smali
           retention-days: 14
