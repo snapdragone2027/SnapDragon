@@ -69,15 +69,6 @@ jobs:
 
       - name: Reassemble original APK
         run: bash assemble-apk.sh
-      - name: Diagnose original About and download routing
-        run: bash scripts/diagnose-snapdragon.sh
-      - name: Upload original APK download diagnostics
-        uses: actions/upload-artifact@v4
-        with:
-          name: snapdragon-download-diagnostics-${{ github.run_number }}
-          path: diagnostics/
-          if-no-files-found: error
-          retention-days: 7
       - name: Resolve APK version from GitHub Releases
         id: release_version
         env:
