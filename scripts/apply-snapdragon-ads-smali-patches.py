@@ -179,7 +179,7 @@ replace_method(
     .locals 1
 
     const-string v0, "youtube_details_top_banner"
-    invoke-static {p0, v0}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadFragmentBanner(Landroidx/fragment/app/Fragment;Ljava/lang/String;)V
+    invoke-static {p0, v0}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadFragmentBanner(Ljava/lang/Object;Ljava/lang/String;)V
     return-void
 .end method""",
 )
