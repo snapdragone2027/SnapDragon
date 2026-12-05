@@ -60,7 +60,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     var adTypeMenuExpanded by remember{mutableStateOf(false)}
     var adStatusMenuExpanded by remember{mutableStateOf(false)}
     var showAdAdvanced by remember{mutableStateOf(false)}
-    val supportedAdPlacements=listOf("my_files_banner","browser_banner","download_start","download_complete","choose_format","splash_launch")
+    val supportedAdPlacements=listOf("my_files_banner","browser_banner","download_start","download_complete","choose_format","splash_launch","youtube_details_top_banner")
     var adWidthDp by remember{mutableStateOf("0")}
     var adHeightDp by remember{mutableStateOf("0")}
     var adCloseDelay by remember{mutableStateOf("0")}
@@ -180,7 +180,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                         "المواضع المدعومة في إصدار التطبيق الحالي:\\nmy_files_banner — بانر في صفحة ملفاتي.\\nbrowser_banner — بانر المتصفح.\\ndownload_start — إعلان عند بدء التنزيل.\\ndownload_complete — إعلان بعد اكتمال التنزيل.\\nchoose_format — فيديو مكافأة عند اختيار الجودة/الصيغة.\\nsplash_launch — إعلان شاشة البداية.\\n\\nاختَر الموضع من القائمة عند إنشاء الإعلان؛ لا تستخدم home_top أو أسماء قديمة. مواضع التنزيل تستخدم نوع interstitial، وموضع choose_format يستخدم video مع media_type=video. مواضع البانر تستخدم banner مع media_type=image. الوسائط تُضاف برابط HTTPS مباشر؛ التطبيق لا يرفع ملفات من الهاتف.")
                     ads.forEach{a->Card(Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){Column(Modifier.padding(14.dp)){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(a.title,fontWeight=FontWeight.Bold);Status(a.status)}
-                        Text(a.type+" • "+when(a.placement){"my_files_banner"->"بانر صفحة ملفاتي";"browser_banner"->"بانر المتصفح";"download_start"->"عند بدء التنزيل";"download_complete"->"بعد اكتمال التنزيل";"choose_format"->"فيديو مكافأة عند اختيار الجودة";"splash_launch"->"شاشة البداية";else->a.placement}+" • أولوية "+a.priority,style=MaterialTheme.typography.bodySmall)
+                        Text(a.type+" • "+when(a.placement){"my_files_banner"->"بانر صفحة ملفاتي";"browser_banner"->"بانر المتصفح";"download_start"->"عند بدء التنزيل";"download_complete"->"بعد اكتمال التنزيل";"choose_format"->"فيديو مكافأة عند اختيار الجودة";"splash_launch"->"شاشة البداية";"youtube_details_top_banner"->"بانر تفاصيل يوتيوب";else->a.placement}+" • أولوية "+a.priority,style=MaterialTheme.typography.bodySmall)
                         Text("مشاهدات "+a.impressions+" • نقرات "+a.clicks,style=MaterialTheme.typography.bodySmall)
                         Text("المعلن: "+(a.advertiserName?:"غير محدد")+" • المصدر: "+a.sourceType+" • الشبكة: "+(a.providerName?:"—"),style=MaterialTheme.typography.bodySmall)
                         if(a.startsAt!=null||a.endsAt!=null)Text("فترة العرض: "+(a.startsAt?:"بدون بداية")+" — "+(a.endsAt?:"بدون نهاية"),style=MaterialTheme.typography.bodySmall)
@@ -353,19 +353,19 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
             Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick={placementMenuExpanded=!placementMenuExpanded},modifier=Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                        Text("مكان ظهور الإعلان: "+when(adPlacement){"my_files_banner"->"بانر صفحة ملفاتي";"browser_banner"->"بانر المتصفح";"download_start"->"عند بدء التنزيل";"download_complete"->"بعد اكتمال التنزيل";"splash_launch"->"شاشة البداية";else->"فيديو مكافأة عند اختيار الجودة"})
+                        Text("مكان ظهور الإعلان: "+when(adPlacement){"my_files_banner"->"بانر صفحة ملفاتي";"browser_banner"->"بانر المتصفح";"download_start"->"عند بدء التنزيل";"download_complete"->"بعد اكتمال التنزيل";"splash_launch"->"شاشة البداية";"youtube_details_top_banner"->"بانر تفاصيل يوتيوب";else->"فيديو مكافأة عند اختيار الجودة"})
                         Text(if(placementMenuExpanded)"▲" else "⌄")
                     }
                 }
                 if(placementMenuExpanded) Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    supportedAdPlacements.filter { placement -> when(adType){"banner","native"->placement=="my_files_banner"||placement=="browser_banner";"interstitial"->placement=="download_start"||placement=="download_complete"||placement=="splash_launch";else->placement=="choose_format"} }.forEach { placement ->
+                    supportedAdPlacements.filter { placement -> when(adType){"banner","native"->placement=="my_files_banner"||placement=="browser_banner"||placement=="youtube_details_top_banner";"interstitial"->placement=="download_start"||placement=="download_complete"||placement=="splash_launch";else->placement=="choose_format"} }.forEach { placement ->
                         val label=when(placement){"my_files_banner"->"بانر صفحة ملفاتي";"browser_banner"->"بانر المتصفح";"download_start"->"عند بدء التنزيل";"download_complete"->"بعد اكتمال التنزيل";"splash_launch"->"شاشة البداية";else->"فيديو مكافأة عند اختيار الجودة"}
                         AdChoiceOption(label,adPlacement==placement) {
                             adPlacement=placement
                             when(placement){
                                 "download_start","download_complete","splash_launch"->{adType="interstitial";adMediaType="image"}
                                 "choose_format"->{adType="video";adMediaType="video"}
-                                else->{if(adType!="native")adType="banner";adMediaType="image"}
+                                "youtube_details_top_banner"->{adType="banner";adMediaType="image"}\n                                else->{if(adType!="native")adType="banner";adMediaType="image"}
                             }
                             placementMenuExpanded=false
                         }
@@ -417,7 +417,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                 OutlinedTextField(adEndsAt,{adEndsAt=it},label={Text("نهاية العرض ISO-8601 (اختياري)")},modifier=Modifier.fillMaxWidth())
             }
         }},
-        confirmButton={Button(enabled=adTitle.isNotBlank()&&adMedia.startsWith("https://")&&(adTarget.isBlank()||adTarget.startsWith("https://"))&&(((adType=="banner"||adType=="native")&&(adPlacement=="my_files_banner"||adPlacement=="browser_banner")&&adMediaType=="image")||(adType=="interstitial"&&(adPlacement=="download_start"||adPlacement=="download_complete"||adPlacement=="splash_launch")&&adMediaType=="image")||(adType=="video"&&adPlacement=="choose_format"&&adMediaType=="video")),onClick={scope.launch{try{api.saveAd(accessToken,adId,adTitle,adType,adPlacement,adPriority.toIntOrNull()?:0,adStatus,adMedia,adMediaType,adTarget.ifBlank{null},adAdvertiser.ifBlank{null},"first_party",null,adCampaignRef.ifBlank{null},adStartsAt.ifBlank{null},adEndsAt.ifBlank{null},adWidthDp.toIntOrNull()?:0,adHeightDp.toIntOrNull()?:0,if(adType=="interstitial")adCloseDelay.toIntOrNull()?:0 else 0);showAd=false;load("ads");info=if(adStatus=="active")"تم حفظ الإعلان وتفعيله." else "تم حفظ الإعلان."}catch(e:Exception){error=e.message}}}){Text("حفظ الإعلان")}},
+        confirmButton={Button(enabled=adTitle.isNotBlank()&&adMedia.startsWith("https://")&&(adTarget.isBlank()||adTarget.startsWith("https://"))&&(((adType=="banner"||adType=="native")&&(adPlacement=="my_files_banner"||adPlacement=="browser_banner"||adPlacement=="youtube_details_top_banner")&&adMediaType=="image")||(adType=="interstitial"&&(adPlacement=="download_start"||adPlacement=="download_complete"||adPlacement=="splash_launch")&&adMediaType=="image")||(adType=="video"&&adPlacement=="choose_format"&&adMediaType=="video")),onClick={scope.launch{try{api.saveAd(accessToken,adId,adTitle,adType,adPlacement,adPriority.toIntOrNull()?:0,adStatus,adMedia,adMediaType,adTarget.ifBlank{null},adAdvertiser.ifBlank{null},"first_party",null,adCampaignRef.ifBlank{null},adStartsAt.ifBlank{null},adEndsAt.ifBlank{null},adWidthDp.toIntOrNull()?:0,adHeightDp.toIntOrNull()?:0,if(adType=="interstitial")adCloseDelay.toIntOrNull()?:0 else 0);showAd=false;load("ads");info=if(adStatus=="active")"تم حفظ الإعلان وتفعيله." else "تم حفظ الإعلان."}catch(e:Exception){error=e.message}}}){Text("حفظ الإعلان")}},
         dismissButton={TextButton(onClick={showAd=false}){Text("إلغاء")}}
     )
     if(showNotice)AlertDialog(onDismissRequest={showNotice=false},title={Text("رسالة جديدة")},
