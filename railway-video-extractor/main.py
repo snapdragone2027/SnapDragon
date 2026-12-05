@@ -153,6 +153,8 @@ def _extract(media_url: str) -> dict[str, Any]:
         }
         auth_options = _youtube_auth_options(client)
         ydl_opts.update(auth_options)
+        if os.environ.get("YTDLP_PROXY"):
+            ydl_opts["proxy"] = os.environ["YTDLP_PROXY"]
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 info = ydl.extract_info(media_url, download=False)
@@ -224,6 +226,8 @@ def _download_once(media_url: str, quality: str | None, audio_only: bool, output
     }
     auth_options = _youtube_auth_options(client)
     opts.update(auth_options)
+    if os.environ.get("YTDLP_PROXY"):
+        opts["proxy"] = os.environ["YTDLP_PROXY"]
     if audio_only:
         opts.update({
             "format": "bestaudio/best",
