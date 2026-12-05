@@ -153,6 +153,20 @@ replace_in_method(
     invoke-static {p0, v1}, Lcom/snapdragon/customer/ads/SnapDragonAds;->showInterstitial(Landroid/app/Activity;Ljava/lang/String;)V""",
 )
 
+# The YouTube detail-tab's original J4() creates and configures the top-banner
+# AdView, then calls its SDK loader. Preserve that entire lifecycle and route only
+# the final load into the same AdView host with the original placement ID.
+ytb_detail_tab = find_class_file("Lcom/snaptube/premium/youtube/YtbVideoDetailTabFragment;")
+replace_in_method(
+    ytb_detail_tab,
+    ".method public final J4()V",
+    "    invoke-virtual {v0}, Lcom/snaptube/ads/nativead/AdView;->n0()V",
+    """    invoke-virtual {v0}, Landroid/view/View;->getContext()Landroid/content/Context;
+    move-result-object v4
+    const-string v5, "youtube_details_top_banner"
+    invoke-static {v4, v0, v5}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadLegacyAdView(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/String;)V""",
+)
+
 # Re-enable the original ad-player host lifecycle but route its video content
 # through SnapDragon campaigns. C0() is the actual SDK VAST/IMA player startup.
 ad_player_container = find_class_file("Lcom/snaptube/ads/view/AdPlayerContainer;")
