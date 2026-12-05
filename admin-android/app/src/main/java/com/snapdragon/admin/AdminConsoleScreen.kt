@@ -373,7 +373,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                 Text("مدة منع الإغلاق قبل ظهور زر X",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 var delayMenu by remember { mutableStateOf(false) }
                 Box(Modifier.fillMaxWidth()) {
-                    OutlinedTextField(adCloseDelay,{},{},readOnly=true,label={Text("مدة الانتظار")},trailingIcon={Text("⌄")},modifier=Modifier.fillMaxWidth().clickable{delayMenu=true})
+                    OutlinedTextField(adCloseDelay,{},readOnly=true,label={Text("مدة الانتظار")},trailingIcon={Text("⌄")},modifier=Modifier.fillMaxWidth().clickable{delayMenu=true})
                     DropdownMenu(expanded=delayMenu,onDismissRequest={delayMenu=false}) {
                         listOf(0,5,10,15,20,30).forEach { seconds -> DropdownMenuItem(text={Text(if(seconds==0)"بدون انتظار" else "$seconds ثانية")},onClick={adCloseDelay=seconds.toString();delayMenu=false}) }
                     }
