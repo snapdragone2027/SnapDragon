@@ -123,17 +123,34 @@ jobs:
           SNAPDRAGON_VERSION_NAME: ${{ steps.release_version.outputs.release_tag }}
         run: bash patch.sh
 
-      - name: Audit remaining third-party ad URL references
+      - name: Audit remaining legacy ad references with method context
         shell: bash
         run: |
-          audit_file=/tmp/remaining_ad_network_audit.txt
-          grep -rn "pubnative\|inmobi\|vungle\|pangle" apk_work/ \
-            --include="*.smali" \
-            | grep "const-string" \
-            | grep -v "snapdragon\.bbtt77290" \
-            > "$audit_file" 2>/dev/null || true
-          echo "=== Matching lines: $(wc -l < "$audit_file") ==="
-          head -40 "$audit_file" || true
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path("apk_work")
+          terms = re.compile(r"(?i)(pubnative|inmobi|vungle|pangle|mintegral|bytedance|bykv|mbridge)")
+          counts = {}
+          total = 0
+          for path in sorted(root.glob("smali*/**/*.smali")):
+              method = "<class or field initializer>"
+              for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                  stripped = line.strip()
+                  if stripped.startswith(".method "):
+                      method = stripped
+                  if "const-string" in line and terms.search(line):
+                      group = next((x for x in ("pubnative", "inmobi", "vungle", "pangle", "mintegral", "bytedance", "bykv", "mbridge") if x in line.lower()), "other")
+                      counts[group] = counts.get(group, 0) + 1
+                      total += 1
+                      print(f"{path}:{number}: [{method}] {stripped}")
+                  if stripped == ".end method":
+                      method = "<class or field initializer>"
+          print(f"=== Total legacy string references: {total} ===")
+          for group, count in sorted(counts.items()):
+              print(f"  {group}: {count}")
+          PY
 
       - name: Audit About page SnapTube content
         shell: bash
