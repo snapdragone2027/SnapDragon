@@ -69,12 +69,34 @@ export async function handleAdminContent(request: Request, env: Env, pathname: s
     pathname === "/api/admin/releases" ||
     /^\/api\/admin\/releases\/[A-Za-z0-9-]{1,64}$/.test(pathname) ||
     pathname === "/api/admin/settings" ||
+    pathname === "/api/admin/services" ||
+    pathname === "/api/admin/deployments" ||
     pathname === "/api/admin/admins" ||
     pathname === "/api/admin/admin-invites" ||
     /^\/api\/admin\/admins\/[A-Za-z0-9-]{1,64}$/.test(pathname);
   if (!isAdminContentRoute) return null;
   const admin = await currentAdmin(request, env);
   if (!admin) return json({ error: "unauthorized" }, 401);
+
+  if (pathname === "/api/admin/services" && request.method === "GET") {
+    const rows = await env.DB.prepare(
+      `SELECT service_id, service_name, service_kind, status, repository, public_url
+       FROM platform_services ORDER BY service_name COLLATE NOCASE ASC`
+    ).all();
+    return json({ status: "ok", services: rows.results ?? [] });
+  }
+
+  if (pathname === "/api/admin/deployments" && request.method === "GET") {
+    const rawLimit = Number(new URL(request.url).searchParams.get("limit") ?? "50");
+    const limit = Number.isInteger(rawLimit) ? Math.min(50, Math.max(1, rawLimit)) : 50;
+    const rows = await env.DB.prepare(
+      `SELECT d.deployment_id, s.service_name, d.status, d.source_revision, d.started_at, d.created_at
+       FROM platform_deployments d
+       JOIN platform_services s ON s.service_id = d.service_id
+       ORDER BY d.created_at DESC LIMIT ?1`
+    ).bind(limit).all();
+    return json({ status: "ok", deployments: rows.results ?? [] });
+  }
 
   if (pathname === "/api/admin/admins" && request.method === "GET") {
     const rows = await env.DB.prepare(
