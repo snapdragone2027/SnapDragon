@@ -88,7 +88,7 @@ jobs:
           if "com.snapdragon.customer" not in release_sql or "com.snapdragon.client" in release_sql:
               raise SystemExit("Managed release IDs do not match the customer APK package")
           campaign_columns = {row[1] for row in db.execute("PRAGMA table_info(platform_ad_campaigns)")}
-          expected_campaign_columns = {"starts_at", "ends_at", "media_url", "media_type", "ad_format", "priority", "impressions", "clicks", "advertiser_name", "source_type", "provider_name", "campaign_ref"}
+          expected_campaign_columns = {"starts_at", "ends_at", "media_url", "media_type", "ad_format", "priority", "impressions", "clicks", "advertiser_name", "source_type", "provider_name", "campaign_ref", "width_dp", "height_dp", "close_delay_seconds"}
           if not expected_campaign_columns.issubset(campaign_columns):
               raise SystemExit(f"Missing ad campaign columns: {sorted(expected_campaign_columns - campaign_columns)}")
           db.execute("INSERT INTO platform_ad_campaigns (campaign_id,title,media_url,media_type,ad_format,priority) VALUES ('ad-test','CI ad','https://example.invalid/ad.png','image','banner',10)")
@@ -154,7 +154,7 @@ jobs:
           replay_next = db.execute("UPDATE platform_admin_mfa SET last_accepted_totp_step=101, last_accepted_totp_challenge_id='replay-next' WHERE admin_id='admin-test' AND last_accepted_totp_step < 101").rowcount
           if accepted != 1 or replay_next != 0:
               raise SystemExit("TOTP step replay protection failed")
-          print(f"Validated {len(migrations)} migrations, ad media/scheduling/metrics, client feed schema, device/MFA/session constraints, one-use challenges, TOTP replay binding, recovery-pending state, and immutable audit triggers")
+          print(f"Validated {len(migrations)} migrations, ad media/scheduling/metrics/presentation controls, client feed schema, device/MFA/session constraints, one-use challenges, TOTP replay binding, recovery-pending state, and immutable audit triggers")
           PY
       - name: Apply migrations to local D1 only
         run: npx wrangler d1 migrations apply snapdragon-cloud-control-plane --local
