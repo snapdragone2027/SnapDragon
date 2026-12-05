@@ -60,7 +60,44 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     var adTypeMenuExpanded by remember{mutableStateOf(false)}
     var adStatusMenuExpanded by remember{mutableStateOf(false)}
     var showAdAdvanced by remember{mutableStateOf(false)}
-    val supportedAdPlacements=listOf("my_files_banner","browser_banner","download_start","download_complete","choose_format","splash_launch","youtube_details_top_banner")
+    val supportedAdPlacements=listOf(
+        "my_files_banner","browser_banner","download_start","download_complete","choose_format","splash_launch",
+        "youtube_details_top_banner","banner_video_info","interstitial_launch","phone_boost_interstitial",
+        "clean_interstitial","battery_saver_interstitial","play_list","search_video_result","youtube_feedstream",
+        "youtube_details_banner","my_file_task","download_outside_reward","audio_preview","batch_download_reward",
+        "start_download_interstitial","hot_splash"
+    )
+    fun placementFormat(placement:String):String = when(placement) {
+        "interstitial_launch","phone_boost_interstitial","clean_interstitial","battery_saver_interstitial",
+        "start_download_interstitial","hot_splash","download_start","download_complete","splash_launch" -> "interstitial"
+        "download_outside_reward","audio_preview","batch_download_reward","choose_format" -> "video"
+        "banner_video_info","play_list","browser_banner","search_video_result","youtube_feedstream",
+        "youtube_details_top_banner","youtube_details_banner","my_file_task","my_files_banner" -> "native"
+        else -> "banner"
+    }
+    fun placementLabel(placement:String):String = when(placement) {
+        "my_files_banner" -> "بانر ملفاتي"
+        "browser_banner" -> "بانر المتصفح"
+        "download_start" -> "عند بدء التنزيل"
+        "download_complete" -> "بعد اكتمال التنزيل"
+        "choose_format" -> "فيديو مكافأة اختيار الجودة"
+        "splash_launch","hot_splash","interstitial_launch" -> "إعلان شاشة البداية"
+        "youtube_details_top_banner" -> "أعلى تفاصيل يوتيوب"
+        "banner_video_info" -> "بانر معلومات الفيديو"
+        "phone_boost_interstitial" -> "إعلان تسريع الهاتف"
+        "clean_interstitial" -> "إعلان التنظيف"
+        "battery_saver_interstitial" -> "إعلان توفير البطارية"
+        "play_list" -> "قائمة التشغيل"
+        "search_video_result" -> "نتائج البحث"
+        "youtube_feedstream" -> "موجز يوتيوب"
+        "youtube_details_banner" -> "إعلانات تفاصيل يوتيوب"
+        "my_file_task" -> "مهام ملفاتي"
+        "download_outside_reward" -> "مكافأة خارج التنزيل"
+        "audio_preview" -> "معاينة صوتية"
+        "batch_download_reward" -> "مكافأة التنزيل الجماعي"
+        "start_download_interstitial" -> "إعلان قبل بدء التنزيل"
+        else -> placement
+    }
     var adWidthDp by remember{mutableStateOf("0")}
     var adHeightDp by remember{mutableStateOf("0")}
     var adCloseDelay by remember{mutableStateOf("0")}
@@ -358,16 +395,12 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                     }
                 }
                 if(placementMenuExpanded) Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    supportedAdPlacements.filter { placement -> when(adType){"banner","native"->placement=="my_files_banner"||placement=="browser_banner"||placement=="youtube_details_top_banner";"interstitial"->placement=="download_start"||placement=="download_complete"||placement=="splash_launch";else->placement=="choose_format"} }.forEach { placement ->
-                        val label=when(placement){"my_files_banner"->"بانر صفحة ملفاتي";"browser_banner"->"بانر المتصفح";"download_start"->"عند بدء التنزيل";"download_complete"->"بعد اكتمال التنزيل";"splash_launch"->"شاشة البداية";"youtube_details_top_banner"->"بانر تفاصيل يوتيوب";else->"فيديو مكافأة عند اختيار الجودة"}
+                    supportedAdPlacements.filter { placement -> placementFormat(placement)==adType || (adType=="banner" && placementFormat(placement)=="native") || (adType=="native" && placementFormat(placement)=="native") }.forEach { placement ->
+                        val label=placementLabel(placement)
                         AdChoiceOption(label,adPlacement==placement) {
                             adPlacement=placement
-                            when(placement){
-                                "download_start","download_complete","splash_launch"->{adType="interstitial";adMediaType="image"}
-                                "choose_format"->{adType="video";adMediaType="video"}
-                                "youtube_details_top_banner"->{adType="banner";adMediaType="image"}
-                                else->{if(adType!="native")adType="banner";adMediaType="image"}
-                            }
+                            adType=placementFormat(placement)
+                            adMediaType=if(adType=="video")"video" else "image"
                             placementMenuExpanded=false
                         }
                     }
