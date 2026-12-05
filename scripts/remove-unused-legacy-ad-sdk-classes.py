@@ -21,11 +21,12 @@ prefixes = (
     "Lcom/inmobi/",
     "Lcom/vungle/",
     "Lcom/bytedance/",
+    "Lcom/bykv/vk/openvk/",
     "Lcom/mbridge/msdk/",
 )
 smali_files = sorted(root.glob("smali*/**/*.smali"))
 legacy_string = re.compile(r"(?i)(pubnative|inmobi|vungle|pangle|mintegral|bytedance|mbridge|com\\.inmobi\\.ads|com\\.vungle\\.ads|tt_pangle)")
-legacy_descriptor = re.compile(r"(?i)(?:Lnet/pubnative/|Lcom/inmobi/|Lcom/vungle/|Lcom/bytedance/|Lcom/mbridge/msdk/)")
+legacy_descriptor = re.compile(r"(?i)(?:Lnet/pubnative/|Lcom/inmobi/|Lcom/vungle/|Lcom/bytedance/|Lcom/bykv/vk/openvk/|Lcom/mbridge/msdk/)")
 method_block = re.compile(r"(?ms)^(\s*\.method[^\n]*\n)(.*?)(^\s*\.end method\s*$)")
 marker_classes = set()
 stubbed_methods = 0
@@ -94,6 +95,7 @@ for path in smali_files:
 app_ad_path_prefixes = (
     "com/snaptube/ads/pangle/",
     "com/snaptube/premium/ads/",
+    "com/snaptube/ad/test/",
 )
 candidates = {
     d for d, path in class_to_file.items()
