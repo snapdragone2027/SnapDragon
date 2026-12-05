@@ -53,16 +53,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
-                    primary = Color(0xFFFF6800),
-                    secondary = Color(0xFFFFD323),
-                    tertiary = Color(0xFFFFA000),
-                    background = Color(0xFFFFF8E7),
+                    primary = Color(0xFFB88B3A),
+                    secondary = Color(0xFF536782),
+                    tertiary = Color(0xFFD7B46A),
+                    background = Color(0xFFF4F6FA),
                     surface = Color(0xFFFFFFFF),
-                    surfaceVariant = Color(0xFFFFF0C2),
+                    surfaceVariant = Color(0xFFE9EEF5),
                     onPrimary = Color(0xFFFFFFFF),
-                    onSecondary = Color(0xFF211A12),
-                    onBackground = Color(0xFF211A12),
-                    onSurface = Color(0xFF211A12),
+                    onSecondary = Color(0xFFFFFFFF),
+                    onBackground = Color(0xFF182438),
+                    onSurface = Color(0xFF182438),
                     error = Color(0xFFB3261E)
                 )
             ) {
@@ -133,16 +133,16 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
     val scope = rememberCoroutineScope()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
-            Card(modifier = Modifier.fillMaxWidth().padding(bottom = 22.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color(0xFFFFF0C2))) {
-                Column(Modifier.fillMaxWidth().background(Color(0xFFFFD323)).padding(22.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+            Card(modifier = Modifier.fillMaxWidth().padding(bottom = 22.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color(0xFFE9EEF5))) {
+                Column(Modifier.fillMaxWidth().background(Color(0xFF172338)).padding(22.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                     Image(painter = painterResource(id = R.drawable.ic_snapdragon_mark), contentDescription = "SnapDragon", modifier = Modifier.size(112.dp), contentScale = ContentScale.Fit)
-                    Text("SnapDragon", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Color(0xFFFFA000))
-                    Text("ADMIN CONTROL CENTER", style = MaterialTheme.typography.labelLarge, color = Color(0xFF6B3A00), fontWeight = FontWeight.Bold)
-                    Text("إدارة آمنة. تحكم كامل. رؤية واضحة.", modifier = Modifier.padding(top = 8.dp), color = Color(0xFF4B3B22), style = MaterialTheme.typography.bodyMedium)
+                    Text("SnapDragon", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Color(0xFFFFFFFF))
+                    Text("ADMIN CONTROL CENTER", style = MaterialTheme.typography.labelLarge, color = Color(0xFFD7B46A), fontWeight = FontWeight.Bold)
+                    Text("إدارة آمنة. تحكم كامل. رؤية واضحة.", modifier = Modifier.padding(top = 8.dp), color = Color(0xFFD1D9E5), style = MaterialTheme.typography.bodyMedium)
                 }
             }
             Text(when { inviteMode -> "تفعيل دعوة الأدمن"; setupMode -> "تهيئة حساب المالك لأول مرة"; pinSetupMode -> "إعداد رمز الدخول الثابت"; resetMode -> "تغيير كلمة سر حساب المالك"; recoveryMode -> "استرداد حساب الأدمن"; else -> "مرحبًا بعودتك" }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(when { inviteMode -> "أدخل رمز الدعوة الذي أنشأه أدمن حالي، ثم اختر كلمة مرور ورمز PIN خاصين بك."; setupMode -> "أنشئ حساب المالك المحمي"; pinSetupMode -> "اختر رمزًا ثابتًا من 6 أرقام"; resetMode -> "تحديث بيانات الوصول"; recoveryMode -> "تسجيل جهاز موثوق جديد"; else -> "سجّل الدخول إلى منصة SnapDragon الإدارية" }, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF75664F))
+            Text(when { inviteMode -> "أدخل رمز الدعوة الذي أنشأه أدمن حالي، ثم اختر كلمة مرور ورمز PIN خاصين بك."; setupMode -> "أنشئ حساب المالك المحمي"; pinSetupMode -> "اختر رمزًا ثابتًا من 6 أرقام"; resetMode -> "تحديث بيانات الوصول"; recoveryMode -> "تسجيل جهاز موثوق جديد"; else -> "سجّل الدخول إلى منصة SnapDragon الإدارية" }, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF66758C))
             OutlinedTextField(value = email, onValueChange = { email = it.trim() }, modifier = Modifier.fillMaxWidth(), label = { Text("البريد الإلكتروني") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), enabled = !busy)
             OutlinedTextField(value = password, onValueChange = { password = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text(if (resetMode) "كلمة المرور الجديدة" else "كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
             if (setupMode || resetMode || inviteMode) {
