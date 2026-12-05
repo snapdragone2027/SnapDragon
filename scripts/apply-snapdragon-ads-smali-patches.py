@@ -184,27 +184,17 @@ replace_method(
 .end method""",
 )
 
-# Route the YouTube details top-banner host to the first-party campaign service.
+# Route the YouTube details tab's original banner entry point to the Worker.
+# Use the Fragment root as the host instead of guessing an obfuscated view ID.
 ytb_detail = find_class_file("Lcom/snaptube/premium/youtube/YtbVideoDetailTabFragment;")
 replace_method(
     ytb_detail,
     ".method public final J4()V",
     """.method public final J4()V
-    .locals 3
+    .locals 1
 
-    invoke-virtual {p0}, Lcom/snaptube/base/BaseFragment;->getContext()Landroid/content/Context;
-    move-result-object v0
-    if-eqz v0, :snapdragon_ytb_banner_done
-    const v1, 0x7f0900b7
-    invoke-virtual {p0, v1}, Lcom/snaptube/base/BaseFragment;->F2(I)Landroid/view/View;
-    move-result-object v1
-    instance-of v2, v1, Landroid/view/ViewGroup;
-    if-eqz v2, :snapdragon_ytb_banner_done
-    check-cast v1, Landroid/view/ViewGroup;
-    const-string v2, "youtube_details_top_banner"
-    invoke-static {v0, v1, v2}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadBanner(Landroid/content/Context;Landroid/view/ViewGroup;Ljava/lang/String;)V
-
-    :snapdragon_ytb_banner_done
+    const-string v0, "youtube_details_top_banner"
+    invoke-static {p0, v0}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadFragmentBanner(Ljava/lang/Object;Ljava/lang/String;)V
     return-void
 .end method""",
 )
