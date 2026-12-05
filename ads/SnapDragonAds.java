@@ -10,6 +10,8 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -68,6 +70,9 @@ public final class SnapDragonAds {
         String mediaType;
         String targetUrl;
         String type;
+        int widthDp;
+        int heightDp;
+        int closeDelaySeconds;
 
         static Ad fromJson(JSONObject value) {
             Ad ad = new Ad();
@@ -79,6 +84,9 @@ public final class SnapDragonAds {
             ad.mediaType = value.optString("media_type", "");
             ad.targetUrl = https(value.optString("target_url", ""));
             ad.type = value.optString("type", "");
+            ad.widthDp = Math.max(0, Math.min(2000, value.optInt("width_dp", 0)));
+            ad.heightDp = Math.max(0, Math.min(2000, value.optInt("height_dp", 0)));
+            ad.closeDelaySeconds = Math.max(0, Math.min(30, value.optInt("close_delay_seconds", 0)));
             if (ad.id.length() == 0 || ad.id.length() > 64) return null;
             if (ad.title.length() > 160) ad.title = ad.title.substring(0, 160);
             if (ad.message.length() > 2000) ad.message = ad.message.substring(0, 2000);
@@ -237,7 +245,8 @@ public final class SnapDragonAds {
                                         ViewGroup.LayoutParams.MATCH_PARENT,
                                         ViewGroup.LayoutParams.MATCH_PARENT));
                                 ViewGroup.LayoutParams params = new ViewGroup.LayoutParams(
-                                        ViewGroup.LayoutParams.MATCH_PARENT, resolveBannerHeight(context, host));
+                                        ad.widthDp > 0 ? dp(context, ad.widthDp) : ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ad.heightDp > 0 ? dp(context, ad.heightDp) : resolveBannerHeight(context, host));
                                 final AtomicBoolean counted = new AtomicBoolean(false);
                                 banner.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                                     @Override public void onViewAttachedToWindow(View view) {
@@ -498,8 +507,11 @@ public final class SnapDragonAds {
         root.addView(content, contentParams);
 
         FrameLayout media = new FrameLayout(activity);
-        content.addView(media, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        LinearLayout.LayoutParams mediaParams = new LinearLayout.LayoutParams(
+                ad.widthDp > 0 ? dp(activity, ad.widthDp) : ViewGroup.LayoutParams.MATCH_PARENT,
+                ad.heightDp > 0 ? dp(activity, ad.heightDp) : 0,
+                ad.heightDp > 0 ? 0f : 1f);
+        content.addView(media, mediaParams);
         addMedia(activity, media, ad, true);
 
         TextView title = new TextView(activity);
@@ -532,7 +544,7 @@ public final class SnapDragonAds {
         content.addView(sponsored);
 
         TextView close = new TextView(activity);
-        close.setText("×");
+        close.setText(ad.closeDelaySeconds > 0 ? String.valueOf(ad.closeDelaySeconds) : "×");
         close.setTextColor(Color.WHITE);
         close.setTextSize(34);
         close.setGravity(Gravity.CENTER);
@@ -546,6 +558,7 @@ public final class SnapDragonAds {
         FrameLayout.LayoutParams closeParams = new FrameLayout.LayoutParams(dp(activity, 52),
                 dp(activity, 52), Gravity.TOP | Gravity.RIGHT);
         root.addView(close, closeParams);
+        close.setVisibility(ad.closeDelaySeconds > 0 ? View.GONE : View.VISIBLE);
         close.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View view) { dialog.dismiss(); }
         });
@@ -563,7 +576,27 @@ public final class SnapDragonAds {
         });
 
         dialog.setContentView(root);
-        dialog.setCancelable(true);
+        dialog.setCancelable(ad.closeDelaySeconds == 0);
+        if (ad.closeDelaySeconds > 0) {
+            final Handler closeHandler = new Handler(Looper.getMainLooper());
+            final long deadline = android.os.SystemClock.elapsedRealtime() + ad.closeDelaySeconds * 1000L;
+            final Runnable countdown = new Runnable() {
+                @Override public void run() {
+                    if (!dialog.isShowing()) return;
+                    long remaining = Math.max(0L, deadline - android.os.SystemClock.elapsedRealtime());
+                    if (remaining <= 0L) {
+                        close.setText("×");
+                        close.setVisibility(View.VISIBLE);
+                        dialog.setCancelable(true);
+                    } else {
+                        close.setText(String.valueOf((remaining + 999L) / 1000L));
+                        closeHandler.postDelayed(this, 250L);
+                    }
+                }
+            };
+            dialog.setOnDismissListener(ignored -> closeHandler.removeCallbacks(countdown));
+            closeHandler.post(countdown);
+        }
         Window window = dialog.getWindow();
         if (window != null) {
             window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
