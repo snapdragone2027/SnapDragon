@@ -330,12 +330,12 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
         text={Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){
             Text("اختَر نوع الإعلان أولًا، ثم حدّد مكان عرضه المتوافق معه.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Box {
-                OutlinedTextField(when(adType){"banner"->"بانر";"interstitial"->"إعلان بيني";"video"->"فيديو مكافأة";else->adType},{adTypeMenuExpanded=true},readOnly=true,label={Text("نوع الإعلان")},trailingIcon={Text("⌄")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(when(adType){"banner"->"بانر";"native"->"إعلان أصلي";"interstitial"->"إعلان بيني";"video"->"فيديو مكافأة";else->adType},{adTypeMenuExpanded=true},readOnly=true,label={Text("نوع الإعلان")},trailingIcon={Text("⌄")},modifier=Modifier.fillMaxWidth())
                 DropdownMenu(expanded=adTypeMenuExpanded,onDismissRequest={adTypeMenuExpanded=false}) {
-                    listOf("banner" to "بانر","interstitial" to "إعلان بيني","video" to "فيديو مكافأة").forEach { item ->
+                    listOf("banner" to "بانر","native" to "إعلان أصلي","interstitial" to "إعلان بيني","video" to "فيديو مكافأة").forEach { item ->
                         DropdownMenuItem(text={Text(item.second)},onClick={
                             adType=item.first
-                            adPlacement=when(item.first){"banner"->"my_files_banner";"interstitial"->"download_start";else->"choose_format"}
+                            adPlacement=when(item.first){"banner","native"->"my_files_banner";"interstitial"->"download_start";else->"choose_format"}
                             adMediaType=if(item.first=="video")"video" else "image"
                             adTypeMenuExpanded=false
                         })
@@ -345,7 +345,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
             Box {
                 OutlinedTextField(adPlacement,{placementMenuExpanded=true},readOnly=true,label={Text("مكان ظهور الإعلان")},trailingIcon={Text("⌄")},modifier=Modifier.fillMaxWidth())
                 DropdownMenu(expanded=placementMenuExpanded,onDismissRequest={placementMenuExpanded=false}) {
-                    supportedAdPlacements.filter { placement -> when(adType){"banner"->placement=="my_files_banner"||placement=="browser_banner";"interstitial"->placement=="download_start"||placement=="download_complete";else->placement=="choose_format"} }.forEach { placement ->
+                    supportedAdPlacements.filter { placement -> when(adType){"banner","native"->placement=="my_files_banner"||placement=="browser_banner";"interstitial"->placement=="download_start"||placement=="download_complete";else->placement=="choose_format"} }.forEach { placement ->
                         DropdownMenuItem(text={Text(when(placement){"my_files_banner"->"بانر صفحة ملفاتي";"browser_banner"->"بانر المتصفح";"download_start"->"عند بدء التنزيل";"download_complete"->"بعد اكتمال التنزيل";else->"فيديو مكافأة عند اختيار الجودة"})},onClick={
                             adPlacement=placement
                             when(placement){
@@ -381,7 +381,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                 OutlinedTextField(adEndsAt,{adEndsAt=it},label={Text("نهاية العرض ISO-8601 (اختياري)")},modifier=Modifier.fillMaxWidth())
             }
         }},
-        confirmButton={Button(enabled=adTitle.isNotBlank()&&adMedia.startsWith("https://")&&(adTarget.isBlank()||adTarget.startsWith("https://"))&&((adType=="banner"&&(adPlacement=="my_files_banner"||adPlacement=="browser_banner")&&adMediaType=="image")||(adType=="interstitial"&&(adPlacement=="download_start"||adPlacement=="download_complete")&&adMediaType=="image")||(adType=="video"&&adPlacement=="choose_format"&&adMediaType=="video")),onClick={scope.launch{try{api.saveAd(accessToken,adId,adTitle,adType,adPlacement,adPriority.toIntOrNull()?:0,adStatus,adMedia,adMediaType,adTarget.ifBlank{null},adAdvertiser.ifBlank{null},adSource,adProvider.ifBlank{null},adCampaignRef.ifBlank{null},adStartsAt.ifBlank{null},adEndsAt.ifBlank{null});showAd=false;load("ads");info=if(adStatus=="active")"تم حفظ الإعلان وتفعيله." else "تم حفظ الإعلان."}catch(e:Exception){error=e.message}}}){Text("حفظ الإعلان")}},
+        confirmButton={Button(enabled=adTitle.isNotBlank()&&adMedia.startsWith("https://")&&(adTarget.isBlank()||adTarget.startsWith("https://"))&&(((adType=="banner"||adType=="native")&&(adPlacement=="my_files_banner"||adPlacement=="browser_banner")&&adMediaType=="image")||(adType=="interstitial"&&(adPlacement=="download_start"||adPlacement=="download_complete")&&adMediaType=="image")||(adType=="video"&&adPlacement=="choose_format"&&adMediaType=="video")),onClick={scope.launch{try{api.saveAd(accessToken,adId,adTitle,adType,adPlacement,adPriority.toIntOrNull()?:0,adStatus,adMedia,adMediaType,adTarget.ifBlank{null},adAdvertiser.ifBlank{null},adSource,adProvider.ifBlank{null},adCampaignRef.ifBlank{null},adStartsAt.ifBlank{null},adEndsAt.ifBlank{null});showAd=false;load("ads");info=if(adStatus=="active")"تم حفظ الإعلان وتفعيله." else "تم حفظ الإعلان."}catch(e:Exception){error=e.message}}}){Text("حفظ الإعلان")}},
         dismissButton={TextButton(onClick={showAd=false}){Text("إلغاء")}}
     )
     if(showNotice)AlertDialog(onDismissRequest={showNotice=false},title={Text("رسالة جديدة")},
