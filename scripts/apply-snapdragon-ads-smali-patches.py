@@ -170,6 +170,21 @@ for required in (clean_activity, splash_activity, explore_activity, listener, sw
     if not (root / required).is_file():
         raise SystemExit(f"Required Smali file is missing: {required}")
 
+# Restore the playback details banner through the same first-party placement bridge.
+playback_fragment = find_class_file("Lcom/snaptube/premium/playback/detail/VideoPlaybackFragment;")
+replace_method(
+    playback_fragment,
+    ".method public final H4()V",
+    """.method public final H4()V
+    .locals 1
+
+    invoke-static {p0}, Landroidx/fragment/app/Fragment;->access$getView(Landroidx/fragment/app/Fragment;)Landroid/view/View;
+    move-result-object v0
+    invoke-static {p0, "youtube_details_top_banner"}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadFragmentBanner(Landroidx/fragment/app/Fragment;Ljava/lang/String;)V
+    return-void
+.end method""",
+)
+
 # Route the YouTube details top-banner host to the first-party campaign service.
 ytb_detail = find_class_file("Lcom/snaptube/premium/youtube/YtbVideoDetailTabFragment;")
 replace_method(
