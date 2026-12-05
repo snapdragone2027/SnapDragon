@@ -49,7 +49,7 @@ reachable = set()
 for path, descriptor in source_class.items():
     source = path.read_text(encoding="utf-8", errors="replace")
     refs = set(descriptor_re.findall(source))
-    refs.update(x.replace(".", "/") for x in dotted_re.findall(source))
+    refs.update("L" + x.replace(".", "/") + ";" for x in dotted_re.findall(source))
     targets = {r for r in refs if r in candidates}
     if descriptor in candidates:
         edges[descriptor].update(targets)
@@ -67,7 +67,7 @@ for path in root.rglob("*"):
     except OSError:
         continue
     refs = set(descriptor_re.findall(content))
-    refs.update(x.replace(".", "/") for x in dotted_re.findall(content))
+    refs.update("L" + x.replace(".", "/") + ";" for x in dotted_re.findall(content))
     reachable.update(r for r in refs if r in candidates)
 
 # Traverse candidate-to-candidate references from externally reachable roots.
