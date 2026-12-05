@@ -117,7 +117,7 @@ replace_in_method(
     move-result-object v1
     invoke-virtual {p1}, Lo/j75;->a()Ljava/lang/String;
     move-result-object v2
-    invoke-static {v1, v0, v2}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadLegacyAdView(Ljava/lang/Object;Ljava/lang/String;)V""",
+    invoke-static {v1, v0, v2}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadLegacyAdView(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/String;)V""",
 )
 
 # Keep the mf3 source snapshots tied to the exact classes being patched.
@@ -187,7 +187,7 @@ replace_in_method(
     invoke-virtual {v1}, Landroid/view/View;->getContext()Landroid/content/Context;
     move-result-object v2
     const-string v3, "browser_banner"
-    invoke-static {v2, v1, v3}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadLegacyAdView(Ljava/lang/Object;Ljava/lang/String;)V""",
+    invoke-static {v2, v1, v3}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadLegacyAdView(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/String;)V""",
 )
 
 # Preserve SplashAdView's state machine and original load bookkeeping, then
