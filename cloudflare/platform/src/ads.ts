@@ -155,13 +155,13 @@ function validateInput(body: CampaignInput, partial: boolean): {
   if (body.type !== "interstitial" && closeDelaySeconds !== 0) return { error: "close_delay_only_for_interstitial" };
   const advertiserName = body.advertiser_name == null || body.advertiser_name === "" ? null :
     (typeof body.advertiser_name === "string" && body.advertiser_name.trim().length <= 160 ? body.advertiser_name.trim() : undefined);
-  const sourceType = body.source_type ?? "first_party";
-  const providerName = body.provider_name == null || body.provider_name === "" ? null :
-    (typeof body.provider_name === "string" && body.provider_name.trim().length <= 120 ? body.provider_name.trim() : undefined);
+  // All campaigns are first-party SnapDragon inventory. Ignore legacy provider
+  // metadata on writes so an old campaign cannot reactivate an external network.
+  const sourceType = "first_party";
+  const providerName = null;
   const campaignRef = body.campaign_ref == null || body.campaign_ref === "" ? null :
     (typeof body.campaign_ref === "string" && body.campaign_ref.trim().length <= 120 ? body.campaign_ref.trim() : undefined);
-  if (advertiserName === undefined || providerName === undefined || campaignRef === undefined ||
-      !["first_party","third_party","network"].includes(String(sourceType))) return { error: "invalid_advertiser_metadata" };
+  if (advertiserName === undefined || campaignRef === undefined) return { error: "invalid_advertiser_metadata" };
   return {
     values: {
       title: typeof title === "string" ? title.trim() : "",
