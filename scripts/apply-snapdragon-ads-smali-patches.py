@@ -116,12 +116,12 @@ def find_class_file(descriptor: str) -> str:
 
 # Preserve CleanSplashAdActivity and SplashAdActivity lifecycle. The S1() view
 # entry point above now displays the first-party splash_launch campaign.
-const splash_activity = find_class_file("Lcom/snaptube/ads/activity/SplashAdActivity;")
-const clean_activity = find_class_file("Lcom/snaptube/premium/activity/CleanSplashAdActivity;")
-const explore_activity = find_class_file("Lcom/snaptube/premium/activity/ExploreActivity;")
-const listener = find_class_file("Lcom/snaptube/premium/files/downloaded/DownloadedTaskFragment$downloadingTaskListener$1;")
-const switch_map = find_class_file("Lcom/snaptube/premium/files/downloaded/DownloadedTaskFragment$downloadingTaskListener$1$a;")
-const myfiles_ad_holder = find_class_file("Lcom/snaptube/premium/ads/AdOldListDelegate$AdViewHolder;")
+splash_activity = find_class_file("Lcom/snaptube/ads/activity/SplashAdActivity;")
+clean_activity = find_class_file("Lcom/snaptube/premium/activity/CleanSplashAdActivity;")
+explore_activity = find_class_file("Lcom/snaptube/premium/activity/ExploreActivity;")
+listener = find_class_file("Lcom/snaptube/premium/files/downloaded/DownloadedTaskFragment$downloadingTaskListener$1;")
+switch_map = find_class_file("Lcom/snaptube/premium/files/downloaded/DownloadedTaskFragment$downloadingTaskListener$1$a;")
+myfiles_ad_holder = find_class_file("Lcom/snaptube/premium/ads/AdOldListDelegate$AdViewHolder;")
 
 # Keep the mf3 source snapshots tied to the exact classes being patched.
 repo_root = Path(__file__).resolve().parent.parent
