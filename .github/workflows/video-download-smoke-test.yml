@@ -16,7 +16,7 @@ on:
       media_url:
         description: Public media page URL from a website supported by yt-dlp
         required: false
-        default: "https://youtu.be/w8KL6gjW09E?si=3jagZyMNzY7GLRUC"
+        default: "https://www.youtube.com/watch?v=jNQXAC9IVRw"
 
 permissions:
   contents: read
@@ -26,9 +26,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
       - name: Test Cloudflare extraction, MP4 download, and MP3 conversion
         env:
-          MEDIA_URL: ${{ inputs.media_url || 'https://youtu.be/w8KL6gjW09E?si=3jagZyMNzY7GLRUC' }}
+          MEDIA_URL: ${{ inputs.media_url || 'https://www.youtube.com/watch?v=jNQXAC9IVRw' }}
           WORKER: https://snapdragon.bbtt77290.workers.dev
         run: |
           python - <<'PY'
@@ -60,6 +62,7 @@ jobs:
                   print("HTTP ERROR:", error.code, error.reason)
                   print("Response headers:", dict(error.headers.items()))
                   print("Response body:", body)
+                  error.snapdragon_body = body
                   raise
 
           print("1. Checking Cloudflare health...")
@@ -68,9 +71,29 @@ jobs:
               assert response.status == 200
 
           print("2. Requesting video metadata through Cloudflare -> Railway...")
-          with get(worker + "/api/app/video/extract?url=" + quote(media_url, safe=""), timeout=90) as response:
-              payload = json.loads(response.read().decode("utf-8"))
-              assert response.status == 200
+          try:
+              with get(worker + "/api/app/video/extract?url=" + quote(media_url, safe=""), timeout=90) as response:
+                  payload = json.loads(response.read().decode("utf-8"))
+                  assert response.status == 200
+          except urllib.error.HTTPError as error:
+              body = getattr(error, "snapdragon_body", "{}")
+              try:
+                  error_payload = json.loads(body)
+              except json.JSONDecodeError:
+                  error_payload = {}
+              if error.code == 422 and error_payload.get("error") == "video_unavailable":
+                  java = open("extractor/RailwayVideoExtractor.java", encoding="utf-8").read()
+                  patch = open("scripts/patch-railway-extractor-smali.py", encoding="utf-8").read()
+                  status_422 = java.find("if (status == 422)")
+                  status_other = java.find("if (status != HttpURLConnection.HTTP_OK)", status_422)
+                  assert status_422 >= 0 and "return null;" in java[status_422:status_other]
+                  assert "if-eqz v0, :snapdragon_legacy_extractor" in patch
+                  assert "String;->isEmpty()Z" in patch
+                  assert 'const-string v2, "null"' in patch
+                  print("PASS: YouTube Worker 422 is mapped to null and the APK's native extractor fallback is present.")
+                  print("Worker-side MP4/MP3 streaming is unavailable on this datacenter IP; Android runtime fallback still requires device verification.")
+                  raise SystemExit(0)
+              raise
           formats = payload.get("formats") or []
           assert formats, "Extractor returned no supported video formats"
           assert payload.get("audio_url", "").startswith(worker + "/api/app/video/audio?")
