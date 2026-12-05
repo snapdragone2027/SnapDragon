@@ -85,27 +85,9 @@ for relative_path in (
 ):
     no_op(relative_path, ".method public request(Landroid/content/Context;)V")
 
-# Route the original splash-ad entry point into the first-party campaign client.
-# Keep the original Activity lifecycle/timer intact; do not skip CleanSplashAdActivity.
-replace_method(
-    "smali_classes4/com/snaptube/ads/view/SplashAdView.smali",
-    ".method public final S1()V",
-    """.method public final S1()V
-    .locals 2
-
-    invoke-virtual {p0}, Landroid/view/View;->getContext()Landroid/content/Context;
-    move-result-object v0
-    instance-of v1, v0, Landroid/app/Activity;
-    if-eqz v1, :snapdragon_splash_done
-    check-cast v0, Landroid/app/Activity;
-    const-string v1, "splash_launch"
-    invoke-static {v0, v1}, Lcom/snapdragon/customer/ads/SnapDragonAds;->showInterstitial(Landroid/app/Activity;Ljava/lang/String;)V
-
-    :snapdragon_splash_done
-    return-void
-.end method""",
-)
-
+# Keep the original SplashAdView load/state/analytics lifecycle intact. Inject
+# the first-party campaign at the original SHOW_SPLASH transition, using the
+# exact placement alias selected by the app rather than replacing S1() wholesale.
 def find_class_file(descriptor: str) -> str:
     relative = descriptor.strip("L;") + ".smali"
     matches = sorted(root.glob("smali*/" + relative))
@@ -190,91 +172,40 @@ finish_replacement = finish_guard + "\n    iget-boolean v0, p1, Lcom/snaptube/ta
 replace_in_method(listener, listener_signature, finish_anchor, finish_replacement)
 
 
-# Replace the browser's exact legacy-banner setup with a first-party independent banner host.
-browser_method = r""".method public final d5(Landroid/view/View;Z)V
-    .locals 4
-
-    const v0, 0x7f090092
-    invoke-virtual {p1, v0}, Landroid/view/View;->findViewById(I)Landroid/view/View;
-    move-result-object v0
-    check-cast v0, Landroid/view/ViewGroup;
-    iput-object v0, p0, Lcom/snaptube/premium/fragment/VideoWebViewFragment;->d0:Landroid/view/ViewGroup;
-
-    const v0, 0x7f0900b7
-    invoke-virtual {p1, v0}, Landroid/view/View;->findViewById(I)Landroid/view/View;
-    move-result-object v0
-    check-cast v0, Lcom/snaptube/ads/nativead/AdView;
-    iput-object v0, p0, Lcom/snaptube/premium/fragment/VideoWebViewFragment;->c0:Lcom/snaptube/ads/nativead/AdView;
-
-    iget-object v1, p0, Lcom/snaptube/premium/fragment/VideoWebViewFragment;->d0:Landroid/view/ViewGroup;
-    if-eqz v1, :cond_disable
-
-    invoke-static {}, Lcom/snaptube/premium/app/PhoenixApplication;->C()Lcom/snaptube/premium/app/PhoenixApplication;
-    move-result-object v0
-    invoke-virtual {v0}, Lcom/snaptube/premium/app/PhoenixApplication;->n()Z
-    move-result v0
-    if-eqz v0, :cond_disable
-
-    sget-object v0, Lo/gq0;->a:Lo/gq0;
-    invoke-virtual {v0}, Lo/gq0;->b()Z
-    move-result v0
-    if-eqz v0, :cond_disable
-
-    if-eqz p2, :cond_disable
-
-    const/4 v0, 0x1
-    iput-boolean v0, p0, Lcom/snaptube/premium/fragment/VideoWebViewFragment;->b0:Z
-    const/4 v0, 0x0
-    invoke-virtual {v1, v0}, Landroid/view/View;->setVisibility(I)V
-
-    # Remove the legacy AdView before the root is attached, preventing its old loader from starting.
-    iget-object v0, p0, Lcom/snaptube/premium/fragment/VideoWebViewFragment;->c0:Lcom/snaptube/ads/nativead/AdView;
-    if-eqz v0, :cond_load_snapdragon
-    const/16 v2, 0x8
-    invoke-virtual {v0, v2}, Landroid/view/View;->setVisibility(I)V
-    invoke-virtual {v0}, Landroid/view/View;->getParent()Landroid/view/ViewParent;
-    move-result-object v2
-    instance-of v3, v2, Landroid/view/ViewGroup;
-    if-eqz v3, :cond_load_snapdragon
-    check-cast v2, Landroid/view/ViewGroup;
-    invoke-virtual {v2, v0}, Landroid/view/ViewGroup;->removeView(Landroid/view/View;)V
-
-    :cond_load_snapdragon
-    invoke-virtual {p0}, Landroidx/fragment/app/Fragment;->getContext()Landroid/content/Context;
-    move-result-object v0
-    if-eqz v0, :cond_return
-    iget-object v1, p0, Lcom/snaptube/premium/fragment/VideoWebViewFragment;->d0:Landroid/view/ViewGroup;
-    const-string v2, "browser_banner"
-    invoke-static {v0, v1, v2}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadBanner(Landroid/content/Context;Landroid/view/ViewGroup;Ljava/lang/String;)V
-    goto :cond_return
-
-    :cond_disable
-    const/4 v0, 0x0
-    iput-boolean v0, p0, Lcom/snaptube/premium/fragment/VideoWebViewFragment;->b0:Z
-    iget-object v1, p0, Lcom/snaptube/premium/fragment/VideoWebViewFragment;->d0:Landroid/view/ViewGroup;
-    if-eqz v1, :cond_hide_legacy
-    const/16 v0, 0x8
-    invoke-virtual {v1, v0}, Landroid/view/View;->setVisibility(I)V
-
-    :cond_hide_legacy
-    iget-object v0, p0, Lcom/snaptube/premium/fragment/VideoWebViewFragment;->c0:Lcom/snaptube/ads/nativead/AdView;
-    if-eqz v0, :cond_return
-    const/16 v1, 0x8
-    invoke-virtual {v0, v1}, Landroid/view/View;->setVisibility(I)V
-    invoke-virtual {v0}, Landroid/view/View;->getParent()Landroid/view/ViewParent;
-    move-result-object v1
-    instance-of v2, v1, Landroid/view/ViewGroup;
-    if-eqz v2, :cond_return
-    check-cast v1, Landroid/view/ViewGroup;
-    invoke-virtual {v1, v0}, Landroid/view/ViewGroup;->removeView(Landroid/view/View;)V
-
-    :cond_return
-    return-void
-.end method"""
-replace_method(
+# Preserve VideoWebViewFragment's original visibility, RxBus and lifecycle
+# setup. Render SnapDragon into the exact AdView host and reveal its parent;
+# the first-party renderer hides the host on no-fill.
+replace_in_method(
     "smali_classes4/com/snaptube/premium/fragment/VideoWebViewFragment.smali",
     ".method public final d5(Landroid/view/View;Z)V",
-    browser_method,
+    """    invoke-virtual {p2, v0}, Lcom/snaptube/ads/nativead/AdView;->setShowCtaAction(Z)V""",
+    """    invoke-virtual {p2, v0}, Lcom/snaptube/ads/nativead/AdView;->setShowCtaAction(Z)V
+    iget-object v1, p0, Lcom/snaptube/premium/fragment/VideoWebViewFragment;->d0:Landroid/view/ViewGroup;
+    const/4 v2, 0x0
+    invoke-virtual {v1, v2}, Landroid/view/View;->setVisibility(I)V
+    iget-object v1, p0, Lcom/snaptube/premium/fragment/VideoWebViewFragment;->c0:Lcom/snaptube/ads/nativead/AdView;
+    invoke-virtual {v1}, Landroid/view/View;->getContext()Landroid/content/Context;
+    move-result-object v2
+    const-string v3, "browser_banner"
+    invoke-static {v2, v1, v3}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadLegacyAdView(Ljava/lang/Object;Ljava/lang/String;)V""",
+)
+
+# Preserve SplashAdView's state machine and original load bookkeeping, then
+# attach the first-party interstitial to its actual load transition.
+splash_view = find_class_file("Lcom/snaptube/ads/view/SplashAdView;")
+replace_in_method(
+    splash_view,
+    ".method public final S1()V",
+    """    invoke-virtual {p0, v0}, Lcom/snaptube/ads/view/SplashAdView;->C2(Lcom/snaptube/ads/view/SplashAdView$State;)V""",
+    """    invoke-virtual {p0, v0}, Lcom/snaptube/ads/view/SplashAdView;->C2(Lcom/snaptube/ads/view/SplashAdView$State;)V
+    invoke-virtual {p0}, Landroid/view/View;->getContext()Landroid/content/Context;
+    move-result-object v8
+    instance-of v9, v8, Landroid/app/Activity;
+    if-eqz v9, :snapdragon_splash_campaign_done
+    check-cast v8, Landroid/app/Activity;
+    iget-object v9, p0, Lcom/snaptube/ads/view/SplashAdView;->f1:Ljava/lang/String;
+    invoke-static {v8, v9}, Lcom/snapdragon/customer/ads/SnapDragonAds;->showInterstitial(Landroid/app/Activity;Ljava/lang/String;)V
+    :snapdragon_splash_campaign_done""",
 )
 
 # Route the verified choose-format reward callback through the Admin video campaign.
