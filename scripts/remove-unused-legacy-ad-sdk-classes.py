@@ -59,7 +59,7 @@ for path in smali_files:
         global stubbed_methods
         header, body, ending = match.group(1), match.group(2), match.group(3)
         # Abstract/native declarations must never receive executable Smali.
-        if re.search(r"\\b(?:abstract|native)\\b", header):
+        if re.search(r"\b(?:abstract|native)\b", header):
             return match.group(0)
         if not legacy_string.search(body):
             return match.group(0)
