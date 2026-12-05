@@ -131,7 +131,13 @@ jobs:
               echo "::error::RELEASES_TOKEN is required to read the latest SnapDragon customer release."
               exit 1
             fi
-            LATEST_TAG=$(GH_TOKEN="$GH_TOKEN" gh release list --repo xo6000/SnapDragon-Releases --limit 100 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+
+            LATEST_TAG=$(GH_TOKEN="$GH_TOKEN" gh release list --repo xo6000/SnapDragon-Releases --limit 100 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+$' | sort -V | tail -n 1 || true)
+            if [ -z "$LATEST_TAG" ]; then
+              echo "::error::Could not read a numeric release tag from xo6000/SnapDragon-Releases using RELEASES_TOKEN."
+              exit 1
+            fi
+            RELEASE_TAG="$LATEST_TAG"
+          fi
           VERSION_CODE="${RELEASE_TAG#v}"
           echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
