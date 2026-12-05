@@ -218,8 +218,8 @@ replace_in_method(listener, listener_signature, finish_anchor, finish_replacemen
 replace_in_method(
     "smali_classes4/com/snaptube/premium/fragment/VideoWebViewFragment.smali",
     ".method public final d5(Landroid/view/View;Z)V",
-    """    invoke-virtual {p2, v0}, Lcom/snaptube/ads/nativead/AdView;->setShowCtaAction(Z)V""",
-    """    invoke-virtual {p2, v0}, Lcom/snaptube/ads/nativead/AdView;->setShowCtaAction(Z)V
+    """    invoke-virtual {p1, v0}, Lcom/snaptube/ads/nativead/AdView;->setShowCtaAction(Z)V""",
+    """    invoke-virtual {p1, v0}, Lcom/snaptube/ads/nativead/AdView;->setShowCtaAction(Z)V
     iget-object v1, p0, Lcom/snaptube/premium/fragment/VideoWebViewFragment;->d0:Landroid/view/ViewGroup;
     const/4 v2, 0x0
     invoke-virtual {v1, v2}, Landroid/view/View;->setVisibility(I)V
