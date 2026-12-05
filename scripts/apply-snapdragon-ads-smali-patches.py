@@ -96,6 +96,26 @@ def find_class_file(descriptor: str) -> str:
     return matches[0].relative_to(root).as_posix()
 
 
+# Redirect every legacy native AdView at its shared load boundary. This
+# covers mixed-list/search/feed placements that do not pass through the
+# browser, YouTube detail, or My Files screen-specific call sites below.
+# setPlacementAlias() remains owned by the original app; this method reads
+# that exact alias and renders the Admin campaign into the same AdView host.
+legacy_ad_view = find_class_file("Lcom/snaptube/ads/nativead/AdView;")
+replace_method(
+    legacy_ad_view,
+    ".method public n0()V",
+    """.method public n0()V
+    .locals 2
+    invoke-virtual {p0}, Landroid/view/View;->getContext()Landroid/content/Context;
+    move-result-object v0
+    invoke-virtual {p0}, Lcom/snaptube/ads/nativead/AdView;->getPlacementAlias()Ljava/lang/String;
+    move-result-object v1
+    invoke-static {v0, p0, v1}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadLegacyAdView(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/String;)V
+    return-void
+.end method""",
+)
+
 # Preserve CleanSplashAdActivity and SplashAdActivity lifecycle. The S1() view
 # entry point above now displays the first-party splash_launch campaign.
 splash_activity = find_class_file("Lcom/snaptube/ads/activity/SplashAdActivity;")
