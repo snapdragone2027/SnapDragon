@@ -334,32 +334,43 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     if(showAd)AlertDialog(onDismissRequest={showAd=false},title={Text(if(adId==null)"إضافة إعلان" else "تعديل الإعلان")},
         text={Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){
             Text("اختَر نوع الإعلان أولًا، ثم حدّد مكان عرضه المتوافق معه.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            Box {
-                OutlinedTextField(when(adType){"banner"->"بانر";"native"->"إعلان أصلي";"interstitial"->"إعلان بيني";"video"->"فيديو مكافأة";else->adType},{adTypeMenuExpanded=true},readOnly=true,label={Text("نوع الإعلان")},trailingIcon={Text("⌄")},modifier=Modifier.fillMaxWidth().clickable{adTypeMenuExpanded=true})
-                DropdownMenu(expanded=adTypeMenuExpanded,onDismissRequest={adTypeMenuExpanded=false}) {
+            Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick={adTypeMenuExpanded=!adTypeMenuExpanded},modifier=Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                        Text("نوع الإعلان: "+when(adType){"banner"->"بانر";"native"->"إعلان أصلي";"interstitial"->"إعلان بيني";"video"->"فيديو مكافأة";else->adType})
+                        Text(if(adTypeMenuExpanded)"▲" else "⌄")
+                    }
+                }
+                if(adTypeMenuExpanded) Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     listOf("banner" to "بانر","native" to "إعلان أصلي","interstitial" to "إعلان بيني","video" to "فيديو مكافأة").forEach { item ->
-                        DropdownMenuItem(text={Text(item.second)},onClick={
+                        AdChoiceOption(item.second,adType==item.first) {
                             adType=item.first
                             adPlacement=when(item.first){"banner","native"->"my_files_banner";"interstitial"->"download_start";else->"choose_format"}
                             adMediaType=if(item.first=="video")"video" else "image"
                             adTypeMenuExpanded=false
-                        })
+                        }
                     }
                 }
             }
-            Box {
-                OutlinedTextField(adPlacement,{placementMenuExpanded=true},readOnly=true,label={Text("مكان ظهور الإعلان")},trailingIcon={Text("⌄")},modifier=Modifier.fillMaxWidth().clickable{placementMenuExpanded=true})
-                DropdownMenu(expanded=placementMenuExpanded,onDismissRequest={placementMenuExpanded=false}) {
+            Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick={placementMenuExpanded=!placementMenuExpanded},modifier=Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                        Text("مكان ظهور الإعلان: "+when(adPlacement){"my_files_banner"->"بانر صفحة ملفاتي";"browser_banner"->"بانر المتصفح";"download_start"->"عند بدء التنزيل";"download_complete"->"بعد اكتمال التنزيل";else->"فيديو مكافأة عند اختيار الجودة"})
+                        Text(if(placementMenuExpanded)"▲" else "⌄")
+                    }
+                }
+                if(placementMenuExpanded) Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     supportedAdPlacements.filter { placement -> when(adType){"banner","native"->placement=="my_files_banner"||placement=="browser_banner";"interstitial"->placement=="download_start"||placement=="download_complete";else->placement=="choose_format"} }.forEach { placement ->
-                        DropdownMenuItem(text={Text(when(placement){"my_files_banner"->"بانر صفحة ملفاتي";"browser_banner"->"بانر المتصفح";"download_start"->"عند بدء التنزيل";"download_complete"->"بعد اكتمال التنزيل";else->"فيديو مكافأة عند اختيار الجودة"})},onClick={
+                        val label=when(placement){"my_files_banner"->"بانر صفحة ملفاتي";"browser_banner"->"بانر المتصفح";"download_start"->"عند بدء التنزيل";"download_complete"->"بعد اكتمال التنزيل";else->"فيديو مكافأة عند اختيار الجودة"}
+                        AdChoiceOption(label,adPlacement==placement) {
                             adPlacement=placement
                             when(placement){
                                 "download_start","download_complete"->{adType="interstitial";adMediaType="image"}
                                 "choose_format"->{adType="video";adMediaType="video"}
-                                else->{adType="banner";adMediaType="image"}
+                                else->{if(adType!="native")adType="banner";adMediaType="image"}
                             }
                             placementMenuExpanded=false
-                        })
+                        }
                     }
                 }
             }
@@ -372,10 +383,14 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
             if(adType=="interstitial") {
                 Text("مدة منع الإغلاق قبل ظهور زر X",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 var delayMenu by remember { mutableStateOf(false) }
-                Box(Modifier.fillMaxWidth()) {
-                    OutlinedTextField(adCloseDelay,{},readOnly=true,label={Text("مدة الانتظار")},trailingIcon={Text("⌄")},modifier=Modifier.fillMaxWidth().clickable{delayMenu=true})
-                    DropdownMenu(expanded=delayMenu,onDismissRequest={delayMenu=false}) {
-                        listOf(0,5,10,15,20,30).forEach { seconds -> DropdownMenuItem(text={Text(if(seconds==0)"بدون انتظار" else "$seconds ثانية")},onClick={adCloseDelay=seconds.toString();delayMenu=false}) }
+                Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick={delayMenu=!delayMenu},modifier=Modifier.fillMaxWidth()) {
+                        Text("مدة الانتظار: "+if(adCloseDelay=="0")"بدون انتظار" else "$adCloseDelay ثانية")
+                    }
+                    if(delayMenu) Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        listOf(0,5,10,15,20,30).forEach { seconds ->
+                            AdChoiceOption(if(seconds==0)"بدون انتظار" else "$seconds ثانية",adCloseDelay==seconds.toString()) { adCloseDelay=seconds.toString();delayMenu=false }
+                        }
                     }
                 }
             }
@@ -383,11 +398,16 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
             OutlinedTextField(adTarget,{adTarget=it},label={Text("رابط عند الضغط (اختياري)")},modifier=Modifier.fillMaxWidth())
             OutlinedTextField(adPriority,{adPriority=it},label={Text("الأولوية (0 عادي، رقم أكبر أولوية أعلى)")},modifier=Modifier.fillMaxWidth())
             Text("حالة الإعلان",fontWeight=FontWeight.SemiBold)
-            Box {
-                OutlinedTextField(when(adStatus){"active"->"نشط — سيظهر للمستخدمين";"paused"->"متوقف";else->"مسودة — غير منشور"}, {adStatusMenuExpanded=true},readOnly=true,label={Text("اختر الحالة")},trailingIcon={Text("⌄")},modifier=Modifier.fillMaxWidth())
-                DropdownMenu(expanded=adStatusMenuExpanded,onDismissRequest={adStatusMenuExpanded=false}) {
+            Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick={adStatusMenuExpanded=!adStatusMenuExpanded},modifier=Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                        Text("حالة الإعلان: "+when(adStatus){"active"->"نشط — سيظهر للمستخدمين";"paused"->"متوقف";else->"مسودة — غير منشور"})
+                        Text(if(adStatusMenuExpanded)"▲" else "⌄")
+                    }
+                }
+                if(adStatusMenuExpanded) Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     listOf("draft" to "مسودة — غير منشور","paused" to "متوقف","active" to "نشط — سيظهر للمستخدمين").forEach { item ->
-                        DropdownMenuItem(text={Text(item.second)},onClick={adStatus=item.first;adStatusMenuExpanded=false})
+                        AdChoiceOption(item.second,adStatus==item.first) { adStatus=item.first;adStatusMenuExpanded=false }
                     }
                 }
             }
@@ -421,6 +441,24 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
         confirmButton={Button(enabled=releaseVersion.isNotBlank()&&releaseCode.toIntOrNull()!=null&&releaseUrl.startsWith("https://")&&releaseSha.length==64,onClick={scope.launch{try{api.createRelease(accessToken,releaseApp,releaseVersion,releaseCode.toInt(),releaseUrl,releaseSha,releaseNotes);showRelease=false;load("releases");info="تم حفظ الإصدار كمسودة."}catch(e:Exception){error=e.message}}}){Text("حفظ كمسودة")}},
         dismissButton={TextButton(onClick={showRelease=false}){Text("إلغاء")}}
     )
+}
+
+
+@Composable private fun AdChoiceOption(label:String,selected:Boolean,onClick:()->Unit){
+    Surface(
+        modifier=Modifier.fillMaxWidth(),
+        shape=androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        color=if(selected) MaterialTheme.colorScheme.primary.copy(alpha=0.10f) else MaterialTheme.colorScheme.surfaceVariant
+    ){
+        Row(
+            modifier=Modifier.fillMaxWidth().clickable(onClick=onClick).padding(horizontal=10.dp,vertical=6.dp),
+            verticalAlignment=androidx.compose.ui.Alignment.CenterVertically
+        ){
+            RadioButton(selected=selected,onClick=onClick)
+            Text(label,modifier=Modifier.weight(1f),fontWeight=if(selected)FontWeight.Bold else FontWeight.Normal)
+            if(selected) Text("✓",color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Black)
+        }
+    }
 }
 
 @Composable private fun Metric(label:String,value:String,modifier:Modifier=Modifier){Card(modifier,shape=androidx.compose.foundation.shape.RoundedCornerShape(20.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceVariant)){Column(Modifier.padding(16.dp)){Text(label,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(value,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.ExtraBold,color=MaterialTheme.colorScheme.primary)}}}
