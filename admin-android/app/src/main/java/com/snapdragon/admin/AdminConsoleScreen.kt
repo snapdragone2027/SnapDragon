@@ -54,9 +54,11 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     var adType by remember{mutableStateOf("banner")}
     var adPlacement by remember{mutableStateOf("browser_banner")}
     var placementMenuExpanded by remember{mutableStateOf(false)}
+    var adStatusMenuExpanded by remember{mutableStateOf(false)}
+    var showAdAdvanced by remember{mutableStateOf(false)}
     val supportedAdPlacements=listOf("my_files_banner","browser_banner","download_start","download_complete","choose_format")
     var adPriority by remember{mutableStateOf("0")}
-    var adStatus by remember{mutableStateOf("paused")}
+    var adStatus by remember{mutableStateOf("draft")}
     var adMedia by remember{mutableStateOf("")}
     var adMediaType by remember{mutableStateOf("image")}
     var adTarget by remember{mutableStateOf("")}
@@ -102,10 +104,10 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     }
     fun editAd(a:AdminControlApi.Ad?){
         adId=a?.id;adTitle=a?.title.orEmpty();adType=a?.type?:"banner";adPlacement=a?.placement?.takeIf{it in supportedAdPlacements}?: "browser_banner"
-        adPriority=(a?.priority?:0).toString();adStatus=a?.status?:"paused";adMedia=a?.mediaUrl.orEmpty()
+        adPriority=(a?.priority?:0).toString();adStatus=a?.status?:"draft";adMedia=a?.mediaUrl.orEmpty()
         adMediaType=a?.mediaType?:"image";adTarget=a?.targetUrl.orEmpty();adAdvertiser=a?.advertiserName.orEmpty()
         adSource=a?.sourceType?:"first_party";adProvider=a?.providerName.orEmpty();adCampaignRef=a?.campaignRef.orEmpty()
-        adStartsAt=a?.startsAt.orEmpty();adEndsAt=a?.endsAt.orEmpty();showAd=true
+        adStartsAt=a?.startsAt.orEmpty();adEndsAt=a?.endsAt.orEmpty();showAdAdvanced=(a?.sourceType?:"first_party")!="first_party"||!a?.providerName.isNullOrBlank()||!a?.campaignRef.isNullOrBlank()||!a?.startsAt.isNullOrBlank()||!a?.endsAt.isNullOrBlank();showAd=true
     }
     LaunchedEffect(Unit){load("all")}
     MaterialTheme(colorScheme=if(darkMode) darkColorScheme(primary=Color(0xFFFF8A3D),secondary=Color(0xFF39D6CF),background=Color(0xFF101820),surface=Color(0xFF1B2935),surfaceVariant=Color(0xFF263746),onBackground=Color.White,onSurface=Color.White,onSurfaceVariant=Color(0xFFB9C6D0)) else lightColorScheme(primary=Color(0xFFFF6800),secondary=Color(0xFFFFD323),background=Color(0xFFFFF8E7),surface=Color.White,surfaceVariant=Color(0xFFFFF0C2),onBackground=Color(0xFF211A12),onSurface=Color(0xFF211A12))) {
@@ -273,12 +275,12 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     if(showAd)AlertDialog(onDismissRequest={showAd=false},title={Text(if(adId==null)"إضافة إعلان" else "تعديل الإعلان")},
         text={Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){
             OutlinedTextField(adTitle,{adTitle=it},label={Text("اسم الإعلان")})
-            OutlinedTextField(adType,{adType=it},label={Text("النوع")})
+            Text("اختَر مكان ظهور الإعلان. التطبيق يحدد نوع الإعلان تلقائيًا حسب المكان.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Box {
-                OutlinedTextField(adPlacement,{placementMenuExpanded=true},readOnly=true,label={Text("موضع العرض")},trailingIcon={Text("⌄")})
+                OutlinedTextField(adPlacement,{placementMenuExpanded=true},readOnly=true,label={Text("مكان ظهور الإعلان")},trailingIcon={Text("⌄")},modifier=Modifier.fillMaxWidth())
                 DropdownMenu(expanded=placementMenuExpanded,onDismissRequest={placementMenuExpanded=false}) {
                     supportedAdPlacements.forEach { placement ->
-                        DropdownMenuItem(text={Text(placement)},onClick={
+                        DropdownMenuItem(text={Text(when(placement){"my_files_banner"->"بانر صفحة ملفاتي";"browser_banner"->"بانر المتصفح";"download_start"->"عند بدء التنزيل";"download_complete"->"بعد اكتمال التنزيل";else->"فيديو مكافأة عند اختيار الجودة"})},onClick={
                             adPlacement=placement
                             when(placement){
                                 "download_start","download_complete"->{adType="interstitial";adMediaType="image"}
@@ -290,19 +292,31 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                     }
                 }
             }
-            OutlinedTextField(adPriority,{adPriority=it},label={Text("الأولوية")})
-            OutlinedTextField(adMedia,{adMedia=it},label={Text("رابط الصورة أو الفيديو HTTPS")})
-            OutlinedTextField(adMediaType,{adMediaType=it},label={Text("image أو video")})
-            OutlinedTextField(adTarget,{adTarget=it},label={Text("رابط الوجهة HTTPS")})
-            OutlinedTextField(adAdvertiser,{adAdvertiser=it},label={Text("اسم المعلن أو مالك الإعلان")})
-            OutlinedTextField(adSource,{adSource=it},label={Text("المصدر: first_party أو third_party أو network")})
-            OutlinedTextField(adProvider,{adProvider=it},label={Text("اسم الشبكة أو المزود")})
-            OutlinedTextField(adCampaignRef,{adCampaignRef=it},label={Text("معرّف الحملة لدى المعلن")})
-            OutlinedTextField(adStartsAt,{adStartsAt=it},label={Text("بداية العرض ISO-8601 اختياري")})
-            OutlinedTextField(adEndsAt,{adEndsAt=it},label={Text("نهاية العرض ISO-8601 اختياري")})
-            OutlinedTextField(adStatus,{adStatus=it},label={Text("active أو paused أو draft")})
+            Text("نوع الإعلان: "+when(adType){"banner"->"بانر صورة";"interstitial"->"إعلان بيني";"video"->"فيديو مكافأة";else->adType},style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold)
+            OutlinedTextField(adTitle,{adTitle=it},label={Text("اسم الإعلان")},modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(adMedia,{adMedia=it},label={Text(if(adMediaType=="video")"رابط الفيديو المباشر HTTPS" else "رابط الصورة المباشر HTTPS")},modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(adTarget,{adTarget=it},label={Text("رابط عند الضغط (اختياري)")},modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(adPriority,{adPriority=it},label={Text("الأولوية (0 عادي، رقم أكبر أولوية أعلى)")},modifier=Modifier.fillMaxWidth())
+            Text("حالة الإعلان",fontWeight=FontWeight.SemiBold)
+            Box {
+                OutlinedTextField(when(adStatus){"active"->"نشط — سيظهر للمستخدمين";"paused"->"متوقف";else->"مسودة — غير منشور"}, {adStatusMenuExpanded=true},readOnly=true,label={Text("اختر الحالة")},trailingIcon={Text("⌄")},modifier=Modifier.fillMaxWidth())
+                DropdownMenu(expanded=adStatusMenuExpanded,onDismissRequest={adStatusMenuExpanded=false}) {
+                    listOf("draft" to "مسودة — غير منشور","paused" to "متوقف","active" to "نشط — سيظهر للمستخدمين").forEach { item ->
+                        DropdownMenuItem(text={Text(item.second)},onClick={adStatus=item.first;adStatusMenuExpanded=false})
+                    }
+                }
+            }
+            TextButton(onClick={showAdAdvanced=!showAdAdvanced}){Text(if(showAdAdvanced)"إخفاء الإعدادات المتقدمة" else "إعدادات متقدمة (اختياري)")}
+            if(showAdAdvanced){
+                OutlinedTextField(adAdvertiser,{adAdvertiser=it},label={Text("اسم المعلن")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(adSource,{adSource=it},label={Text("المصدر: first_party أو third_party أو network")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(adProvider,{adProvider=it},label={Text("اسم الشبكة أو المزود")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(adCampaignRef,{adCampaignRef=it},label={Text("معرّف الحملة (اختياري)")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(adStartsAt,{adStartsAt=it},label={Text("بداية العرض ISO-8601 (اختياري)")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(adEndsAt,{adEndsAt=it},label={Text("نهاية العرض ISO-8601 (اختياري)")},modifier=Modifier.fillMaxWidth())
+            }
         }},
-        confirmButton={Button(enabled=adTitle.isNotBlank()&&adPlacement.isNotBlank(),onClick={scope.launch{try{api.saveAd(accessToken,adId,adTitle,adType,adPlacement,adPriority.toIntOrNull()?:0,adStatus,adMedia.ifBlank{null},adMediaType,adTarget.ifBlank{null},adAdvertiser.ifBlank{null},adSource,adProvider.ifBlank{null},adCampaignRef.ifBlank{null},adStartsAt.ifBlank{null},adEndsAt.ifBlank{null});showAd=false;load("ads");info="تم حفظ الإعلان."}catch(e:Exception){error=e.message}}}){Text("حفظ")}},
+        confirmButton={Button(enabled=adTitle.isNotBlank()&&adPlacement.isNotBlank()&&adMedia.startsWith("https://")&&(adTarget.isBlank()||adTarget.startsWith("https://")),onClick={scope.launch{try{api.saveAd(accessToken,adId,adTitle,adType,adPlacement,adPriority.toIntOrNull()?:0,adStatus,adMedia,adMediaType,adTarget.ifBlank{null},adAdvertiser.ifBlank{null},adSource,adProvider.ifBlank{null},adCampaignRef.ifBlank{null},adStartsAt.ifBlank{null},adEndsAt.ifBlank{null});showAd=false;load("ads");info=if(adStatus=="active")"تم حفظ الإعلان وتفعيله." else "تم حفظ الإعلان."}catch(e:Exception){error=e.message}}}){Text("حفظ الإعلان")}},
         dismissButton={TextButton(onClick={showAd=false}){Text("إلغاء")}}
     )
     if(showNotice)AlertDialog(onDismissRequest={showNotice=false},title={Text("رسالة جديدة")},
