@@ -68,6 +68,17 @@ jobs:
           ads="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/api/app/ads")"
           echo "$ads" | jq -e '.status == "ok" and (.ads | type == "array") and all(.ads[]; .source_type == "first_party")' >/dev/null
           echo "Public ad feed contains only first-party SnapDragon campaigns."
+          for placement in \
+            NATIVE_MYFILE_ALL_PLAY_LIST \
+            NATIVE_BROWSER_BANNER \
+            NATIVE_YOUTUBE_DETAILS_TOP_BANNER \
+            NATIVE_YOUTUBE_DETAILS_BANNER \
+            SEARCH_VIDEO_RESULT \
+            START_DOWNLOAD_INTERSTITIAL; do
+            placement_ads="$(curl --connect-timeout 15 --max-time 30 -fsS --get --data-urlencode "placement=$placement" "$BASE/api/app/ads")"
+            echo "$placement_ads" | jq -e --arg placement "$placement" '.status == "ok" and (.ads | type == "array") and all(.ads[]; .placement == $placement and .source_type == "first_party")' >/dev/null
+            echo "Placement filter passed: $placement"
+          done
           config_ads="$(printf '%s' "$config" | jq -c '.ads')"
           printf '%s' "$config_ads" | jq -e 'type == "array" and all(.[]; .source_type == "first_party")' >/dev/null
           echo "Customer bootstrap contains only first-party SnapDragon campaigns."

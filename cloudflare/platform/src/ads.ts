@@ -184,11 +184,15 @@ export async function handleAds(request: Request, env: Env, pathname: string, ad
       "SELECT setting_value FROM platform_app_settings WHERE setting_key='ads_enabled'"
     ).first<{ setting_value: string }>();
     if (setting?.setting_value === "false") return json({ status: "ok", ads: [] });
-    const result = await env.DB.prepare(
-      `SELECT campaign_id AS id, title, message, placement, target_url, media_url, media_type, ad_format AS type, priority, source_type, width_dp, height_dp, close_delay_seconds
-       FROM platform_ad_campaigns WHERE ${ACTIVE_WHERE} AND source_type = 'first_party'
-       ORDER BY priority DESC, created_at ASC LIMIT 100`
-    ).all();
+    const requestedPlacement = new URL(request.url).searchParams.get("placement");
+    if (requestedPlacement !== null && !/^[A-Z0-9_-]{1,40}$/.test(requestedPlacement)) {
+      return json({ error: "invalid_placement" }, 400);
+    }
+    const baseQuery = `SELECT campaign_id AS id, title, message, placement, target_url, media_url, media_type, ad_format AS type, priority, source_type, width_dp, height_dp, close_delay_seconds
+       FROM platform_ad_campaigns WHERE ${ACTIVE_WHERE} AND source_type = 'first_party'`;
+    const result = requestedPlacement
+      ? await env.DB.prepare(baseQuery + " AND placement = ?1 ORDER BY priority DESC, created_at ASC LIMIT 100").bind(requestedPlacement).all()
+      : await env.DB.prepare(baseQuery + " ORDER BY priority DESC, created_at ASC LIMIT 100").all();
     return json({ status: "ok", ads: result.results ?? [] });
   }
 

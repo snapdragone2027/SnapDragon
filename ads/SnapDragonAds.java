@@ -142,13 +142,48 @@ public final class SnapDragonAds {
         }
     }
 
+    private static final String[] PHASE_ONE_PLACEMENTS = {
+            "NATIVE_MYFILE_ALL_PLAY_LIST",
+            "NATIVE_BROWSER_BANNER",
+            "NATIVE_YOUTUBE_DETAILS_TOP_BANNER",
+            "NATIVE_YOUTUBE_DETAILS_BANNER",
+            "SEARCH_VIDEO_RESULT",
+            "START_DOWNLOAD_INTERSTITIAL"
+    };
+
+    private static String normalizePlacement(String placement) {
+        if (placement == null) return "";
+        String value = placement.trim();
+        String lower = value.toLowerCase(java.util.Locale.ROOT);
+        if ("native_myfile_all_play_list".equals(lower) || "myfile_all_play_list".equals(lower)) return "NATIVE_MYFILE_ALL_PLAY_LIST";
+        if ("native_browser_banner".equals(lower) || "browser_banner".equals(lower)) return "NATIVE_BROWSER_BANNER";
+        if ("native_youtube_details_top_banner".equals(lower) || "youtube_details_top_banner".equals(lower)) return "NATIVE_YOUTUBE_DETAILS_TOP_BANNER";
+        if ("native_youtube_details_banner".equals(lower) || "youtube_details_banner".equals(lower)) return "NATIVE_YOUTUBE_DETAILS_BANNER";
+        if ("search_video_result".equals(lower)) return "SEARCH_VIDEO_RESULT";
+        if ("start_download_interstitial".equals(lower)) return "START_DOWNLOAD_INTERSTITIAL";
+        for (String allowed : PHASE_ONE_PLACEMENTS) if (allowed.equals(value)) return allowed;
+        return value;
+    }
+
+    private static boolean isPhaseOnePlacement(String placement) {
+        String normalized = normalizePlacement(placement);
+        for (String allowed : PHASE_ONE_PLACEMENTS) if (allowed.equals(normalized)) return true;
+        return false;
+    }
+
     private static List<Ad> fetchAds(Context context) {
+        return fetchAds(context, null);
+    }
+
+    private static List<Ad> fetchAds(Context context, String placement) {
         HttpURLConnection connection = null;
         InputStream input = null;
         try {
             String api = serverBase(context);
             if (api.length() == 0) return new ArrayList<Ad>();
-            connection = (HttpURLConnection) new URL(api + "/api/app/ads").openConnection();
+            String endpoint = api + "/api/app/ads";
+            if (isPhaseOnePlacement(placement)) endpoint += "?placement=" + Uri.encode(normalizePlacement(placement));
+            connection = (HttpURLConnection) new URL(endpoint).openConnection();
             connection.setRequestMethod("GET");
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
             connection.setReadTimeout(READ_TIMEOUT_MS);
@@ -186,8 +221,9 @@ public final class SnapDragonAds {
     }
 
     private static Ad select(List<Ad> ads, String placement, boolean interstitial) {
+        String requestedPlacement = normalizePlacement(placement);
         for (Ad ad : ads) {
-            if (!placement.equals(ad.placement)) continue;
+            if (!requestedPlacement.equals(normalizePlacement(ad.placement))) continue;
             if (interstitial) {
                 if ("interstitial".equals(ad.type)) return ad;
             } else if ("banner".equals(ad.type) || "native".equals(ad.type)
@@ -328,7 +364,8 @@ public final class SnapDragonAds {
         host.setVisibility(View.GONE);
         IO.execute(new Runnable() {
             @Override public void run() {
-                final Ad ad = select(fetchAds(context), placement, false);
+                final String requestedPlacement = normalizePlacement(placement);
+                final Ad ad = select(fetchAds(context, requestedPlacement), requestedPlacement, false);
                 if (ad == null) return;
                 try {
                     host.post(new Runnable() {
@@ -598,7 +635,8 @@ public final class SnapDragonAds {
 
         IO.execute(new Runnable() {
             @Override public void run() {
-                final Ad ad = select(fetchAds(activity), placement, true);
+                final String requestedPlacement = normalizePlacement(placement);
+                final Ad ad = select(fetchAds(activity, requestedPlacement), requestedPlacement, true);
                 if (ad == null) {
                     LAST_INTERSTITIAL.remove(placement);
                     return;

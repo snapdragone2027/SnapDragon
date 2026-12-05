@@ -167,7 +167,7 @@ replace_in_method(
     ".method public final e2()V",
     "    iput-boolean v0, p0, Lcom/snaptube/premium/activity/ExploreActivity;->z:Z",
     """    iput-boolean v0, p0, Lcom/snaptube/premium/activity/ExploreActivity;->z:Z
-    const-string v1, "start_download_interstitial"
+    const-string v1, "START_DOWNLOAD_INTERSTITIAL"
     invoke-static {p0, v1}, Lcom/snapdragon/customer/ads/SnapDragonAds;->showInterstitial(Landroid/app/Activity;Ljava/lang/String;)V""",
 )
 
@@ -181,7 +181,7 @@ replace_in_method(
     "    invoke-virtual {v0}, Lcom/snaptube/ads/nativead/AdView;->n0()V",
     """    invoke-virtual {v0}, Landroid/view/View;->getContext()Landroid/content/Context;
     move-result-object v4
-    const-string v5, "youtube_details_top_banner"
+    const-string v5, "NATIVE_YOUTUBE_DETAILS_TOP_BANNER"
     invoke-static {v4, v0, v5}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadLegacyAdView(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/String;)V""",
 )
 
@@ -258,7 +258,7 @@ replace_in_method(
     iget-object v1, p0, Lcom/snaptube/premium/fragment/VideoWebViewFragment;->c0:Lcom/snaptube/ads/nativead/AdView;
     invoke-virtual {v1}, Landroid/view/View;->getContext()Landroid/content/Context;
     move-result-object v2
-    const-string v3, "browser_banner"
+    const-string v3, "NATIVE_BROWSER_BANNER"
     invoke-static {v2, v1, v3}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadLegacyAdView(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/String;)V""",
 )
 
