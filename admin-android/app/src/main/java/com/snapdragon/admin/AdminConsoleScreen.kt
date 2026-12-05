@@ -23,9 +23,9 @@ import kotlinx.coroutines.launch
 fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<String>,onLogout:suspend()->Unit){
     val context=LocalContext.current
     var darkMode by remember{mutableStateOf(context.getSharedPreferences("admin_ui",0).getBoolean("dark_mode",false))}
-    val pageBackground=if(darkMode) Color(0xFF101820) else Color(0xFFFFF8E7)
-    val cardBackground=if(darkMode) Color(0xFF1B2935) else Color(0xFFFFF0C2)
-    val headerBackground=if(darkMode) Color(0xFF263746) else Color(0xFFFFD323)
+    val pageBackground=if(darkMode) Color(0xFF0B1220) else Color(0xFFF4F6FA)
+    val cardBackground=if(darkMode) Color(0xFF172338) else Color.White
+    val headerBackground=Color(0xFF172338)
     val api=remember{AdminControlApi()}
     val scope=rememberCoroutineScope()
     var section by remember{mutableStateOf("home")}
@@ -110,12 +110,12 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
         adStartsAt=a?.startsAt.orEmpty();adEndsAt=a?.endsAt.orEmpty();showAdAdvanced=(a?.sourceType?:"first_party")!="first_party"||!a?.providerName.isNullOrBlank()||!a?.campaignRef.isNullOrBlank()||!a?.startsAt.isNullOrBlank()||!a?.endsAt.isNullOrBlank();showAd=true
     }
     LaunchedEffect(Unit){load("all")}
-    MaterialTheme(colorScheme=if(darkMode) darkColorScheme(primary=Color(0xFFFF8A3D),secondary=Color(0xFF39D6CF),background=Color(0xFF101820),surface=Color(0xFF1B2935),surfaceVariant=Color(0xFF263746),onBackground=Color.White,onSurface=Color.White,onSurfaceVariant=Color(0xFFB9C6D0)) else lightColorScheme(primary=Color(0xFFFF6800),secondary=Color(0xFFFFD323),background=Color(0xFFFFF8E7),surface=Color.White,surfaceVariant=Color(0xFFFFF0C2),onBackground=Color(0xFF211A12),onSurface=Color(0xFF211A12))) {
+    MaterialTheme(colorScheme=if(darkMode) darkColorScheme(primary=Color(0xFFD7B46A),secondary=Color(0xFF9FB1C9),background=Color(0xFF0B1220),surface=Color(0xFF172338),surfaceVariant=Color(0xFF22324A),onBackground=Color(0xFFF4F6FA),onSurface=Color(0xFFF4F6FA),onSurfaceVariant=Color(0xFFB8C4D5)) else lightColorScheme(primary=Color(0xFFB88B3A),secondary=Color(0xFF536782),background=Color(0xFFF4F6FA),surface=Color.White,surfaceVariant=Color(0xFFE9EEF5),onBackground=Color(0xFF182438),onSurface=Color(0xFF182438),onSurfaceVariant=Color(0xFF52627A))) {
     Scaffold(
         containerColor=MaterialTheme.colorScheme.background,
-        bottomBar={NavigationBar(containerColor=if(darkMode) Color(0xFF17232D) else Color(0xFFFFFFFF),contentColor=if(darkMode) Color.White else Color(0xFF211A12)){
-            listOf("home" to "الرئيسية","ads" to "الإعلانات","users" to "المستخدمون","notices" to "الرسائل").forEach{item->
-                NavigationBarItem(selected=section==item.first,onClick={section=item.first;load(item.first)},icon={Icon(painter=painterResource(id=when(item.first){"home"->R.drawable.ic_nav_home;"ads"->R.drawable.ic_nav_ads;"users"->R.drawable.ic_nav_users;else->R.drawable.ic_nav_notices}),contentDescription=item.second)},label={Text(item.second)})
+        bottomBar={NavigationBar(containerColor=if(darkMode) Color(0xFF111C2D) else Color.White,contentColor=if(darkMode) Color.White else Color(0xFF211A12)){
+            listOf("home" to "الرئيسية","ads" to "الإعلانات","users" to "المستخدمون","notices" to "الرسائل","more" to "الإدارة").forEach{item->
+                NavigationBarItem(selected=section==item.first,onClick={section=item.first;load(item.first)},icon={Icon(painter=painterResource(id=when(item.first){"home"->R.drawable.ic_nav_home;"ads"->R.drawable.ic_nav_ads;"users"->R.drawable.ic_nav_users;"notices"->R.drawable.ic_nav_notices;else->R.drawable.ic_nav_more}),contentDescription=item.second)},label={Text(item.second)})
             }
         }}
     ){padding->
@@ -123,9 +123,9 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
             Card(Modifier.fillMaxWidth(), shape=androidx.compose.foundation.shape.RoundedCornerShape(26.dp), colors=CardDefaults.cardColors(containerColor=cardBackground), elevation=CardDefaults.cardElevation(defaultElevation=6.dp)) {
                 Row(Modifier.fillMaxWidth().background(headerBackground).padding(20.dp), horizontalArrangement=Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){Image(painter=painterResource(R.drawable.ic_snapdragon_mark),contentDescription="SnapDragon",modifier=Modifier.size(42.dp));Text("SnapDragon",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black,color=Color(0xFFFFA000))}
-                        Text("ADMIN CONTROL CENTER",style=MaterialTheme.typography.labelSmall,color=Color(0xFFFF6800),fontWeight=FontWeight.Bold)
-                        Text("مركز التحكم • جلسة " + sessionId.take(8),style=MaterialTheme.typography.bodySmall,color=Color(0xFF6F6250))
+                        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){Image(painter=painterResource(R.drawable.ic_snapdragon_mark),contentDescription="SnapDragon",modifier=Modifier.size(42.dp));Text("SnapDragon",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black,color=Color.White)}
+                        Text("ADMIN CONTROL CENTER",style=MaterialTheme.typography.labelSmall,color=Color(0xFFD7B46A),fontWeight=FontWeight.Bold)
+                        Text("مركز التحكم • جلسة " + sessionId.take(8),style=MaterialTheme.typography.bodySmall,color=Color(0xFFD1D9E5))
                     }
                     Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
                         TextButton(onClick={load(if(section=="more")moreSection else section)}){Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Icon(painter=painterResource(R.drawable.ic_nav_refresh),contentDescription=null);Text("تحديث")}}
@@ -164,7 +164,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                     Text("إحصائيات المشاهدات والنقرات لكل حملة.")
                     Panel("دليل مواضع الإعلانات — استخدم مفتاح الموضع كما هو",
                         "المواضع المدعومة في إصدار التطبيق الحالي:\\nmy_files_banner — بانر في صفحة ملفاتي.\\nbrowser_banner — بانر المتصفح.\\ndownload_start — إعلان عند بدء التنزيل.\\ndownload_complete — إعلان بعد اكتمال التنزيل.\\nchoose_format — فيديو مكافأة عند اختيار الجودة/الصيغة.\\n\\nاختَر الموضع من القائمة عند إنشاء الإعلان؛ لا تستخدم home_top أو أسماء قديمة. مواضع التنزيل تستخدم نوع interstitial، وموضع choose_format يستخدم video مع media_type=video. مواضع البانر تستخدم banner مع media_type=image. الوسائط تُضاف برابط HTTPS مباشر؛ التطبيق لا يرفع ملفات من الهاتف.")
-                    ads.forEach{a->Card(Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=if(darkMode) Color(0xFF263746) else Color(0xFFFFD323))){Column(Modifier.padding(14.dp)){
+                    ads.forEach{a->Card(Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){Column(Modifier.padding(14.dp)){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(a.title,fontWeight=FontWeight.Bold);Status(a.status)}
                         Text(a.type+" • "+a.placement+" • أولوية "+a.priority,style=MaterialTheme.typography.bodySmall)
                         Text("مشاهدات "+a.impressions+" • نقرات "+a.clicks,style=MaterialTheme.typography.bodySmall)
@@ -199,8 +199,14 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                 }
                 "more"->{
                     if(moreSection=="more") {
-                        Text("المزيد",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                        Text("اختار القسم من زر «المزيد» أعلى يمين الشاشة لفتحه مباشرة.",style=MaterialTheme.typography.bodyMedium)
+                        Text("إدارة المنصة",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                        Text("كل أدوات التحكم في مكان واحد. اختر القسم المطلوب مباشرة.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        MoreButton("إصدارات التطبيق","إدارة نسخ APK وروابط التحديث والتحقق من SHA-256",{moreSection="releases";load("releases")})
+                        MoreButton("حسابات الأدمن","دعوة مشرفين وإدارة حالة الحسابات",{moreSection="admins";load("admins")})
+                        MoreButton("إعدادات التطبيق","الصيانة والإعلانات والتسجيل والتحديث الإجباري",{moreSection="settings";load("settings")})
+                        MoreButton("سجل النشاط","مراجعة العمليات الإدارية ونتائجها",{moreSection="audit";load("audit")})
+                        MoreButton("الخدمات","حالة الخدمات وروابط المستودعات",{moreSection="services";load("services")})
+                        MoreButton("عمليات النشر","متابعة آخر عمليات النشر وحالتها",{moreSection="deployments";load("deployments")})
                     }
                     when(moreSection){
                         "releases"->{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("إصدارات APK",fontWeight=FontWeight.Bold);Button(onClick={releaseVersion="";releaseCode="";releaseUrl="";releaseSha="";releaseNotes="";showRelease=true}){Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Icon(painter=painterResource(R.drawable.ic_nav_add),contentDescription=null);Text("إصدار")}}}
