@@ -63,8 +63,12 @@ for path in smali_files:
         # Abstract/native declarations must never receive executable Smali.
         if re.search(r"\b(?:abstract|native)\b", header):
             return match.group(0)
-        # Vendor class descriptors count too: app wrappers often invoke SDKs
-        # without embedding a readable network name in a const-string.
+        # Only neutralize methods inside retired vendor SDK namespaces here.
+        # App-owned wrappers/callsites must be routed to SnapDragon explicitly by
+        # apply-snapdragon-ads-smali-patches.py; never turn them into silent no-ops
+        # merely because a method mentions a legacy provider or descriptor.
+        if not descriptor.startswith(prefixes):
+            return match.group(0)
         if not (legacy_string.search(body) or legacy_descriptor.search(body)):
             return match.group(0)
         default_body = default_method_body(header.strip())
