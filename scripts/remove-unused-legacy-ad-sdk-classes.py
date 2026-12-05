@@ -24,6 +24,56 @@ prefixes = (
     "Lcom/mbridge/msdk/",
 )
 smali_files = sorted(root.glob("smali*/**/*.smali"))
+legacy_string = re.compile(r"(?i)(pubnative|inmobi|vungle|pangle|mintegral|com\\.inmobi\\.ads|com\\.vungle\\.ads|tt_pangle)")
+method_block = re.compile(r"(?ms)^(\\s*\\.method[^\\n]*\\n)(.*?)(^\\s*\\.end method\\s*$)")
+marker_classes = set()
+stubbed_methods = 0
+
+def default_method_body(signature: str) -> str | None:
+    if re.search(r"\\s(?:<init>|<clinit>)\\(", signature):
+        return None
+    if ")" not in signature:
+        return None
+    result_type = signature.rsplit(")", 1)[1].strip()
+    if result_type == "V":
+        return "    .locals 0\\n\\n    return-void"
+    if result_type in {"J", "D"}:
+        return "    .locals 2\\n\\n    const-wide/16 v0, 0x0\\n    return-wide v0"
+    if result_type.startswith("L") or result_type.startswith("["):
+        return "    .locals 1\\n\\n    const/4 v0, 0x0\\n    return-object v0"
+    return "    .locals 1\\n\\n    const/4 v0, 0x0\\n    return v0"
+
+# Strip legacy mediation/configuration logic from app-owned wrappers too, not
+# only from vendor package directories. Preserve each method signature and
+# return a safe default when its body contains a retired-network identifier.
+for path in smali_files:
+    source = path.read_text(encoding="utf-8", errors="replace")
+    descriptor_match = re.search(r"(?m)^\\.class\\s+[^\\n]*?\\s(L[^;]+;)", source)
+    if not descriptor_match:
+        continue
+    descriptor = descriptor_match.group(1)
+    changed = False
+
+    def stub_legacy_method(match):
+        nonlocal_stub = False
+        global stubbed_methods
+        header, body, ending = match.group(1), match.group(2), match.group(3)
+        if not legacy_string.search(body):
+            return match.group(0)
+        default_body = default_method_body(header.strip())
+        if default_body is None:
+            return match.group(0)
+        stubbed_methods += 1
+        nonlocal_stub = True
+        return header + default_body + "\\n" + ending
+
+    updated = method_block.sub(stub_legacy_method, source)
+    if updated != source:
+        marker_classes.add(descriptor)
+        path.write_text(updated, encoding="utf-8")
+        changed = True
+
+print(f"Disabled legacy ad method bodies: {stubbed_methods}")
 class_to_file = {}
 source_class = {}
 for path in smali_files:
@@ -35,7 +85,17 @@ for path in smali_files:
     class_to_file[descriptor] = path
     source_class[path] = descriptor
 
-candidates = {d for d in class_to_file if d.startswith(prefixes)}
+app_ad_path_prefixes = (
+    "com/snaptube/ads/pangle/",
+    "com/snaptube/premium/ads/",
+)
+candidates = {
+    d for d, path in class_to_file.items()
+    if d.startswith(prefixes)
+    or d in marker_classes
+    or path.relative_to(root).as_posix().startswith(app_ad_path_prefixes)
+    or path.relative_to(root).as_posix().endswith("/com/snaptube/base/view/AdxBannerContainer.smali")
+}
 if not candidates:
     print("No retired ad SDK classes found in the decoded APK.")
     raise SystemExit(0)
