@@ -106,6 +106,14 @@ replace_method(
 .end method""",
 )
 
+def find_class_file(descriptor: str) -> str:
+    relative = descriptor.strip("L;") + ".smali"
+    matches = sorted(root.glob("smali*/" + relative))
+    if len(matches) != 1:
+        raise SystemExit(f"Expected one Smali class {descriptor}, found {len(matches)}")
+    return matches[0].relative_to(root).as_posix()
+
+
 # Preserve CleanSplashAdActivity and SplashAdActivity lifecycle. The S1() view
 # entry point above now displays the first-party splash_launch campaign.
 const splash_activity = find_class_file("Lcom/snaptube/ads/activity/SplashAdActivity;")
