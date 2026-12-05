@@ -46,7 +46,7 @@ class AdminControlApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
     suspend fun saveAd(token:String,id:String?,title:String,type:String,placement:String,priority:Int,status:String,mediaUrl:String?,mediaType:String?,targetUrl:String?,advertiserName:String?=null,sourceType:String="first_party",providerName:String?=null,campaignRef:String?=null,startsAt:String?=null,endsAt:String?=null,widthDp:Int=0,heightDp:Int=0,closeDelaySeconds:Int=0)=withContext(Dispatchers.IO){
         val b=JSONObject().put("title",title).put("type",type).put("placement",placement).put("priority",priority).put("status",status)
             .put("media_url",mediaUrl).put("media_type",if(mediaUrl.isNullOrBlank())JSONObject.NULL else mediaType)
-            .put("target_url",targetUrl).put("advertiser_name",advertiserName).put("source_type",sourceType).put("provider_name",providerName).put("campaign_ref",campaignRef).put("starts_at",startsAt).put("ends_at",endsAt).put("width_dp",widthDp).put("height_dp",heightDp).put("close_delay_seconds",closeDelaySeconds)
+            .put("target_url",targetUrl).put("advertiser_name",advertiserName).put("source_type","first_party").put("provider_name",JSONObject.NULL).put("campaign_ref",campaignRef).put("starts_at",startsAt).put("ends_at",endsAt).put("width_dp",widthDp).put("height_dp",heightDp).put("close_delay_seconds",closeDelaySeconds)
         request(if(id==null)"/api/admin/ads" else "/api/admin/ads/$id",if(id==null)"POST" else "PUT",token,b)
     }
     suspend fun deleteAd(token:String,id:String)=withContext(Dispatchers.IO){request("/api/admin/ads/$id","DELETE",token,null)}
