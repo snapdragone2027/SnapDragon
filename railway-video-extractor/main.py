@@ -1,3 +1,4 @@
+import atexit
 import ipaddress
 import logging
 import os
@@ -80,7 +81,45 @@ def _check_auth(x_api_key: str | None, authorization: str | None) -> None:
             raise HTTPException(status_code=401, detail="Unauthorized")
 
 
-YOUTUBE_CLIENTS = ("ios", "android", "web")
+def _youtube_clients() -> tuple[str, ...]:
+    if os.getenv("YTDLP_PO_TOKEN", "").strip():
+        return ("tv", "ios", "android", "web")
+    return ("ios", "android", "web")
+
+
+YOUTUBE_CLIENTS = _youtube_clients()
+_COOKIE_FILE_CACHE: str | None = None
+
+
+def _cookies_file() -> str | None:
+    """Resolve cookies from a mounted file or a sealed Railway variable."""
+    global _COOKIE_FILE_CACHE
+    configured_path = os.getenv("YTDLP_COOKIES_FILE", "").strip()
+    if configured_path:
+        path = Path(configured_path)
+        if path.is_file():
+            return str(path)
+        logger.warning("YTDLP_COOKIES_FILE is set but the file is not present")
+    cookie_content = os.getenv("YTDLP_COOKIES_CONTENT", "")
+    if not cookie_content.strip():
+        return None
+    if _COOKIE_FILE_CACHE and Path(_COOKIE_FILE_CACHE).is_file():
+        return _COOKIE_FILE_CACHE
+    fd, path = tempfile.mkstemp(prefix="snapdragon-ytdlp-", suffix=".cookies")
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as cookie_file:
+            cookie_file.write(cookie_content)
+        _COOKIE_FILE_CACHE = path
+        atexit.register(lambda: Path(path).unlink(missing_ok=True))
+        return path
+    except Exception:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        Path(path).unlink(missing_ok=True)
+        raise
 YOUTUBE_USER_AGENTS = (
     "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
 )
@@ -89,13 +128,9 @@ YOUTUBE_USER_AGENTS = (
 def _youtube_auth_options(client: str) -> dict[str, Any]:
     """Optional credentials for content the operator is authorized to access."""
     options: dict[str, Any] = {}
-    cookies_file = os.getenv("YTDLP_COOKIES_FILE", "").strip()
+    cookies_file = _cookies_file()
     if cookies_file:
-        cookie_path = Path(cookies_file)
-        if cookie_path.is_file():
-            options["cookiefile"] = str(cookie_path)
-        else:
-            logger.warning("YTDLP_COOKIES_FILE is set but the file is not present")
+        options["cookiefile"] = cookies_file
     # A manually supplied PO Token is video/session-bound and may expire.
     # Prefer an installed yt-dlp PO Token Provider plugin for automatic refresh.
     po_token = os.getenv("YTDLP_PO_TOKEN", "").strip()
@@ -113,7 +148,7 @@ def _extract(media_url: str) -> dict[str, Any]:
             "noplaylist": True, "socket_timeout": 20,
             "youtube_include_dash_manifest": False,
             "format": "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
-            "extractor_args": {"youtube": {"player_client": ["ios", "android", "web"]}},
+            "extractor_args": {"youtube": {"player_client": [client]}},
             "http_headers": {"User-Agent": user_agent},
         }
         auth_options = _youtube_auth_options(client)
@@ -184,7 +219,7 @@ def _download_once(media_url: str, quality: str | None, audio_only: bool, output
         "socket_timeout": 30, "retries": 3, "fragment_retries": 3,
         "outtmpl": outtmpl, "overwrites": True,
         "ffmpeg_location": ffmpeg_path,
-        "extractor_args": {"youtube": {"player_client": ["ios", "android", "web"]}},
+        "extractor_args": {"youtube": {"player_client": [client]}},
         "http_headers": {"User-Agent": user_agent},
     }
     auth_options = _youtube_auth_options(client)
