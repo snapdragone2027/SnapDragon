@@ -45,6 +45,44 @@ def default_method_body(signature: str) -> str | None:
         return "    .locals 1\n\n    const/4 v0, 0x0\n    return-object v0"
     return "    .locals 1\n\n    const/4 v0, 0x0\n    return v0"
 
+# The crash seen on device originates in an obfuscated app class (o.si) that
+# still calls PubnativeConfigManager.getConfig after the manager has been
+# removed/disabled. Neutralize only methods that directly invoke this legacy
+# config-manager API, regardless of the obfuscated caller's package/name.
+config_manager_call = re.compile(
+    r"Lnet/pubnative/mediation/config/PubnativeConfigManager;->getConfig\("
+)
+config_callers_disabled = 0
+for path in smali_files:
+    source = path.read_text(encoding="utf-8", errors="replace")
+    def disable_config_caller(match):
+        global config_callers_disabled
+        header, body, ending = match.group(1), match.group(2), match.group(3)
+        if not config_manager_call.search(body):
+            return match.group(0)
+        if re.search(r"\b(?:abstract|native)\b", header):
+            return match.group(0)
+        default_body = default_method_body(header.strip())
+        if default_body is None:
+            return match.group(0)
+        config_callers_disabled += 1
+        return header + default_body + "\n" + ending
+    updated = method_block.sub(disable_config_caller, source)
+    if updated != source:
+        path.write_text(updated, encoding="utf-8")
+print(f"Disabled obsolete PubNative config-manager callers: {config_callers_disabled}")
+remaining_config_calls = []
+for path in smali_files:
+    content = path.read_text(encoding="utf-8", errors="replace")
+    if config_manager_call.search(content):
+        remaining_config_calls.append(str(path.relative_to(root)))
+if remaining_config_calls:
+    raise SystemExit(
+        "Unsafe PubNative config-manager calls remain: " + ", ".join(remaining_config_calls[:20])
+    )
+print("PubNative config-manager invocation audit passed: no executable getConfig call remains.")
+
+
 # Strip legacy mediation/configuration logic from app-owned wrappers too, not
 # only from vendor package directories. Preserve each method signature and
 # return a safe default when its body contains a retired-network identifier.
