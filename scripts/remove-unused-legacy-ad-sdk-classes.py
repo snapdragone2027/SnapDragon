@@ -20,7 +20,8 @@ prefixes = (
     "Lnet/pubnative/",
     "Lcom/inmobi/",
     "Lcom/vungle/",
-    "Lcom/bytedance/sdk/openadsdk/adapter/",
+    "Lcom/bytedance/sdk/openadsdk/",
+    "Lcom/mbridge/msdk/",
 )
 smali_files = sorted(root.glob("smali*/**/*.smali"))
 class_to_file = {}
