@@ -599,7 +599,9 @@ public final class SnapDragonAds {
                     connection = (HttpURLConnection) new URL(ad.mediaUrl).openConnection();
                     connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
                     connection.setReadTimeout(READ_TIMEOUT_MS);
-                    connection.setInstanceFollowRedirects(false);
+                    // Ad media hosts commonly redirect to a CDN or signed image URL.
+                    // Follow HTTPS redirects so a valid Admin campaign image is not silently blank.
+                    connection.setInstanceFollowRedirects(true);
                     connection.setUseCaches(true);
                     if (connection.getResponseCode() != 200) return;
                     input = connection.getInputStream();
