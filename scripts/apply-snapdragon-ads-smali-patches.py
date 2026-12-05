@@ -170,34 +170,9 @@ for required in (clean_activity, splash_activity, explore_activity, listener, sw
     if not (root / required).is_file():
         raise SystemExit(f"Required Smali file is missing: {required}")
 
-# Restore the playback details banner through the same first-party placement bridge.
-playback_fragment = find_class_file("Lcom/snaptube/premium/playback/detail/VideoPlaybackFragment;")
-replace_method(
-    playback_fragment,
-    ".method public final H4()V",
-    """.method public final H4()V
-    .locals 1
-
-    const-string v0, "youtube_details_top_banner"
-    invoke-static {p0, v0}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadFragmentBanner(Ljava/lang/Object;Ljava/lang/String;)V
-    return-void
-.end method""",
-)
-
-# Route the YouTube details tab's original banner entry point to the Worker.
-# Use the Fragment root as the host instead of guessing an obfuscated view ID.
-ytb_detail = find_class_file("Lcom/snaptube/premium/youtube/YtbVideoDetailTabFragment;")
-replace_method(
-    ytb_detail,
-    ".method public final J4()V",
-    """.method public final J4()V
-    .locals 1
-
-    const-string v0, "youtube_details_top_banner"
-    invoke-static {p0, v0}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadFragmentBanner(Ljava/lang/Object;Ljava/lang/String;)V
-    return-void
-.end method""",
-)
+# Playback fragment methods are intentionally left byte-for-byte intact until their
+# original lifecycle bodies and safe insertion anchors are source-verified. Do not
+# replace H4()/J4() wholesale: those methods may initialize playback/detail UI.
 
 # Interstitial only in the verified FINISH switch branch (case 2). Require a live,
 # resumed Fragment/Activity. SnapDragonAds also enforces an atomic 3-minute placement cooldown.
