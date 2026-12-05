@@ -127,14 +127,41 @@ replace_in_method(
     invoke-static {v1, v0, p1}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadBanner(Landroid/content/Context;Landroid/view/ViewGroup;Ljava/lang/String;)V""",
 )
 
-# Reconnect the verified START_DOWNLOAD_INTERSTITIAL transition to the first-party
-# campaign API. The original ad request was removed by the integrated patch; the
-# activity continues its normal download flow while the ad client loads asynchronously.
-replace_method(
-    explore_activity,
-    ".method public final e2()V",
-    ".method public final e2()V\n    .locals 1\n\n    const-string v0, \"download_start\"\n    invoke-static {p0, v0}, Lcom/snapdragon/customer/ads/SnapDragonAds;->showInterstitial(Landroid/app/Activity;Ljava/lang/String;)V\n    return-void\n.end method",
-)
+# Add the first-party download-start placement without replacing the original
+# ExploreActivity.e2() body. Its original statements are part of the download flow
+# and must remain intact; only one local register is added for the placement key.
+def inject_at_method_start(relative_path: str, signature: str) -> None:
+    path = root / relative_path
+    source = path.read_text(encoding="utf-8")
+    matches = list(re.finditer(r"(?m)^" + re.escape(signature) + r"\s*$", source))
+    if len(matches) != 1:
+        raise SystemExit(f"Expected exactly one {signature!r} in {relative_path}, found {len(matches)}")
+    start = matches[0].start()
+    end_marker = source.find("\n.end method", matches[0].end())
+    if end_marker < 0:
+        raise SystemExit(f"Missing .end method for {signature!r} in {relative_path}")
+    method_end = end_marker + len("\n.end method")
+    method = source[start:method_end]
+    if "SnapDragonAds;->showInterstitial" in method and '"download_start"' in method:
+        print(f"ALREADY PATCHED {relative_path}: {signature}")
+        return
+    locals_match = re.search(r"(?m)^    \.locals (\d+)\s*$", method)
+    if not locals_match:
+        raise SystemExit(f"Expected a .locals declaration in {signature!r} of {relative_path}")
+    local_count = int(locals_match.group(1))
+    updated = method[:locals_match.start(1)] + str(local_count + 1) + method[locals_match.end(1):]
+    injection = (
+        "\n\n    const-string v" + str(local_count) + ', "download_start"'
+        + "\n    invoke-static {p0, v" + str(local_count) + "}, "
+        + "Lcom/snapdragon/customer/ads/SnapDragonAds;->showInterstitial("
+        + "Landroid/app/Activity;Ljava/lang/String;)V"
+    )
+    locals_end = re.search(r"(?m)^    \.locals \d+\s*$", updated).end()
+    updated = updated[:locals_end] + injection + updated[locals_end:]
+    path.write_text(source[:start] + updated + source[method_end:], encoding="utf-8")
+    print(f"INJECTED {relative_path}: {signature} (original body preserved)")
+
+inject_at_method_start(explore_activity, ".method public final e2()V")
 
 manifest_text = (root / "AndroidManifest.xml").read_text(encoding="utf-8")
 if "CleanSplashAdActivity" not in manifest_text or "ExploreActivity" not in manifest_text:
