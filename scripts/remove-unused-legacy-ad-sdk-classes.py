@@ -112,9 +112,10 @@ descriptor_re = re.compile(r"L[0-9A-Za-z_$./-]+;")
 dotted_re = re.compile(r"(?<![A-Za-z0-9_$])(?:[A-Za-z_$][A-Za-z0-9_$]*\.)+[A-Za-z_$][A-Za-z0-9_$]*(?![A-Za-z0-9_$])")
 edges = {d: set() for d in candidates}
 reachable = set()
+root_sources = {}
 
-# All non-candidate application classes are roots. Their references keep only
-# the portions of the old SDK that remain genuinely shared/required.
+# All non-candidate application classes are roots. Record the exact source
+# files so retained SDK code can be traced to a real app/manifest reference.
 for path, descriptor in source_class.items():
     source = path.read_text(encoding="utf-8", errors="replace")
     refs = set(descriptor_re.findall(source))
@@ -124,6 +125,8 @@ for path, descriptor in source_class.items():
         edges[descriptor].update(targets)
     else:
         reachable.update(targets)
+        for target in targets:
+            root_sources.setdefault(target, set()).add(path.relative_to(root).as_posix())
 
 # Manifest and resources can name classes without a Smali invoke/reference.
 for path in root.rglob("*"):
@@ -161,6 +164,12 @@ for prefix in prefixes:
 print(f"  candidate classes: {len(candidates)}")
 print(f"  retained because still referenced: {len(reachable)}")
 print(f"  removed as unreachable: {len(removed)}")
+direct_roots = [(d, sorted(root_sources.get(d, ()))) for d in sorted(reachable) if root_sources.get(d)]
+print(f"  directly referenced by non-SDK files: {len(direct_roots)} classes")
+for descriptor, sources in direct_roots[:160]:
+    print(f"  ROOT {descriptor} <- {', '.join(sources[:4])}" + (f" (+{len(sources)-4} more)" if len(sources) > 4 else ""))
+if len(direct_roots) > 160:
+    print(f"  ... and {len(direct_roots) - 160} more direct roots")
 for descriptor in removed[:80]:
     print(f"  REMOVED {descriptor}")
 if len(removed) > 80:
