@@ -354,45 +354,8 @@ if grep -r -n -E 'staging[.]api[.]snaptube[.]app|api[.]thejeu[.]com|online-confi
 fi
 echo "SnapDragon server URL redirects applied to Smali/XML."
 
-# Disable all legacy third-party ad endpoints. SnapDragonAds is the only active ad client.
-# These hosts are deliberately looped back locally; they are not redirected to our Worker,
-# because legacy SDK request paths are not first-party campaign API paths.
-LEGACY_AD_HOSTS=(
-  "api.pubnative.net"
-  "api.inmobi.com"
-  "ads.inmobi.com"
-  "api.vungle.com"
-  "analytics-tcp.mintegral.net"
-  "log-mva.isnssdk.com"
-  "api-sdk-callback.falconnet.app"
-  "a.gdfsnt.com"
-  "adx.ads.vungle.com"
-  "mediation-sg.pangle.io"
-  "ssdk-sg.pangle.io"
-  "api16-access-sg.pangle.io"
-  "ssdk-va.pangle.io"
-)
-python3 - "$WORK_DIR" "${LEGACY_AD_HOSTS[@]}" <<'PY'
-from pathlib import Path
-import sys
-root = Path(sys.argv[1])
-hosts = sys.argv[2:]
-files = 0
-for path in root.glob("smali*/**/*.smali"):
-    text = path.read_text(encoding="utf-8")
-    original = text
-    for host in hosts:
-        text = text.replace(host, "127.0.0.1")
-    if text != original:
-        path.write_text(text, encoding="utf-8")
-        files += 1
-for host in hosts:
-    remaining = [str(path) for path in root.glob("smali*/**/*.smali") if host in path.read_text(encoding="utf-8")]
-    if remaining:
-        raise SystemExit("Legacy ad endpoint remains: " + host + " in " + ", ".join(remaining[:5]))
-    print("LEGACY_AD_HOST_BLOCKED=" + host)
-print("Legacy ad host block applied; modified Smali files:", files)
-PY
+# Retired third-party SDKs are pruned by the reachability-based class cleanup above.
+# Do not rewrite their hostnames to localhost or route vendor SDK calls to the Worker.
 
 # Pre-build integrity checks: package metadata, class descriptors, and file locations.
 python3 - "$WORK_DIR" <<'PY'
