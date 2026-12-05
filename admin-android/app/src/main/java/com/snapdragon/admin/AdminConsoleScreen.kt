@@ -359,7 +359,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                 }
                 if(placementMenuExpanded) Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     supportedAdPlacements.filter { placement -> when(adType){"banner","native"->placement=="my_files_banner"||placement=="browser_banner";"interstitial"->placement=="download_start"||placement=="download_complete"||placement=="splash_launch";else->placement=="choose_format"} }.forEach { placement ->
-                        val label=when(placement){"my_files_banner"->"بانر صفحة ملفاتي";"browser_banner"->"بانر المتصفح";"download_start"->"عند بدء التنزيل";"download_complete"->"بعد اكتمال التنزيل";else->"فيديو مكافأة عند اختيار الجودة"}
+                        val label=when(placement){"my_files_banner"->"بانر صفحة ملفاتي";"browser_banner"->"بانر المتصفح";"download_start"->"عند بدء التنزيل";"download_complete"->"بعد اكتمال التنزيل";"splash_launch"->"شاشة البداية";else->"فيديو مكافأة عند اختيار الجودة"}
                         AdChoiceOption(label,adPlacement==placement) {
                             adPlacement=placement
                             when(placement){
