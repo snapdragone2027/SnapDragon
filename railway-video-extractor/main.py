@@ -82,9 +82,9 @@ def _check_auth(x_api_key: str | None, authorization: str | None) -> None:
 
 
 def _youtube_clients() -> tuple[str, ...]:
-    if os.getenv("YTDLP_PO_TOKEN", "").strip():
-        return ("tv", "ios", "android", "web")
-    return ("ios", "android", "web")
+    # WPC launches headless Chromium and mints context-bound PO Tokens on demand.
+    # Prefer supported web clients; keep tv as a compatibility fallback.
+    return ("mweb", "web_safari", "web", "tv")
 
 
 YOUTUBE_CLIENTS = _youtube_clients()
@@ -131,11 +131,8 @@ def _youtube_auth_options(client: str) -> dict[str, Any]:
     cookies_file = _cookies_file()
     if cookies_file:
         options["cookiefile"] = cookies_file
-    # A manually supplied PO Token is video/session-bound and may expire.
-    # Prefer an installed yt-dlp PO Token Provider plugin for automatic refresh.
-    po_token = os.getenv("YTDLP_PO_TOKEN", "").strip()
-    if po_token:
-        options["po_token"] = f"{client}+{po_token}"
+    # yt-dlp-getpot-wpc generates video/session-bound PO Tokens via headless
+    # Chromium when required. Avoid injecting a reusable static token.
     return options
 
 
@@ -148,14 +145,14 @@ def _extract(media_url: str) -> dict[str, Any]:
             "noplaylist": True, "socket_timeout": 20,
             "youtube_include_dash_manifest": False,
             "format": "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
-            "extractor_args": {"youtube": {"player_client": [client]}},
+            "extractor_args": {
+                "youtube": {"player_client": [client]},
+                "youtubepot-wpc": {"browser_path": ["/usr/bin/chromium"]},
+            },
             "http_headers": {"User-Agent": user_agent},
         }
         auth_options = _youtube_auth_options(client)
-        po_token = auth_options.pop("po_token", None)
         ydl_opts.update(auth_options)
-        if po_token:
-            ydl_opts["extractor_args"]["youtube"]["po_token"] = [po_token]
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 info = ydl.extract_info(media_url, download=False)
@@ -219,14 +216,14 @@ def _download_once(media_url: str, quality: str | None, audio_only: bool, output
         "socket_timeout": 30, "retries": 3, "fragment_retries": 3,
         "outtmpl": outtmpl, "overwrites": True,
         "ffmpeg_location": ffmpeg_path,
-        "extractor_args": {"youtube": {"player_client": [client]}},
+        "extractor_args": {
+                "youtube": {"player_client": [client]},
+                "youtubepot-wpc": {"browser_path": ["/usr/bin/chromium"]},
+            },
         "http_headers": {"User-Agent": user_agent},
     }
     auth_options = _youtube_auth_options(client)
-    po_token = auth_options.pop("po_token", None)
     opts.update(auth_options)
-    if po_token:
-        opts["extractor_args"]["youtube"]["po_token"] = [po_token]
     if audio_only:
         opts.update({
             "format": "bestaudio/best",
