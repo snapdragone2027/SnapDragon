@@ -2,7 +2,14 @@ name: SnapDragon Video Download Smoke Test
 
 on:
   push:
+    branches: [main]
     paths:
+      - "scripts/patch-railway-extractor-smali.py"
+      - ".github/workflows/video-download-smoke-test.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/patch-railway-extractor-smali.py"
       - ".github/workflows/video-download-smoke-test.yml"
   workflow_dispatch:
     inputs:
