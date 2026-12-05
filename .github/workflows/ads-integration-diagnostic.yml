@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - fix/customer-signed-release-workflow-duplication
     paths:
       - ".github/workflows/ads-integration-diagnostic.yml"
       - "scripts/diagnose-snapdragon.sh"
