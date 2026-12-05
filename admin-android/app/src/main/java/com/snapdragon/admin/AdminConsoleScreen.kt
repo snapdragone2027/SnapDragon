@@ -49,6 +49,8 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     var adminInviteToken by remember{mutableStateOf<String?>(null)}
     val clipboard = LocalClipboardManager.current
     var showAd by remember{mutableStateOf(false)}
+    var deleteAdPending by remember{mutableStateOf<AdminControlApi.Ad?>(null)}
+    var deleteNoticePending by remember{mutableStateOf<AdminControlApi.Notice?>(null)}
     var adId by remember{mutableStateOf<String?>(null)}
     var adTitle by remember{mutableStateOf("")}
     var adType by remember{mutableStateOf("banner")}
@@ -166,14 +168,14 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                         "المواضع المدعومة في إصدار التطبيق الحالي:\\nmy_files_banner — بانر في صفحة ملفاتي.\\nbrowser_banner — بانر المتصفح.\\ndownload_start — إعلان عند بدء التنزيل.\\ndownload_complete — إعلان بعد اكتمال التنزيل.\\nchoose_format — فيديو مكافأة عند اختيار الجودة/الصيغة.\\n\\nاختَر الموضع من القائمة عند إنشاء الإعلان؛ لا تستخدم home_top أو أسماء قديمة. مواضع التنزيل تستخدم نوع interstitial، وموضع choose_format يستخدم video مع media_type=video. مواضع البانر تستخدم banner مع media_type=image. الوسائط تُضاف برابط HTTPS مباشر؛ التطبيق لا يرفع ملفات من الهاتف.")
                     ads.forEach{a->Card(Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){Column(Modifier.padding(14.dp)){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(a.title,fontWeight=FontWeight.Bold);Status(a.status)}
-                        Text(a.type+" • "+a.placement+" • أولوية "+a.priority,style=MaterialTheme.typography.bodySmall)
+                        Text(a.type+" • "+when(a.placement){"my_files_banner"->"بانر صفحة ملفاتي";"browser_banner"->"بانر المتصفح";"download_start"->"عند بدء التنزيل";"download_complete"->"بعد اكتمال التنزيل";"choose_format"->"فيديو مكافأة عند اختيار الجودة";else->a.placement}+" • أولوية "+a.priority,style=MaterialTheme.typography.bodySmall)
                         Text("مشاهدات "+a.impressions+" • نقرات "+a.clicks,style=MaterialTheme.typography.bodySmall)
                         Text("المعلن: "+(a.advertiserName?:"غير محدد")+" • المصدر: "+a.sourceType+" • الشبكة: "+(a.providerName?:"—"),style=MaterialTheme.typography.bodySmall)
                         if(a.startsAt!=null||a.endsAt!=null)Text("فترة العرض: "+(a.startsAt?:"بدون بداية")+" — "+(a.endsAt?:"بدون نهاية"),style=MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                             OutlinedButton(onClick={editAd(a)}){Text("تعديل")}
                             OutlinedButton(onClick={scope.launch{try{api.saveAd(accessToken,a.id,a.title,a.type,a.placement,a.priority,if(a.status=="active")"paused" else "active",a.mediaUrl,a.mediaType,a.targetUrl,a.advertiserName,a.sourceType,a.providerName,a.campaignRef,a.startsAt,a.endsAt);load("ads")}catch(e:Exception){error=e.message}}}){Text(if(a.status=="active")"إيقاف" else "تشغيل")}
-                            TextButton(onClick={scope.launch{try{api.archiveAd(accessToken,a.id);load("ads")}catch(e:Exception){error=e.message}}}){Text("أرشفة")}
+                            TextButton(onClick={deleteAdPending=a}){Text("حذف",color=MaterialTheme.colorScheme.error)}
                         }
                     }}}
                     if(ads.isEmpty()&&!busy)Text("لا توجد حملات إعلانية بعد.")
@@ -193,7 +195,10 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(n.title,fontWeight=FontWeight.Bold);Status(n.status)}
                         Text(n.body)
                         n.scheduledAt?.let{Text("موعد النشر: "+it,style=MaterialTheme.typography.bodySmall)}
-                        if(n.status!="cancelled")TextButton(onClick={scope.launch{try{api.setNotificationStatus(accessToken,n.id,"cancelled");load("notices")}catch(e:Exception){error=e.message}}}){Text("إلغاء")}
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                            if(n.status!="cancelled")TextButton(onClick={scope.launch{try{api.setNotificationStatus(accessToken,n.id,"cancelled");load("notices")}catch(e:Exception){error=e.message}}}){Text("إلغاء الإرسال")}
+                            TextButton(onClick={deleteNoticePending=n}){Text("حذف",color=MaterialTheme.colorScheme.error)}
+                        }
                     }}}
                     Panel("نوع الإرسال","الرسائل تُحفظ في موجز التطبيق. إشعارات Push تحتاج ربط Firebase Cloud Messaging على السيرفر.")
                 }
@@ -278,6 +283,30 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
         confirmButton={Button(enabled=adminInviteEmail.contains("@"),onClick={scope.launch{try{val invite=api.createAdminInvite(accessToken,adminInviteEmail);adminInviteToken=invite.token;showAdminInvite=false;load("admins");info="تم إنشاء الدعوة. أرسل الرمز إلى البريد المحدد خلال 24 ساعة."}catch(e:Exception){error=e.message}}}){Text("إنشاء الدعوة")}},
         dismissButton={TextButton(onClick={showAdminInvite=false}){Text("إلغاء")}}
     )
+    deleteAdPending?.let{ad->
+        AlertDialog(
+            onDismissRequest={deleteAdPending=null},
+            title={Text("حذف الإعلان نهائيًا؟")},
+            text={Text("سيتم حذف حملة «"+ad.title+"» من قاعدة البيانات، ولن تعود ضمن قائمة الإعلانات. لا يمكن التراجع عن هذا الإجراء.")},
+            confirmButton={Button(onClick={scope.launch{
+                try{api.deleteAd(accessToken,ad.id);deleteAdPending=null;load("ads");info="تم حذف الإعلان نهائيًا."}
+                catch(e:Exception){error=e.message}
+            }}){Text("تأكيد الحذف")}},
+            dismissButton={TextButton(onClick={deleteAdPending=null}){Text("رجوع")}}
+        )
+    }
+    deleteNoticePending?.let{notice->
+        AlertDialog(
+            onDismissRequest={deleteNoticePending=null},
+            title={Text("حذف الرسالة؟")},
+            text={Text("سيتم حذف «"+notice.title+"» من موجز الرسائل وسجلها. لا يمكن التراجع عن هذا الإجراء.")},
+            confirmButton={Button(onClick={scope.launch{
+                try{api.deleteNotification(accessToken,notice.id);deleteNoticePending=null;load("notices");info="تم حذف الرسالة."}
+                catch(e:Exception){error=e.message}
+            }}){Text("تأكيد الحذف")}},
+            dismissButton={TextButton(onClick={deleteNoticePending=null}){Text("رجوع")}}
+        )
+    }
     if(showAd)AlertDialog(onDismissRequest={showAd=false},title={Text(if(adId==null)"إضافة إعلان" else "تعديل الإعلان")},
         text={Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){
             Text("اختَر مكان ظهور الإعلان. التطبيق يحدد نوع الإعلان تلقائيًا حسب المكان.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)

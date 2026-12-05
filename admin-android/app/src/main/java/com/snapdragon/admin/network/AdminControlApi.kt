@@ -49,7 +49,7 @@ class AdminControlApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
             .put("target_url",targetUrl).put("advertiser_name",advertiserName).put("source_type",sourceType).put("provider_name",providerName).put("campaign_ref",campaignRef).put("starts_at",startsAt).put("ends_at",endsAt)
         request(if(id==null)"/api/admin/ads" else "/api/admin/ads/$id",if(id==null)"POST" else "PUT",token,b)
     }
-    suspend fun archiveAd(token:String,id:String)=withContext(Dispatchers.IO){request("/api/admin/ads/$id","DELETE",token,null)}
+    suspend fun deleteAd(token:String,id:String)=withContext(Dispatchers.IO){request("/api/admin/ads/$id","DELETE",token,null)}
     suspend fun listUsers(token:String)=withContext(Dispatchers.IO){
         val a=get("/api/admin/users",token).optJSONArray("users")?:JSONArray()
         (0 until a.length()).map{val x=a.getJSONObject(it);AppUser(x.optString("user_id"),nullable(x,"email"),x.optString("display_name"),x.optString("status"),x.optString("created_at"),nullable(x,"last_seen_at"))}
@@ -63,6 +63,7 @@ class AdminControlApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
         request("/api/admin/notifications","POST",token,JSONObject().put("title",title).put("body",body).put("audience","all").put("scheduled_at",scheduledAt))
     }
     suspend fun setNotificationStatus(token:String,id:String,status:String)=withContext(Dispatchers.IO){request("/api/admin/notifications/$id","PATCH",token,JSONObject().put("status",status))}
+    suspend fun deleteNotification(token:String,id:String)=withContext(Dispatchers.IO){request("/api/admin/notifications/$id","DELETE",token,null)}
     suspend fun listReleases(token:String)=withContext(Dispatchers.IO){
         val a=get("/api/admin/releases",token).optJSONArray("releases")?:JSONArray()
         (0 until a.length()).map{val x=a.getJSONObject(it);Release(x.optString("release_id"),x.optString("application_id"),x.optString("version_name"),x.optInt("version_code"),x.optString("apk_url"),x.optString("sha256"),x.optString("release_notes"),x.optString("status"))}

@@ -259,15 +259,17 @@ export async function handleAds(request: Request, env: Env, pathname: string, ad
   }
 
   if (itemMatch && request.method === "DELETE") {
-    const result = await env.DB.prepare(
-      "UPDATE platform_ad_campaigns SET status='archived', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE campaign_id=?1"
-    ).bind(itemMatch[1]).run();
-    if ((result.meta?.changes ?? 0) === 1) {
-      await env.DB.prepare(
-        "INSERT INTO platform_audit_events (event_id,actor_admin_id,action,resource_type,resource_id,outcome) VALUES (?1,?2,'ad.archive','ad',?3,'success')"
-      ).bind(crypto.randomUUID(),admin.admin_id,itemMatch[1]).run();
-    }
-    return (result.meta?.changes ?? 0) === 1 ? json({ status: "ok" }) : json({ error: "ad_not_found" }, 404);
+    const existing = await env.DB.prepare(
+      "SELECT campaign_id FROM platform_ad_campaigns WHERE campaign_id=?1"
+    ).bind(itemMatch[1]).first<{ campaign_id: string }>();
+    if (!existing) return json({ error: "ad_not_found" }, 404);
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM platform_ad_campaigns WHERE campaign_id=?1").bind(itemMatch[1]),
+      env.DB.prepare(
+        "INSERT INTO platform_audit_events (event_id,actor_admin_id,action,resource_type,resource_id,outcome) VALUES (?1,?2,'ad.delete','ad',?3,'success')"
+      ).bind(crypto.randomUUID(),admin.admin_id,itemMatch[1])
+    ]);
+    return json({ status: "ok", deleted: true });
   }
 
   return json({ error: "method_not_allowed" }, 405);
