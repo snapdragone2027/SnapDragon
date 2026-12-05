@@ -145,7 +145,7 @@ for signature in (
     instance-of v1, v0, Landroidx/fragment/app/Fragment;
     if-eqz v1, :snapdragon_feed_ad_done
     check-cast v0, Landroidx/fragment/app/Fragment;
-    invoke-static {v0, p1}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadFragmentBanner(Landroidx/fragment/app/Fragment;Ljava/lang/String;)V
+    invoke-static {v0, p1}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadFragmentBanner(Ljava/lang/Object;Ljava/lang/String;)V
 
     :snapdragon_feed_ad_done
     return-void
