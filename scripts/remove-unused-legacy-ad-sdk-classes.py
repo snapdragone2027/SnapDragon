@@ -85,6 +85,11 @@ for descriptor in removed:
     class_to_file[descriptor].unlink()
 
 print("Legacy ad SDK class audit:")
+for prefix in prefixes:
+    group = {d for d in candidates if d.startswith(prefix)}
+    kept_group = group & reachable
+    removed_group = group - reachable
+    print(f"  {prefix}: total={len(group)} retained={len(kept_group)} removed={len(removed_group)}")
 print(f"  candidate classes: {len(candidates)}")
 print(f"  retained because still referenced: {len(reachable)}")
 print(f"  removed as unreachable: {len(removed)}")
