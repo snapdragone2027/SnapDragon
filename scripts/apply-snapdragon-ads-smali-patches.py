@@ -141,6 +141,18 @@ for required in (clean_activity, splash_activity, explore_activity, listener, sw
 # original lifecycle bodies and safe insertion anchors are source-verified. Do not
 # replace H4()/J4() wholesale: those methods may initialize playback/detail UI.
 
+# Preserve ExploreActivity's original one-shot start-download bookkeeping and
+# show the first-party campaign at the same guarded transition.
+explore_activity_path = find_class_file("Lcom/snaptube/premium/activity/ExploreActivity;")
+replace_in_method(
+    explore_activity_path,
+    ".method public final e2()V",
+    "    iput-boolean v0, p0, Lcom/snaptube/premium/activity/ExploreActivity;->z:Z",
+    """    iput-boolean v0, p0, Lcom/snaptube/premium/activity/ExploreActivity;->z:Z
+    const-string v1, "start_download_interstitial"
+    invoke-static {p0, v1}, Lcom/snapdragon/customer/ads/SnapDragonAds;->showInterstitial(Landroid/app/Activity;Ljava/lang/String;)V""",
+)
+
 # Interstitial only in the verified FINISH switch branch (case 2). Require a live,
 # resumed Fragment/Activity. SnapDragonAds also enforces an atomic 3-minute placement cooldown.
 listener_signature = ".method public i(Lcom/snaptube/taskManager/datasets/TaskInfo;)V"
