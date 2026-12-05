@@ -72,57 +72,57 @@ if not locals_match:
 if int(locals_match.group(1)) < 3:
     raise SystemExit("D method has insufficient local registers for the verified hook")
 
-hook = f"""    invoke-virtual {{p1}}, {request_descriptor}->n()Ljava/lang/String;
+hook = """    invoke-virtual {p1}, __REQUEST_DESCRIPTOR__->n()Ljava/lang/String;
     move-result-object v0
-    invoke-static {{v0}}, Lcom/snapdragon/extractor/RailwayVideoExtractor;->extract(Ljava/lang/String;)Ljava/lang/String;
+    invoke-static {v0}, Lcom/snapdragon/extractor/RailwayVideoExtractor;->extract(Ljava/lang/String;)Ljava/lang/String;
     move-result-object v0
     # Empty, null, or JSON-null Worker results fall through to the original native extractor.
     # Non-empty Worker errors continue through the existing ExtractResult error callback.
     if-eqz v0, :snapdragon_legacy_extractor
-    invoke-virtual {{v0}}, Ljava/lang/String;->trim()Ljava/lang/String;
+    invoke-virtual {v0}, Ljava/lang/String;->trim()Ljava/lang/String;
     move-result-object v1
-    invoke-virtual {{v1}}, Ljava/lang/String;->isEmpty()Z
+    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
     move-result v2
     if-nez v2, :snapdragon_legacy_extractor
     const-string v2, "null"
-    invoke-virtual {{v1, v2}}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
+    invoke-virtual {v1, v2}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
     move-result v2
     if-nez v2, :snapdragon_legacy_extractor
 
     :try_start_snapdragon_railway
     new-instance v1, Lorg/json/JSONObject;
-    invoke-direct {{v1, v0}}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
-    invoke-static {{v1}}, Lcom/snapdragon/extractor/pluginlib/models/VideoInfo;->fromJson(Lorg/json/JSONObject;)Lcom/snapdragon/extractor/pluginlib/models/VideoInfo;
+    invoke-direct {v1, v0}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
+    invoke-static {v1}, Lcom/snapdragon/extractor/pluginlib/models/VideoInfo;->fromJson(Lorg/json/JSONObject;)Lcom/snapdragon/extractor/pluginlib/models/VideoInfo;
     move-result-object v1
     if-eqz v1, :snapdragon_invalid_video_info
-    invoke-virtual {{v1}}, Lcom/snapdragon/extractor/pluginlib/models/VideoInfo;->isValid()Z
+    invoke-virtual {v1}, Lcom/snapdragon/extractor/pluginlib/models/VideoInfo;->isValid()Z
     move-result v2
     if-eqz v2, :snapdragon_invalid_video_info
     return-object v1
     :try_end_snapdragon_railway
-    .catch Ljava/lang/Exception; {{:try_start_snapdragon_railway .. :try_end_snapdragon_railway}} :catch_snapdragon_railway
+    .catch Ljava/lang/Exception; {:try_start_snapdragon_railway .. :try_end_snapdragon_railway} :catch_snapdragon_railway
 
     :catch_snapdragon_railway
     move-exception v0
     const-string v1, "SnapDragonRailway"
     const-string v2, "FAIL stage=VIDEO_INFO_PARSE reason=Could not convert Worker response to VideoInfo"
-    invoke-static {{v1, v2, v0}}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+    invoke-static {v1, v2, v0}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
     new-instance v1, Ljava/lang/IllegalStateException;
     const-string v2, "SnapDragon could not read the video information returned by its server."
-    invoke-direct {{v1, v2, v0}}, Ljava/lang/IllegalStateException;-><init>(Ljava/lang/String;Ljava/lang/Throwable;)V
+    invoke-direct {v1, v2, v0}, Ljava/lang/IllegalStateException;-><init>(Ljava/lang/String;Ljava/lang/Throwable;)V
     throw v1
 
     :snapdragon_invalid_video_info
     const-string v0, "SnapDragonRailway"
     const-string v1, "FAIL stage=VIDEO_INFO_VALIDATION reason=VideoInfo is null or invalid"
-    invoke-static {{v0, v1}}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;)I
+    invoke-static {v0, v1}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;)I
     new-instance v0, Ljava/lang/IllegalStateException;
     const-string v1, "SnapDragon server returned invalid video information."
-    invoke-direct {{v0, v1}}, Ljava/lang/IllegalStateException;-><init>(Ljava/lang/String;)V
+    invoke-direct {v0, v1}, Ljava/lang/IllegalStateException;-><init>(Ljava/lang/String;)V
     throw v0
 
     :snapdragon_legacy_extractor
-"""
+""".replace("__REQUEST_DESCRIPTOR__", request_descriptor)
 
 insert_at = locals_match.end()
 if "Lcom/snaptube/extractor/pluginlib/models/VideoInfo;" in hook:
