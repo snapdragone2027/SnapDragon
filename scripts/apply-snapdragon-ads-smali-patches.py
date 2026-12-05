@@ -85,27 +85,35 @@ for relative_path in (
 ):
     no_op(relative_path, ".method public request(Landroid/content/Context;)V")
 
-# The splash view's S1() is the verified legacy loadAd entry point.
-no_op(
+# Route the original splash-ad entry point into the first-party campaign client.
+# Keep the original Activity lifecycle/timer intact; do not skip CleanSplashAdActivity.
+replace_method(
     "smali_classes4/com/snaptube/ads/view/SplashAdView.smali",
     ".method public final S1()V",
+    """.method public final S1()V
+    .locals 2
+
+    invoke-virtual {p0}, Landroid/view/View;->getContext()Landroid/content/Context;
+    move-result-object v0
+    instance-of v1, v0, Landroid/app/Activity;
+    if-eqz v1, :snapdragon_splash_done
+    check-cast v0, Landroid/app/Activity;
+    const-string v1, "splash_launch"
+    invoke-static {v0, v1}, Lcom/snapdragon/customer/ads/SnapDragonAds;->showInterstitial(Landroid/app/Activity;Ljava/lang/String;)V
+
+    :snapdragon_splash_done
+    return-void
+.end method""",
 )
 
-# Skip only the registered CleanSplashAdActivity subclass. BaseActivity.onCreate
-# still runs, but SplashAdActivity's ad setup and splash timer are bypassed.
-def find_class_file(descriptor: str) -> str:
-    relative = descriptor.strip("L;") + ".smali"
-    matches = sorted(root.glob("smali*/" + relative))
-    if len(matches) != 1:
-        raise SystemExit(f"Expected one Smali class {descriptor}, found {len(matches)}")
-    return matches[0].relative_to(root).as_posix()
-
-splash_activity = find_class_file("Lcom/snaptube/ads/activity/SplashAdActivity;")
-clean_activity = find_class_file("Lcom/snaptube/premium/activity/CleanSplashAdActivity;")
-explore_activity = find_class_file("Lcom/snaptube/premium/activity/ExploreActivity;")
-listener = find_class_file("Lcom/snaptube/premium/files/downloaded/DownloadedTaskFragment$downloadingTaskListener$1;")
-switch_map = find_class_file("Lcom/snaptube/premium/files/downloaded/DownloadedTaskFragment$downloadingTaskListener$1$a;")
-myfiles_ad_holder = find_class_file("Lcom/snaptube/premium/ads/AdOldListDelegate$AdViewHolder;")
+# Preserve CleanSplashAdActivity and SplashAdActivity lifecycle. The S1() view
+# entry point above now displays the first-party splash_launch campaign.
+const splash_activity = find_class_file("Lcom/snaptube/ads/activity/SplashAdActivity;")
+const clean_activity = find_class_file("Lcom/snaptube/premium/activity/CleanSplashAdActivity;")
+const explore_activity = find_class_file("Lcom/snaptube/premium/activity/ExploreActivity;")
+const listener = find_class_file("Lcom/snaptube/premium/files/downloaded/DownloadedTaskFragment$downloadingTaskListener$1;")
+const switch_map = find_class_file("Lcom/snaptube/premium/files/downloaded/DownloadedTaskFragment$downloadingTaskListener$1$a;")
+const myfiles_ad_holder = find_class_file("Lcom/snaptube/premium/ads/AdOldListDelegate$AdViewHolder;")
 
 # Keep the mf3 source snapshots tied to the exact classes being patched.
 repo_root = Path(__file__).resolve().parent.parent
@@ -123,88 +131,6 @@ for snapshot, descriptor in snapshots:
 for required in (clean_activity, splash_activity, explore_activity, listener, switch_map):
     if not (root / required).is_file():
         raise SystemExit(f"Required Smali file is missing: {required}")
-
-# Keep the original My Files native-ad holder layout and placement margins, but
-# replace only its legacy network loader with the first-party Admin campaign loader.
-replace_in_method(
-    myfiles_ad_holder,
-    ".method public O(Lo/j75;)V",
-    "    invoke-virtual {v0}, Lcom/snaptube/ads/nativead/AdView;->n0()V",
-    """    invoke-virtual {v0}, Landroid/view/View;->getContext()Landroid/content/Context;
-    move-result-object v1
-    const-string v2, "my_files_banner"
-    invoke-static {v1, v0, v2}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadBanner(Landroid/content/Context;Landroid/view/ViewGroup;Ljava/lang/String;)V""",
-)
-
-# Add the first-party download-start placement without replacing the original
-# ExploreActivity.e2() body. Its original statements are part of the download flow
-# and must remain intact; only one local register is added for the placement key.
-def inject_at_method_start(relative_path: str, signature: str) -> None:
-    path = root / relative_path
-    source = path.read_text(encoding="utf-8")
-    matches = list(re.finditer(r"(?m)^" + re.escape(signature) + r"\s*$", source))
-    if len(matches) != 1:
-        raise SystemExit(f"Expected exactly one {signature!r} in {relative_path}, found {len(matches)}")
-    start = matches[0].start()
-    end_marker = source.find("\n.end method", matches[0].end())
-    if end_marker < 0:
-        raise SystemExit(f"Missing .end method for {signature!r} in {relative_path}")
-    method_end = end_marker + len("\n.end method")
-    method = source[start:method_end]
-    if "SnapDragonAds;->showInterstitial" in method and '"download_start"' in method:
-        print(f"ALREADY PATCHED {relative_path}: {signature}")
-        return
-    locals_match = re.search(r"(?m)^    \.locals (\d+)\s*$", method)
-    if not locals_match:
-        raise SystemExit(f"Expected a .locals declaration in {signature!r} of {relative_path}")
-    local_count = int(locals_match.group(1))
-    updated = method[:locals_match.start(1)] + str(local_count + 1) + method[locals_match.end(1):]
-    injection = (
-        "\n\n    const-string v" + str(local_count) + ', "download_start"'
-        + "\n    invoke-static {p0, v" + str(local_count) + "}, "
-        + "Lcom/snapdragon/customer/ads/SnapDragonAds;->showInterstitial("
-        + "Landroid/app/Activity;Ljava/lang/String;)V"
-    )
-    locals_end = re.search(r"(?m)^    \.locals \d+\s*$", updated).end()
-    updated = updated[:locals_end] + injection + updated[locals_end:]
-    path.write_text(source[:start] + updated + source[method_end:], encoding="utf-8")
-    print(f"INJECTED {relative_path}: {signature} (original body preserved)")
-
-inject_at_method_start(explore_activity, ".method public final e2()V")
-
-manifest_text = (root / "AndroidManifest.xml").read_text(encoding="utf-8")
-if "CleanSplashAdActivity" not in manifest_text or "ExploreActivity" not in manifest_text:
-    raise SystemExit("Manifest does not declare the CleanSplash-to-Explore route")
-
-clean_text = (root / clean_activity).read_text(encoding="utf-8")
-if "CleanSplashAdActivity$a" in clean_text:
-    find_class_file("Lcom/snaptube/premium/activity/CleanSplashAdActivity$a;")
-
-# The supplied switch map was inspected: FINISH maps to case 2 in listener.i().
-switch_text = (root / switch_map).read_text(encoding="utf-8")
-finish_pos = switch_text.find("TaskStatus;->FINISH")
-if finish_pos < 0 or not re.search(
-    r"const/4\s+\w+,\s*0x2[\s\S]{0,120}?aput",
-    switch_text[finish_pos:finish_pos + 320],
-):
-    raise SystemExit("TaskStatus.FINISH is not verified as switch-map case 2")
-
-splash_signature = ".method public onCreate(Landroid/os/Bundle;)V"
-base_on_create = "    invoke-super {p0, p1}, Lcom/snaptube/base/BaseActivity;->onCreate(Landroid/os/Bundle;)V"
-splash_bypass = """    instance-of v0, p0, Lcom/snaptube/premium/activity/CleanSplashAdActivity;
-    if-eqz v0, :snapdragon_continue_splash
-
-    new-instance v0, Landroid/content/Intent;
-    const-class v1, Lcom/snaptube/premium/activity/ExploreActivity;
-    invoke-direct {v0, p0, v1}, Landroid/content/Intent;-><init>(Landroid/content/Context;Ljava/lang/Class;)V
-    const v1, 0x24000000
-    invoke-virtual {v0, v1}, Landroid/content/Intent;->addFlags(I)Landroid/content/Intent;
-    invoke-virtual {p0, v0}, Landroid/app/Activity;->startActivity(Landroid/content/Intent;)V
-    invoke-virtual {p0}, Landroid/app/Activity;->finish()V
-    return-void
-
-    :snapdragon_continue_splash"""
-replace_in_method(splash_activity, splash_signature, base_on_create, base_on_create + "\n" + splash_bypass)
 
 # Interstitial only in the verified FINISH switch branch (case 2). Require a live,
 # resumed Fragment/Activity. SnapDragonAds also enforces an atomic 3-minute placement cooldown.
