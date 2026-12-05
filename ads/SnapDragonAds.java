@@ -261,9 +261,11 @@ public final class SnapDragonAds {
                             if (host.getWindowToken() == null) return;
                             host.removeAllViews();
                             final VideoView video = new VideoView(host.getContext());
-                            host.addView(video, new ViewGroup.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT));
+                            FrameLayout.LayoutParams videoParams = new FrameLayout.LayoutParams(
+                                    ad.widthDp > 0 ? dp(host.getContext(), ad.widthDp) : ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ad.heightDp > 0 ? dp(host.getContext(), ad.heightDp) : ViewGroup.LayoutParams.MATCH_PARENT,
+                                    Gravity.CENTER);
+                            host.addView(video, videoParams);
                             video.setOnPreparedListener(player -> {
                                 try {
                                     player.setLooping(false);
