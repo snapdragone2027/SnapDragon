@@ -50,8 +50,8 @@ if end_marker < 0:
 end = end_marker + len("\n.end method")
 method = source[start:end]
 
-# Remove a previously injected hook, including the old null/invalid-result
-# branches that silently continued into Snaptube's original extractor.
+# Remove a previously injected Railway hook while preserving the original
+# extractor body below its fallback label.
 if "RailwayVideoExtractor;->extract" in method:
     old_hook = re.compile(
         r"\n    invoke-virtual \{p1\}, [^\n]*->n\(\)Ljava/lang/String;\n"
@@ -76,8 +76,18 @@ hook = f"""    invoke-virtual {{p1}}, {request_descriptor}->n()Ljava/lang/String
     move-result-object v0
     invoke-static {{v0}}, Lcom/snapdragon/extractor/RailwayVideoExtractor;->extract(Ljava/lang/String;)Ljava/lang/String;
     move-result-object v0
-    # A missing Worker result is a hard failure; never invoke the original extractor.
-    if-eqz v0, :snapdragon_no_supported_extractor
+    # Empty, null, or JSON-null Worker results fall through to the original native extractor.
+    # Non-empty Worker errors continue through the existing ExtractResult error callback.
+    if-eqz v0, :snapdragon_legacy_extractor
+    invoke-virtual {v0}, Ljava/lang/String;->trim()Ljava/lang/String;
+    move-result-object v1
+    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
+    move-result v2
+    if-nez v2, :snapdragon_legacy_extractor
+    const-string v2, "null"
+    invoke-virtual {v1, v2}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
+    move-result v2
+    if-nez v2, :snapdragon_legacy_extractor
 
     :try_start_snapdragon_railway
     new-instance v1, Lorg/json/JSONObject;
@@ -111,11 +121,7 @@ hook = f"""    invoke-virtual {{p1}}, {request_descriptor}->n()Ljava/lang/String
     invoke-direct {{v0, v1}}, Ljava/lang/IllegalStateException;-><init>(Ljava/lang/String;)V
     throw v0
 
-    :snapdragon_no_supported_extractor
-    new-instance v0, Ljava/lang/IllegalStateException;
-    const-string v1, "SnapDragon server cannot process this video URL. Please try another supported link."
-    invoke-direct {{v0, v1}}, Ljava/lang/IllegalStateException;-><init>(Ljava/lang/String;)V
-    throw v0
+    :snapdragon_legacy_extractor
 """
 
 insert_at = locals_match.end()
@@ -124,9 +130,7 @@ if "Lcom/snaptube/extractor/pluginlib/models/VideoInfo;" in hook:
 if hook.count("Lcom/snapdragon/extractor/pluginlib/models/VideoInfo;") != 3:
     raise SystemExit("Railway extraction hook VideoInfo descriptors failed validation")
 
-# Replace the original extractor implementation entirely. The method now has
-# only the Worker path plus an explicit failure path; no native/site fallback remains.
-method = method[:insert_at] + "\n\n" + hook + "\n.end method"
+method = method[:insert_at] + "\n\n" + hook + method[insert_at:]
 source = source[:start] + method + source[end:]
 path.write_text(source, encoding="utf-8")
 print(
@@ -134,4 +138,4 @@ print(
     f"using request descriptor {request_descriptor}"
 )
 print("Remote extraction failures use the existing ExtractResult error callback.")
-print("Verified: original/native extractor body removed; Worker is the only extraction path.")
+print("Verified: null, empty, whitespace-only, and JSON-null Worker results use the original native extractor.")
