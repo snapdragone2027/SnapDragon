@@ -237,7 +237,7 @@ public final class SnapDragonAds {
                                         ViewGroup.LayoutParams.MATCH_PARENT,
                                         ViewGroup.LayoutParams.MATCH_PARENT));
                                 ViewGroup.LayoutParams params = new ViewGroup.LayoutParams(
-                                        ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 176));
+                                        ViewGroup.LayoutParams.MATCH_PARENT, resolveBannerHeight(context, host));
                                 final AtomicBoolean counted = new AtomicBoolean(false);
                                 banner.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                                     @Override public void onViewAttachedToWindow(View view) {
@@ -536,6 +536,13 @@ public final class SnapDragonAds {
         close.setTextColor(Color.WHITE);
         close.setTextSize(34);
         close.setGravity(Gravity.CENTER);
+        close.setContentDescription("Close advertisement");
+        close.setFocusable(true);
+        close.setClickable(true);
+        GradientDrawable closeBackground = new GradientDrawable();
+        closeBackground.setColor(Color.argb(190, 24, 28, 36));
+        closeBackground.setCornerRadius(dp(activity, 26));
+        close.setBackground(closeBackground);
         FrameLayout.LayoutParams closeParams = new FrameLayout.LayoutParams(dp(activity, 52),
                 dp(activity, 52), Gravity.TOP | Gravity.RIGHT);
         root.addView(close, closeParams);
@@ -638,6 +645,23 @@ public final class SnapDragonAds {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             context.startActivity(intent);
         } catch (Throwable ignored) {}
+    }
+
+    /**
+     * Let a fixed-size host retain its original APK layout dimensions. If the host
+     * is wrap-content/unmeasured, use a compact fallback rather than forcing 176dp.
+     */
+    private static int resolveBannerHeight(Context context, ViewGroup host) {
+        try {
+            ViewGroup.LayoutParams hostParams = host.getLayoutParams();
+            if (hostParams != null && hostParams.height > 0) {
+                return ViewGroup.LayoutParams.MATCH_PARENT;
+            }
+            if (host.getMeasuredHeight() > 0) {
+                return ViewGroup.LayoutParams.MATCH_PARENT;
+            }
+        } catch (Throwable ignored) {}
+        return dp(context, 120);
     }
 
     private static int dp(Context context, int value) {
