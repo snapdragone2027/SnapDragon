@@ -24,7 +24,8 @@ prefixes = (
     "Lcom/mbridge/msdk/",
 )
 smali_files = sorted(root.glob("smali*/**/*.smali"))
-legacy_string = re.compile(r"(?i)(pubnative|inmobi|vungle|pangle|mintegral|com\.inmobi\.ads|com\.vungle\.ads|tt_pangle)")
+legacy_string = re.compile(r"(?i)(pubnative|inmobi|vungle|pangle|mintegral|bytedance|mbridge|com\\.inmobi\\.ads|com\\.vungle\\.ads|tt_pangle)")
+legacy_descriptor = re.compile(r"(?i)(?:Lnet/pubnative/|Lcom/inmobi/|Lcom/vungle/|Lcom/bytedance/|Lcom/mbridge/msdk/)")
 method_block = re.compile(r"(?ms)^(\s*\.method[^\n]*\n)(.*?)(^\s*\.end method\s*$)")
 marker_classes = set()
 stubbed_methods = 0
@@ -61,7 +62,9 @@ for path in smali_files:
         # Abstract/native declarations must never receive executable Smali.
         if re.search(r"\b(?:abstract|native)\b", header):
             return match.group(0)
-        if not legacy_string.search(body):
+        # Vendor class descriptors count too: app wrappers often invoke SDKs
+        # without embedding a readable network name in a const-string.
+        if not (legacy_string.search(body) or legacy_descriptor.search(body)):
             return match.group(0)
         default_body = default_method_body(header.strip())
         if default_body is None:
