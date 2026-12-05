@@ -23,7 +23,6 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.VideoView;
 
-import androidx.fragment.app.Fragment;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -278,11 +277,12 @@ public final class SnapDragonAds {
     }
 
     /** Route legacy feed placement callbacks into the first-party Worker campaign renderer. */
-    public static void loadFragmentBanner(final Fragment fragment, final String placement) {
+    public static void loadFragmentBanner(final Object fragment, final String placement) {
         if (fragment == null || placement == null || placement.trim().length() == 0) return;
         try {
-            final View root = fragment.getView();
-            final Context context = fragment.getContext();
+            // Keep this DEX injectable with android.jar alone; resolve Fragment APIs reflectively.
+            final Context context = (Context) fragment.getClass().getMethod("getContext").invoke(fragment);
+            final View root = (View) fragment.getClass().getMethod("getView").invoke(fragment);
             if (context == null || !(root instanceof ViewGroup)) return;
             loadBanner(context, (ViewGroup) root, placement.trim());
         } catch (Throwable ignored) {
