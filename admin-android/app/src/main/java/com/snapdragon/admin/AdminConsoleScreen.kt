@@ -373,6 +373,8 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                     }
                 }
             }
+            OutlinedTextField(adPlacement,{adPlacement=it.lowercase().filter { ch -> ch in 'a'..'z' || ch in '0'..'9' || ch=='_' || ch=='-' }.take(40)},label={Text("معرّف موضع الإعلان الداخلي")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+            Text("للمواضع القديمة التي لا تظهر في القائمة: اكتب معرّف الموضع الأصلي كما يمرره التطبيق. سيُستخدم هذا المعرّف لمطابقة حملة SnapDragon فقط.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(adTitle,{adTitle=it},label={Text("اسم الإعلان")},modifier=Modifier.fillMaxWidth())
             Text("مقاس الإعلان (dp) — اترك 0 للقياس التلقائي",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -418,7 +420,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                 OutlinedTextField(adEndsAt,{adEndsAt=it},label={Text("نهاية العرض ISO-8601 (اختياري)")},modifier=Modifier.fillMaxWidth())
             }
         }},
-        confirmButton={Button(enabled=adTitle.isNotBlank()&&adMedia.startsWith("https://")&&(adTarget.isBlank()||adTarget.startsWith("https://"))&&(((adType=="banner"||adType=="native")&&(adPlacement=="my_files_banner"||adPlacement=="browser_banner"||adPlacement=="youtube_details_top_banner")&&adMediaType=="image")||(adType=="interstitial"&&(adPlacement=="download_start"||adPlacement=="download_complete"||adPlacement=="splash_launch")&&adMediaType=="image")||(adType=="video"&&adPlacement=="choose_format"&&adMediaType=="video")),onClick={scope.launch{try{api.saveAd(accessToken,adId,adTitle,adType,adPlacement,adPriority.toIntOrNull()?:0,adStatus,adMedia,adMediaType,adTarget.ifBlank{null},adAdvertiser.ifBlank{null},"first_party",null,adCampaignRef.ifBlank{null},adStartsAt.ifBlank{null},adEndsAt.ifBlank{null},adWidthDp.toIntOrNull()?:0,adHeightDp.toIntOrNull()?:0,if(adType=="interstitial")adCloseDelay.toIntOrNull()?:0 else 0);showAd=false;load("ads");info=if(adStatus=="active")"تم حفظ الإعلان وتفعيله." else "تم حفظ الإعلان."}catch(e:Exception){error=e.message}}}){Text("حفظ الإعلان")}},
+        confirmButton={Button(enabled=adTitle.isNotBlank()&&adPlacement.matches(Regex("[a-z0-9_-]{1,40}"))&&adMedia.startsWith("https://")&&(adTarget.isBlank()||adTarget.startsWith("https://"))&&(((adType=="banner"||adType=="native")&&adMediaType=="image")||(adType=="interstitial"&&adMediaType=="image")||(adType=="video"&&adMediaType=="video")),onClick={scope.launch{try{api.saveAd(accessToken,adId,adTitle,adType,adPlacement,adPriority.toIntOrNull()?:0,adStatus,adMedia,adMediaType,adTarget.ifBlank{null},adAdvertiser.ifBlank{null},"first_party",null,adCampaignRef.ifBlank{null},adStartsAt.ifBlank{null},adEndsAt.ifBlank{null},adWidthDp.toIntOrNull()?:0,adHeightDp.toIntOrNull()?:0,if(adType=="interstitial")adCloseDelay.toIntOrNull()?:0 else 0);showAd=false;load("ads");info=if(adStatus=="active")"تم حفظ الإعلان وتفعيله." else "تم حفظ الإعلان."}catch(e:Exception){error=e.message}}}){Text("حفظ الإعلان")}},
         dismissButton={TextButton(onClick={showAd=false}){Text("إلغاء")}}
     )
     if(showNotice)AlertDialog(onDismissRequest={showNotice=false},title={Text("رسالة جديدة")},
