@@ -335,7 +335,7 @@ public final class SnapDragonAds {
                                 // The legacy My Files AdView host can remain GONE after its
                                 // network loader is disabled. Make the first-party slot visible.
                                 host.setVisibility(View.VISIBLE);
-                                final String tag = BANNER_TAG_PREFIX + placement;
+                                final String tag = BANNER_TAG_PREFIX + placement + ":" + ad.id;
                                 for (int i = host.getChildCount() - 1; i >= 0; i--) {
                                     View child = host.getChildAt(i);
                                     Object childTag = child.getTag();
