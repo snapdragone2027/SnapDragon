@@ -79,13 +79,13 @@ hook = f"""    invoke-virtual {{p1}}, {request_descriptor}->n()Ljava/lang/String
     # Empty, null, or JSON-null Worker results fall through to the original native extractor.
     # Non-empty Worker errors continue through the existing ExtractResult error callback.
     if-eqz v0, :snapdragon_legacy_extractor
-    invoke-virtual {v0}, Ljava/lang/String;->trim()Ljava/lang/String;
+    invoke-virtual {{v0}}, Ljava/lang/String;->trim()Ljava/lang/String;
     move-result-object v1
-    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
+    invoke-virtual {{v1}}, Ljava/lang/String;->isEmpty()Z
     move-result v2
     if-nez v2, :snapdragon_legacy_extractor
     const-string v2, "null"
-    invoke-virtual {v1, v2}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
+    invoke-virtual {{v1, v2}}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
     move-result v2
     if-nez v2, :snapdragon_legacy_extractor
 
