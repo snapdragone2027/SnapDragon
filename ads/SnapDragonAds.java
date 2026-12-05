@@ -336,7 +336,15 @@ public final class SnapDragonAds {
                                 // network loader is disabled. Make the first-party slot visible.
                                 host.setVisibility(View.VISIBLE);
                                 final String tag = BANNER_TAG_PREFIX + placement;
-                                if (host.findViewWithTag(tag) != null) return;
+                                for (int i = host.getChildCount() - 1; i >= 0; i--) {
+                                    View child = host.getChildAt(i);
+                                    Object childTag = child.getTag();
+                                    if (childTag instanceof String
+                                            && ((String) childTag).startsWith(BANNER_TAG_PREFIX)) {
+                                        if (tag.equals(childTag)) return;
+                                        host.removeViewAt(i);
+                                    }
+                                }
                                 final FrameLayout slot = new FrameLayout(context);
                                 slot.setTag(tag);
                                 final View banner = createBanner(context, ad);
