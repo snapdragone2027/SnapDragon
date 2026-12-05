@@ -198,6 +198,15 @@ public final class SnapDragonAds {
         return null;
     }
 
+    private static Ad selectVideo(List<Ad> ads, String placement) {
+        if (placement == null || placement.length() == 0) return null;
+        for (Ad ad : ads) {
+            if (placement.equals(ad.placement) && "video".equals(ad.type)
+                    && "video".equals(ad.mediaType) && ad.mediaUrl.length() > 0) return ad;
+        }
+        return null;
+    }
+
     private static void postEvent(final Context context, final String adId, final String event) {
         if (adId == null || !adId.matches("[A-Za-z0-9-]{1,64}")) return;
         IO.execute(new Runnable() {
@@ -235,6 +244,77 @@ public final class SnapDragonAds {
         } catch (Throwable ignored) {
             // A missing or incompatible legacy host must not interrupt list rendering.
         }
+    }
+
+    /** Render an inline first-party video campaign in the original SDK player host. */
+    public static void loadVideoAd(final Context context, final ViewGroup host,
+                                   final String placement) {
+        if (context == null || host == null || placement == null || placement.trim().length() == 0) return;
+        host.setVisibility(View.GONE);
+        IO.execute(new Runnable() {
+            @Override public void run() {
+                final Ad ad = selectVideo(fetchAds(context), placement.trim());
+                if (ad == null) return;
+                host.post(new Runnable() {
+                    @Override public void run() {
+                        try {
+                            if (host.getWindowToken() == null) return;
+                            host.removeAllViews();
+                            final VideoView video = new VideoView(host.getContext());
+                            host.addView(video, new ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT));
+                            video.setOnPreparedListener(player -> {
+                                try {
+                                    player.setLooping(false);
+                                    player.setVolume(1f, 1f);
+                                    video.start();
+                                    postEvent(context, ad.id, "impression");
+                                } catch (Throwable ignored) {
+                                    host.setVisibility(View.GONE);
+                                }
+                            });
+                            video.setOnCompletionListener(player -> host.setVisibility(View.GONE));
+                            video.setOnErrorListener((player, what, extra) -> {
+                                host.setVisibility(View.GONE);
+                                return true;
+                            });
+                            video.setOnClickListener(view -> openAd(context, ad));
+                            if (ad.title.length() > 0) {
+                                TextView title = new TextView(host.getContext());
+                                title.setText(ad.title);
+                                title.setTextColor(Color.WHITE);
+                                title.setTextSize(14);
+                                title.setBackgroundColor(Color.argb(150, 0, 0, 0));
+                                FrameLayout.LayoutParams titleParams = new FrameLayout.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+                                host.addView(title, titleParams);
+                                title.setOnClickListener(view -> openAd(context, ad));
+                            }
+                            TextView close = new TextView(host.getContext());
+                            close.setText("×");
+                            close.setTextColor(Color.WHITE);
+                            close.setTextSize(28);
+                            close.setGravity(Gravity.CENTER);
+                            close.setBackgroundColor(Color.argb(170, 0, 0, 0));
+                            FrameLayout.LayoutParams closeParams = new FrameLayout.LayoutParams(
+                                    dp(host.getContext(), 40), dp(host.getContext(), 40), Gravity.TOP | Gravity.END);
+                            host.addView(close, closeParams);
+                            close.setOnClickListener(view -> {
+                                try { video.stopPlayback(); } catch (Throwable ignored) {}
+                                host.setVisibility(View.GONE);
+                                host.removeAllViews();
+                            });
+                            host.setVisibility(View.VISIBLE);
+                            video.setVideoURI(Uri.parse(ad.mediaUrl));
+                        } catch (Throwable ignored) {
+                            host.setVisibility(View.GONE);
+                        }
+                    }
+                });
+            }
+        });
     }
 
     /** Fetch and attach a banner without blocking the caller. */
