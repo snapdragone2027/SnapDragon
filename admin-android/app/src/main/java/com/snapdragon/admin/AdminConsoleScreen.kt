@@ -274,7 +274,6 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     )
     if(showAd)AlertDialog(onDismissRequest={showAd=false},title={Text(if(adId==null)"إضافة إعلان" else "تعديل الإعلان")},
         text={Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){
-            OutlinedTextField(adTitle,{adTitle=it},label={Text("اسم الإعلان")})
             Text("اختَر مكان ظهور الإعلان. التطبيق يحدد نوع الإعلان تلقائيًا حسب المكان.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Box {
                 OutlinedTextField(adPlacement,{placementMenuExpanded=true},readOnly=true,label={Text("مكان ظهور الإعلان")},trailingIcon={Text("⌄")},modifier=Modifier.fillMaxWidth())
