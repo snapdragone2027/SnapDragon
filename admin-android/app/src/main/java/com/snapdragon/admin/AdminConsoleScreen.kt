@@ -52,7 +52,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     var adId by remember{mutableStateOf<String?>(null)}
     var adTitle by remember{mutableStateOf("")}
     var adType by remember{mutableStateOf("banner")}
-    var adPlacement by remember{mutableStateOf("browser_banner")}
+    var adPlacement by remember{mutableStateOf("my_files_banner")}
     var placementMenuExpanded by remember{mutableStateOf(false)}
     var adStatusMenuExpanded by remember{mutableStateOf(false)}
     var showAdAdvanced by remember{mutableStateOf(false)}
@@ -103,7 +103,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
         }
     }
     fun editAd(a:AdminControlApi.Ad?){
-        adId=a?.id;adTitle=a?.title.orEmpty();adType=a?.type?:"banner";adPlacement=a?.placement?.takeIf{it in supportedAdPlacements}?: "browser_banner"
+        adId=a?.id;adTitle=a?.title.orEmpty();adType=a?.type?:"banner";adPlacement=a?.placement?.takeIf{it in supportedAdPlacements}?: "my_files_banner"
         adPriority=(a?.priority?:0).toString();adStatus=a?.status?:"draft";adMedia=a?.mediaUrl.orEmpty()
         adMediaType=a?.mediaType?:"image";adTarget=a?.targetUrl.orEmpty();adAdvertiser=a?.advertiserName.orEmpty()
         adSource=a?.sourceType?:"first_party";adProvider=a?.providerName.orEmpty();adCampaignRef=a?.campaignRef.orEmpty()
