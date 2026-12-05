@@ -52,7 +52,9 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     var adId by remember{mutableStateOf<String?>(null)}
     var adTitle by remember{mutableStateOf("")}
     var adType by remember{mutableStateOf("banner")}
-    var adPlacement by remember{mutableStateOf("home_top")}
+    var adPlacement by remember{mutableStateOf("browser_banner")}
+    var placementMenuExpanded by remember{mutableStateOf(false)}
+    val supportedAdPlacements=listOf("my_files_banner","browser_banner","download_start","download_complete","choose_format")
     var adPriority by remember{mutableStateOf("0")}
     var adStatus by remember{mutableStateOf("paused")}
     var adMedia by remember{mutableStateOf("")}
@@ -99,7 +101,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
         }
     }
     fun editAd(a:AdminControlApi.Ad?){
-        adId=a?.id;adTitle=a?.title.orEmpty();adType=a?.type?:"banner";adPlacement=a?.placement?:"home_top"
+        adId=a?.id;adTitle=a?.title.orEmpty();adType=a?.type?:"banner";adPlacement=a?.placement?.takeIf{it in supportedAdPlacements}?: "browser_banner"
         adPriority=(a?.priority?:0).toString();adStatus=a?.status?:"paused";adMedia=a?.mediaUrl.orEmpty()
         adMediaType=a?.mediaType?:"image";adTarget=a?.targetUrl.orEmpty();adAdvertiser=a?.advertiserName.orEmpty()
         adSource=a?.sourceType?:"first_party";adProvider=a?.providerName.orEmpty();adCampaignRef=a?.campaignRef.orEmpty()
@@ -159,7 +161,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("إدارة الإعلانات",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Button(onClick={editAd(null)}){Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Icon(painter=painterResource(R.drawable.ic_nav_add),contentDescription=null);Text("إعلان")}}}
                     Text("إحصائيات المشاهدات والنقرات لكل حملة.")
                     Panel("دليل مواضع الإعلانات — استخدم مفتاح الموضع كما هو",
-                        "متصل بالتطبيق حاليًا:\\nbrowser_banner — شريط إعلان المتصفح (ويشمل الاسم القديم NATIVE_BROWSER_BANNER).\\ndownload_start — إعلان ملء الشاشة عند بدء التنزيل.\\ndownload_complete — إعلان ملء الشاشة بعد اكتمال التنزيل.\\n\\nتم تحديد المفتاح الأصلي، والربط قيد التنفيذ/الاختبار:\\nplay_list — إعلان أصلي داخل قائمة ملفاتي وقوائم التشغيل.\\nsearch_video_result — إعلان داخل نتائج البحث عن الفيديو.\\nyoutube_details_top_banner — إعلان أعلى صفحة تفاصيل YouTube.\\nyoutube_details_banner — إعلان داخل قائمة تفاصيل/تشغيل YouTube.\\n\\nاكتب قيمة المفتاح الصغيرة كما هي في خانة Placement عند إنشاء الحملة. أسماء NATIVE_... هي أسماء برمجية قديمة وليست قيمة Placement. لا تنشر حملة لموضع غير مختبر.")
+                        "المواضع المدعومة في إصدار التطبيق الحالي:\\nmy_files_banner — بانر في صفحة ملفاتي.\\nbrowser_banner — بانر المتصفح.\\ndownload_start — إعلان عند بدء التنزيل.\\ndownload_complete — إعلان بعد اكتمال التنزيل.\\nchoose_format — فيديو مكافأة عند اختيار الجودة/الصيغة.\\n\\nاختَر الموضع من القائمة عند إنشاء الإعلان؛ لا تستخدم home_top أو أسماء قديمة. مواضع التنزيل تستخدم نوع interstitial، وموضع choose_format يستخدم video مع media_type=video. مواضع البانر تستخدم banner مع media_type=image. الوسائط تُضاف برابط HTTPS مباشر؛ التطبيق لا يرفع ملفات من الهاتف.")
                     ads.forEach{a->Card(Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=if(darkMode) Color(0xFF263746) else Color(0xFFFFD323))){Column(Modifier.padding(14.dp)){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(a.title,fontWeight=FontWeight.Bold);Status(a.status)}
                         Text(a.type+" • "+a.placement+" • أولوية "+a.priority,style=MaterialTheme.typography.bodySmall)
@@ -272,7 +274,22 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
         text={Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){
             OutlinedTextField(adTitle,{adTitle=it},label={Text("اسم الإعلان")})
             OutlinedTextField(adType,{adType=it},label={Text("النوع")})
-            OutlinedTextField(adPlacement,{adPlacement=it},label={Text("موضع العرض")})
+            Box {
+                OutlinedTextField(adPlacement,{placementMenuExpanded=true},readOnly=true,label={Text("موضع العرض")},trailingIcon={Text("⌄")})
+                DropdownMenu(expanded=placementMenuExpanded,onDismissRequest={placementMenuExpanded=false}) {
+                    supportedAdPlacements.forEach { placement ->
+                        DropdownMenuItem(text={Text(placement)},onClick={
+                            adPlacement=placement
+                            when(placement){
+                                "download_start","download_complete"->{adType="interstitial";adMediaType="image"}
+                                "choose_format"->{adType="video";adMediaType="video"}
+                                else->{adType="banner";adMediaType="image"}
+                            }
+                            placementMenuExpanded=false
+                        })
+                    }
+                }
+            }
             OutlinedTextField(adPriority,{adPriority=it},label={Text("الأولوية")})
             OutlinedTextField(adMedia,{adMedia=it},label={Text("رابط الصورة أو الفيديو HTTPS")})
             OutlinedTextField(adMediaType,{adMediaType=it},label={Text("image أو video")})
