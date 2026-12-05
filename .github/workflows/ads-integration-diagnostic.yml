@@ -143,7 +143,12 @@ jobs:
             'com/snaptube/ads/nativead/AdView.smali' \
             'com/snaptube/ads/view/SplashAdView.smali' \
             'com/snaptube/ads/activity/SplashAdActivity.smali' \
-            'com/snaptube/ads/view/AdPlayerContainer.smali'; do
+            'com/snaptube/ads/view/AdPlayerContainer.smali' \
+            'com/snaptube/premium/ads/AdOldListDelegate$AdViewHolder.smali' \
+            'com/snaptube/premium/ads/AdOldListDelegate.smali' \
+            'o/h9.smali' \
+            'o/e9.smali' \
+            'o/uw6.smali'; do
             src=$(find "$ROOT"/smali* -path "*/$rel" -print -quit)
             if [ -n "$src" ]; then
               cp "$src" "reports/source/$(basename "$rel")"
