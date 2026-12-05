@@ -217,6 +217,14 @@ export async function handleAdminContent(request: Request, env: Env, pathname: s
     await audit(env,admin,"notification.update","notification",notificationMatch[1]);
     return json({status:"ok"});
   }
+  if(notificationMatch&&request.method==="DELETE"){
+    const result=await env.DB.prepare(
+      "DELETE FROM platform_notifications WHERE notification_id=?1"
+    ).bind(notificationMatch[1]).run();
+    if((result.meta?.changes??0)!==1)return json({error:"notification_not_found"},404);
+    await audit(env,admin,"notification.delete","notification",notificationMatch[1]);
+    return json({status:"ok",deleted:true});
+  }
 
   if(pathname==="/api/admin/releases"&&request.method==="GET"){
     const rows=await env.DB.prepare(
