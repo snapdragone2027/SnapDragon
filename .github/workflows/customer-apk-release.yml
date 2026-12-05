@@ -15,6 +15,14 @@ on:
       - "assemble-apk.sh"
       - "scripts/**"
       - ".github/workflows/customer-apk-release.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "ads/**"
+      - "patch.sh"
+      - "assemble-apk.sh"
+      - "scripts/**"
+      - ".github/workflows/customer-apk-release.yml"
 
 permissions:
   actions: write
