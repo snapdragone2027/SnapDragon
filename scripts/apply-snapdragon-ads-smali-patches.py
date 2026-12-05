@@ -54,6 +54,14 @@ def replace_in_method(relative_path: str, signature: str, old: str, new: str) ->
             f"Expected exactly one anchor in {signature!r} of {relative_path}, found {method.count(old)}"
         )
     updated = method.replace(old, new, 1)
+    # Ensure injected v-registers exist even when the original method had fewer locals.
+    locals_match = re.search(r"(?m)^    \.locals (\d+)\s*$", updated)
+    if locals_match:
+        used = [int(value) for value in re.findall(r"\bv(\d+)\b", updated)]
+        required = max(used, default=-1) + 1
+        current = int(locals_match.group(1))
+        if required > current:
+            updated = updated[:locals_match.start(1)] + str(required) + updated[locals_match.end(1):]
     path.write_text(source[:start] + updated + source[end:], encoding="utf-8")
     print(f"PATCHED {relative_path}: {signature}")
 
@@ -124,7 +132,8 @@ replace_in_method(
     "    invoke-virtual {v0}, Lcom/snaptube/ads/nativead/AdView;->n0()V",
     """    invoke-virtual {v0}, Landroid/view/View;->getContext()Landroid/content/Context;
     move-result-object v1
-    invoke-static {v1, v0, p1}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadBanner(Landroid/content/Context;Landroid/view/ViewGroup;Ljava/lang/String;)V""",
+    const-string v2, "my_files_banner"
+    invoke-static {v1, v0, v2}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadBanner(Landroid/content/Context;Landroid/view/ViewGroup;Ljava/lang/String;)V""",
 )
 
 # Add the first-party download-start placement without replacing the original
