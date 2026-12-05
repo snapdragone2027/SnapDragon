@@ -317,6 +317,141 @@ public final class SnapDragonAds {
         return card;
     }
 
+    /**
+     * Show a server-managed rewarded video. The callback mirrors the legacy
+     * RewardLoader callback: REWARDED after full playback, null on no-fill,
+     * playback error, or user dismissal. This keeps the original download
+     * continuation fail-open and never calls an external ad SDK.
+     */
+    public static void showRewarded(final Context context, final String placement,
+                                    final Object callback) {
+        if (!(context instanceof Activity) || placement == null || placement.length() == 0) {
+            invokeRewardCallback(callback, null);
+            return;
+        }
+        final Activity activity = (Activity) context;
+        if (activity.isFinishing() || activity.isDestroyed()) {
+            invokeRewardCallback(callback, null);
+            return;
+        }
+        IO.execute(new Runnable() {
+            @Override public void run() {
+                final Ad ad = selectRewarded(fetchAds(activity), placement);
+                activity.runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (activity.isFinishing() || activity.isDestroyed()
+                                || ad == null || ad.mediaUrl.length() == 0) {
+                            invokeRewardCallback(callback, null);
+                            return;
+                        }
+                        showRewardedVideo(activity, ad, callback);
+                    }
+                });
+            }
+        });
+    }
+
+    private static Ad selectRewarded(List<Ad> ads, String placement) {
+        for (Ad ad : ads) {
+            if (placement.equals(ad.placement) && "video".equals(ad.type)
+                    && "video".equals(ad.mediaType) && ad.mediaUrl.length() > 0) return ad;
+        }
+        return null;
+    }
+
+    private static void invokeRewardCallback(Object callback, Object result) {
+        if (callback == null) return;
+        try {
+            callback.getClass().getMethod("invoke", Object.class).invoke(callback, result);
+        } catch (Throwable ignored) {
+            // Callback errors must not crash the download UI.
+        }
+    }
+
+    private static void showRewardedVideo(final Activity activity, final Ad ad,
+                                          final Object callback) {
+        final AtomicBoolean completed = new AtomicBoolean(false);
+        final Dialog dialog = new Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        LinearLayout root = new LinearLayout(activity);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER);
+        root.setPadding(dp(activity, 16), dp(activity, 24), dp(activity, 16), dp(activity, 24));
+        root.setBackgroundColor(Color.rgb(10, 12, 16));
+
+        TextView title = new TextView(activity);
+        title.setText(ad.title);
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(20);
+        title.setGravity(Gravity.CENTER);
+        root.addView(title, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final VideoView video = new VideoView(activity);
+        LinearLayout.LayoutParams videoParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        videoParams.topMargin = dp(activity, 16);
+        videoParams.bottomMargin = dp(activity, 16);
+        root.addView(video, videoParams);
+
+        TextView notice = new TextView(activity);
+        notice.setText("Watch the video to continue your download");
+        notice.setTextColor(Color.LTGRAY);
+        notice.setTextSize(13);
+        notice.setGravity(Gravity.CENTER);
+        root.addView(notice, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        Runnable failOpen = new Runnable() {
+            @Override public void run() {
+                if (completed.compareAndSet(false, true)) {
+                    try { if (dialog.isShowing()) dialog.dismiss(); } catch (Throwable ignored) {}
+                    invokeRewardCallback(callback, null);
+                }
+            }
+        };
+        dialog.setContentView(root);
+        dialog.setCancelable(true);
+        dialog.setOnCancelListener(dialogInterface -> failOpen.run());
+        dialog.setOnDismissListener(dialogInterface -> {
+            if (completed.compareAndSet(false, true)) invokeRewardCallback(callback, null);
+        });
+        Window window = dialog.getWindow();
+        if (window != null) window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT);
+        try {
+            video.setOnPreparedListener(player -> {
+                try {
+                    player.setLooping(false);
+                    player.setVolume(1f, 1f);
+                    player.start();
+                } catch (Throwable ignored) { failOpen.run(); }
+            });
+            video.setOnCompletionListener(player -> {
+                if (completed.compareAndSet(false, true)) {
+                    postEvent(activity, ad.id, "impression");
+                    try { dialog.dismiss(); } catch (Throwable ignored) {}
+                    Object rewarded = null;
+                    try {
+                        Class<?> resultClass = Class.forName(
+                                "com.snaptube.plugin.extension.nonlifecycle.ad.RewardLoader$RewardedResult");
+                        rewarded = resultClass.getField("REWARDED").get(null);
+                    } catch (Throwable ignored) {}
+                    invokeRewardCallback(callback, rewarded);
+                }
+            });
+            video.setOnErrorListener((player, what, extra) -> {
+                failOpen.run();
+                return true;
+            });
+            dialog.show();
+            postEvent(activity, ad.id, "impression");
+            video.setVideoURI(Uri.parse(ad.mediaUrl));
+            video.start();
+        } catch (Throwable ignored) {
+            failOpen.run();
+        }
+    }
+
     /** Show a full-screen interstitial at a caller-selected natural transition. */
     public static void showInterstitial(final Activity activity, final String placement) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()
