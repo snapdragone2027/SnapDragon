@@ -224,6 +224,19 @@ public final class SnapDragonAds {
         });
     }
 
+    /** Render a first-party campaign inside the original native-ad ViewGroup host. */
+    public static void loadLegacyAdView(final Context context, final Object legacyAdView,
+                                        final String placement) {
+        if (context == null || !(legacyAdView instanceof ViewGroup)
+                || placement == null || placement.trim().length() == 0) return;
+        try {
+            ViewGroup host = (ViewGroup) legacyAdView;
+            loadBanner(context, host, placement.trim());
+        } catch (Throwable ignored) {
+            // A missing or incompatible legacy host must not interrupt list rendering.
+        }
+    }
+
     /** Fetch and attach a banner without blocking the caller. */
     public static void loadBanner(final Context context, final ViewGroup host,
                                   final String placement) {
