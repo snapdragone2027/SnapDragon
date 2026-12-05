@@ -108,10 +108,11 @@ while IFS= read -r src; do
   [ -f "$src" ] || continue
   cp --parents "$src" "$OUT/source/youtube-rewarded-ad-flow"
   echo "Preserved reward continuation dependency: $src"
-done < <(find "$OUT/original"/smali* -type f \\( \
-  -name 'fn6.smali' -o -name 'gn6.smali' -o -name 'hn6.smali' -o \
-  -name 'RewardLoader*.smali' -o -name 'GuideRewardLoader*.smali' -o \
-  -name 'AdRewardLoader*.smali' \\) -print 2>/dev/null | sort -u)
+done < <(find "$OUT"/original/smali* -type f \(
+  -name 'fn6.smali' -o -name 'gn6.smali' -o -name 'hn6.smali' -o
+  -name 'RewardLoader*.smali' -o -name 'GuideRewardLoader*.smali' -o
+  -name 'AdRewardLoader*.smali'
+\) -print 2>/dev/null | sort -u)
 
 # Preserve the concrete extractor bridge and task-to-download-request adapters.
 # These classes are needed to replace only URL extraction while retaining the
