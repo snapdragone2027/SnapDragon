@@ -428,7 +428,6 @@ public final class SnapDragonAds {
             });
             video.setOnCompletionListener(player -> {
                 if (completed.compareAndSet(false, true)) {
-                    postEvent(activity, ad.id, "impression");
                     try { dialog.dismiss(); } catch (Throwable ignored) {}
                     Object rewarded = null;
                     try {
