@@ -70,8 +70,6 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     var adMediaType by remember{mutableStateOf("image")}
     var adTarget by remember{mutableStateOf("")}
     var adAdvertiser by remember{mutableStateOf("")}
-    var adSource by remember{mutableStateOf("first_party")}
-    var adProvider by remember{mutableStateOf("")}
     var adCampaignRef by remember{mutableStateOf("")}
     var adStartsAt by remember{mutableStateOf("")}
     var adEndsAt by remember{mutableStateOf("")}
@@ -122,7 +120,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
         adPriority=(a?.priority?:0).toString();adStatus=a?.status?:"draft";adMedia=a?.mediaUrl.orEmpty()
         adWidthDp=(a?.widthDp?:0).toString();adHeightDp=(a?.heightDp?:0).toString();adCloseDelay=(a?.closeDelaySeconds?:0).toString()
         adMediaType=a?.mediaType?:"image";adTarget=a?.targetUrl.orEmpty();adAdvertiser=a?.advertiserName.orEmpty()
-        adSource=a?.sourceType?:"first_party";adProvider=a?.providerName.orEmpty();adCampaignRef=a?.campaignRef.orEmpty()
+        adCampaignRef=a?.campaignRef.orEmpty()
         adStartsAt=a?.startsAt.orEmpty();adEndsAt=a?.endsAt.orEmpty();showAdAdvanced=(a?.sourceType?:"first_party")!="first_party"||!a?.providerName.isNullOrBlank()||!a?.campaignRef.isNullOrBlank()||!a?.startsAt.isNullOrBlank()||!a?.endsAt.isNullOrBlank();showAd=true
     }
     LaunchedEffect(Unit){load("all")}
@@ -414,14 +412,12 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
             TextButton(onClick={showAdAdvanced=!showAdAdvanced}){Text(if(showAdAdvanced)"إخفاء الإعدادات المتقدمة" else "إعدادات متقدمة (اختياري)")}
             if(showAdAdvanced){
                 OutlinedTextField(adAdvertiser,{adAdvertiser=it},label={Text("اسم المعلن")},modifier=Modifier.fillMaxWidth())
-                OutlinedTextField(adSource,{adSource=it},label={Text("المصدر: first_party أو third_party أو network")},modifier=Modifier.fillMaxWidth())
-                OutlinedTextField(adProvider,{adProvider=it},label={Text("اسم الشبكة أو المزود")},modifier=Modifier.fillMaxWidth())
-                OutlinedTextField(adCampaignRef,{adCampaignRef=it},label={Text("معرّف الحملة (اختياري)")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(adCampaignRef,{adCampaignRef=it},label={Text("مرجع داخلي للحملة (اختياري)")},modifier=Modifier.fillMaxWidth())
                 OutlinedTextField(adStartsAt,{adStartsAt=it},label={Text("بداية العرض ISO-8601 (اختياري)")},modifier=Modifier.fillMaxWidth())
                 OutlinedTextField(adEndsAt,{adEndsAt=it},label={Text("نهاية العرض ISO-8601 (اختياري)")},modifier=Modifier.fillMaxWidth())
             }
         }},
-        confirmButton={Button(enabled=adTitle.isNotBlank()&&adMedia.startsWith("https://")&&(adTarget.isBlank()||adTarget.startsWith("https://"))&&(((adType=="banner"||adType=="native")&&(adPlacement=="my_files_banner"||adPlacement=="browser_banner")&&adMediaType=="image")||(adType=="interstitial"&&(adPlacement=="download_start"||adPlacement=="download_complete")&&adMediaType=="image")||(adType=="video"&&adPlacement=="choose_format"&&adMediaType=="video")),onClick={scope.launch{try{api.saveAd(accessToken,adId,adTitle,adType,adPlacement,adPriority.toIntOrNull()?:0,adStatus,adMedia,adMediaType,adTarget.ifBlank{null},adAdvertiser.ifBlank{null},adSource,adProvider.ifBlank{null},adCampaignRef.ifBlank{null},adStartsAt.ifBlank{null},adEndsAt.ifBlank{null},adWidthDp.toIntOrNull()?:0,adHeightDp.toIntOrNull()?:0,if(adType=="interstitial")adCloseDelay.toIntOrNull()?:0 else 0);showAd=false;load("ads");info=if(adStatus=="active")"تم حفظ الإعلان وتفعيله." else "تم حفظ الإعلان."}catch(e:Exception){error=e.message}}}){Text("حفظ الإعلان")}},
+        confirmButton={Button(enabled=adTitle.isNotBlank()&&adMedia.startsWith("https://")&&(adTarget.isBlank()||adTarget.startsWith("https://"))&&(((adType=="banner"||adType=="native")&&(adPlacement=="my_files_banner"||adPlacement=="browser_banner")&&adMediaType=="image")||(adType=="interstitial"&&(adPlacement=="download_start"||adPlacement=="download_complete")&&adMediaType=="image")||(adType=="video"&&adPlacement=="choose_format"&&adMediaType=="video")),onClick={scope.launch{try{api.saveAd(accessToken,adId,adTitle,adType,adPlacement,adPriority.toIntOrNull()?:0,adStatus,adMedia,adMediaType,adTarget.ifBlank{null},adAdvertiser.ifBlank{null},"first_party",null,adCampaignRef.ifBlank{null},adStartsAt.ifBlank{null},adEndsAt.ifBlank{null},adWidthDp.toIntOrNull()?:0,adHeightDp.toIntOrNull()?:0,if(adType=="interstitial")adCloseDelay.toIntOrNull()?:0 else 0);showAd=false;load("ads");info=if(adStatus=="active")"تم حفظ الإعلان وتفعيله." else "تم حفظ الإعلان."}catch(e:Exception){error=e.message}}}){Text("حفظ الإعلان")}},
         dismissButton={TextButton(onClick={showAd=false}){Text("إلغاء")}}
     )
     if(showNotice)AlertDialog(onDismissRequest={showNotice=false},title={Text("رسالة جديدة")},
