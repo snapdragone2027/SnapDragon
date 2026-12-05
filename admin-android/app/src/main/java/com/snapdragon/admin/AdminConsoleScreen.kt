@@ -390,7 +390,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
             Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick={placementMenuExpanded=!placementMenuExpanded},modifier=Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                        Text("مكان ظهور الإعلان: "+when(adPlacement){"my_files_banner"->"بانر صفحة ملفاتي";"browser_banner"->"بانر المتصفح";"download_start"->"عند بدء التنزيل";"download_complete"->"بعد اكتمال التنزيل";"splash_launch"->"شاشة البداية";"youtube_details_top_banner"->"بانر تفاصيل يوتيوب";else->"فيديو مكافأة عند اختيار الجودة"})
+                        Text("مكان ظهور الإعلان: "+placementLabel(adPlacement))
                         Text(if(placementMenuExpanded)"▲" else "⌄")
                     }
                 }
