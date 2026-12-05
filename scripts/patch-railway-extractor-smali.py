@@ -114,7 +114,7 @@ hook = f"""    invoke-virtual {{p1}}, {request_descriptor}->n()Ljava/lang/String
     :snapdragon_no_supported_extractor
     new-instance v0, Ljava/lang/IllegalStateException;
     const-string v1, "SnapDragon server cannot process this video URL. Please try another supported link."
-    invoke-direct {v0, v1}, Ljava/lang/IllegalStateException;-><init>(Ljava/lang/String;)V
+    invoke-direct {{v0, v1}}, Ljava/lang/IllegalStateException;-><init>(Ljava/lang/String;)V
     throw v0
 """
 
