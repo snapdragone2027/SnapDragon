@@ -123,6 +123,36 @@ listener = find_class_file("Lcom/snaptube/premium/files/downloaded/DownloadedTas
 switch_map = find_class_file("Lcom/snaptube/premium/files/downloaded/DownloadedTaskFragment$downloadingTaskListener$1$a;")
 myfiles_ad_holder = find_class_file("Lcom/snaptube/premium/ads/AdOldListDelegate$AdViewHolder;")
 
+# Route the legacy feed-card insertion helpers to the first-party campaign renderer.
+# Their adapter holds a WeakReference to the owning Fragment; the exact placement
+# argument supplied by each original call site is retained for Admin campaign lookup.
+h9 = find_class_file("Lo/h9;")
+for signature in (
+    ".method public static h(Lo/uw6;Ljava/lang/String;Lcom/snaptube/premium/ads/a$d;IZ)V",
+    ".method public static i(Lo/uw6;Ljava/lang/String;Lcom/snaptube/premium/ads/a$d;IZII)V",
+    ".method public static j(Lo/uw6;Ljava/lang/String;Lcom/snaptube/premium/ads/a$d;IZI)V",
+):
+    replace_method(
+        h9,
+        signature,
+        signature + """
+    .locals 2
+
+    iget-object v0, p0, Lo/uw6;->a:Ljava/lang/ref/WeakReference;
+    if-eqz v0, :snapdragon_feed_ad_done
+    invoke-virtual {v0}, Ljava/lang/ref/WeakReference;->get()Ljava/lang/Object;
+    move-result-object v0
+    instance-of v1, v0, Landroidx/fragment/app/Fragment;
+    if-eqz v1, :snapdragon_feed_ad_done
+    check-cast v0, Landroidx/fragment/app/Fragment;
+    invoke-static {v0, p1}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadFragmentBanner(Landroidx/fragment/app/Fragment;Ljava/lang/String;)V
+
+    :snapdragon_feed_ad_done
+    return-void
+.end method""",
+    )
+
+
 # Keep the mf3 source snapshots tied to the exact classes being patched.
 repo_root = Path(__file__).resolve().parent.parent
 snapshots = (
