@@ -94,6 +94,15 @@ while IFS= read -r src; do
 done < <(grep -RIlE 'youtube\.com/watch|youtubei/v1|googlevideo\.com|VideoInfo|videoInfo|VideoFormat|videoFormat|FormatList|formatList|extractor|Extractor|DownloadRequest|downloadRequest|DownloadUrl|downloadUrl|AppCoordinatorUtil;->s\(' "$OUT/original"/smali* --include='*.smali' 2>/dev/null | sort -u)
 echo "Preserved focused extraction candidate classes: $count"
 
+# Preserve the complete legacy rewarded-ad gate attached to the YouTube
+# download button, including its ViewModel and generated callback/lambda classes.
+mkdir -p "$OUT/source/youtube-rewarded-ad-flow"
+while IFS= read -r src; do
+  [ -f "$src" ] || continue
+  cp --parents "$src" "$OUT/source/youtube-rewarded-ad-flow"
+  echo "Preserved rewarded-ad flow class: $src"
+done < <(grep -RIlE 'ChooseFormatAdRewardViewModel|ChooseFormatAdRewardViewBinder|ChooseFormatAdReward' "$OUT/original"/smali* --include='*.smali' 2>/dev/null | sort -u)
+
 # Preserve the concrete extractor bridge and task-to-download-request adapters.
 # These classes are needed to replace only URL extraction while retaining the
 # existing download queue, quality selection, progress, and history pipeline.
