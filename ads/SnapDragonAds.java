@@ -672,3 +672,5 @@ public final class SnapDragonAds {
         }
     }
 }
+
+    // Rebuild trigger after validated admin ad presentation changes.
