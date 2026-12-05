@@ -259,20 +259,16 @@ export async function handleAds(request: Request, env: Env, pathname: string, ad
   }
 
   if (itemMatch && request.method === "DELETE") {
-    const result = await env.DB.batch([
+    const existing = await env.DB.prepare(
+      "SELECT campaign_id FROM platform_ad_campaigns WHERE campaign_id=?1"
+    ).bind(itemMatch[1]).first<{ campaign_id: string }>();
+    if (!existing) return json({ error: "ad_not_found" }, 404);
+    await env.DB.batch([
       env.DB.prepare("DELETE FROM platform_ad_campaigns WHERE campaign_id=?1").bind(itemMatch[1]),
       env.DB.prepare(
         "INSERT INTO platform_audit_events (event_id,actor_admin_id,action,resource_type,resource_id,outcome) VALUES (?1,?2,'ad.delete','ad',?3,'success')"
       ).bind(crypto.randomUUID(),admin.admin_id,itemMatch[1])
     ]);
-    const changes = result[0]?.meta?.changes ?? 0;
-    if (changes !== 1) {
-      // Keep the audit stream truthful when the requested campaign did not exist.
-      await env.DB.prepare(
-        "INSERT INTO platform_audit_events (event_id,actor_admin_id,action,resource_type,resource_id,outcome) VALUES (?1,?2,'ad.delete','ad',?3,'failure')"
-      ).bind(crypto.randomUUID(),admin.admin_id,itemMatch[1]).run();
-      return json({ error: "ad_not_found" }, 404);
-    }
     return json({ status: "ok", deleted: true });
   }
 
