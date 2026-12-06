@@ -122,6 +122,21 @@ jobs:
           SNAPDRAGON_VERSION_CODE: ${{ steps.release_version.outputs.version_code }}
           SNAPDRAGON_VERSION_NAME: ${{ steps.release_version.outputs.release_tag }}
         run: bash patch.sh
+      - name: Trace StartDownloadEvent receiver and Railway references
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== StartDownloadEvent class ==="
+          cat apk_work/smali_classes4/com/*/plugin/extension/nonlifecycle/youtube/data/StartDownloadEvent.smali
+          echo
+          echo "=== o/c57 U method ==="
+          sed -n '/\.method public static final U(/,/^\.end method/p' apk_work/smali_classes3/o/c57.smali
+          echo
+          echo "=== Every StartDownloadEvent reference (possible receivers) ==="
+          grep -r -n -E 'StartDownloadEvent' apk_work/smali* --include="*.smali" | sed -n '1,240p' || true
+          echo
+          echo "=== Railway / Worker URL references in Smali ==="
+          grep -r -n -E 'RailwayVideoExtractor|railway|workers\.dev|/api/app/video' apk_work/smali* --include="*.smali" | sed -n '1,160p' || true
       - name: Diagnose VideoInfo Smali consumers
         shell: bash
         run: |
