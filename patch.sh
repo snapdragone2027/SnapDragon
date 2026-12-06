@@ -129,11 +129,12 @@ for index, line in enumerate(lines):
         method_start = index
         while method_start > 0 and not lines[method_start].lstrip().startswith(".method "):
             method_start -= 1
-        context_start = max(method_start, index - 10)
-        context_end = min(len(lines), index + 11)
+        method_end = index
+        while method_end < len(lines) and not lines[method_end].lstrip().startswith(".end method"):
+            method_end += 1
         context = "".join(
             f"{line_no + 1}: {lines[line_no]}"
-            for line_no in range(context_start, context_end)
+            for line_no in range(method_start, min(len(lines), method_end + 1))
         )
         raise SystemExit(
             "Unsafe unexpected SnaptubeNativeAdModel use in AdVastWebView: "
