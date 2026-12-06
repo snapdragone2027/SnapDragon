@@ -514,7 +514,7 @@ public final class SnapDragonAds {
 
     private static Ad selectRewarded(List<Ad> ads, String placement) {
         for (Ad ad : ads) {
-            if (placement.equals(ad.placement) && "video".equals(ad.type)
+            if (normalizePlacement(placement).equals(normalizePlacement(ad.placement)) && "video".equals(ad.type)
                     && "video".equals(ad.mediaType) && ad.mediaUrl.length() > 0) return ad;
         }
         return null;
