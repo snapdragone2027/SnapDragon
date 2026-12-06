@@ -126,9 +126,20 @@ for index, line in enumerate(lines):
     stripped = line.strip()
     tokens = stripped.split()
     if len(tokens) < 4 or tokens[0] != "instance-of" or tokens[3] != descriptor:
+        method_start = index
+        while method_start > 0 and not lines[method_start].lstrip().startswith(".method "):
+            method_start -= 1
+        context_start = max(method_start, index - 10)
+        context_end = min(len(lines), index + 11)
+        context = "".join(
+            f"{line_no + 1}: {lines[line_no]}"
+            for line_no in range(context_start, context_end)
+        )
         raise SystemExit(
             "Unsafe unexpected SnaptubeNativeAdModel use in AdVastWebView: "
-            + f"{target}:{index + 1}: {stripped}"
+            + f"{target}:{index + 1}: {stripped}\\n"
+            + "METHOD CONTEXT (diagnostic only; no unsafe rewrite attempted):\\n"
+            + context
         )
     destination = tokens[1].rstrip(",")
     if not (destination.startswith("v") or destination.startswith("p")):
