@@ -66,6 +66,89 @@ python3 scripts/apply-snapdragon-ads-smali-patches.py "$WORK_DIR"
 # Remove retired third-party ad SDK classes only when no remaining app code references them.
 python3 scripts/remove-unused-legacy-ad-sdk-classes.py "$WORK_DIR"
 
+# Remove SnapTube's native ad-daemon libraries from every packaged ABI.
+# These JNI libraries export NativeDaemonAPI20/21 ad-keeper entry points.
+# Keep the removal explicit and fail-safe: only the four audited paths are targeted.
+python3 - "$WORK_DIR" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+relative_paths = (
+    "lib/arm64-v8a/libdaemon_api20.so",
+    "lib/arm64-v8a/libdaemon_api21.so",
+    "lib/armeabi-v7a/libdaemon_api20.so",
+    "lib/armeabi-v7a/libdaemon_api21.so",
+)
+removed = []
+missing = []
+for relative in relative_paths:
+    target = root / relative
+    if target.is_file():
+        target.unlink()
+        removed.append(relative)
+    else:
+        missing.append(relative)
+
+print("Removed audited legacy native ad-daemon libraries:", len(removed))
+for item in removed:
+    print("  REMOVED", item)
+for item in missing:
+    print("  NOT PRESENT", item)
+
+# Ensure none of the targeted native daemons survive in the decoded APK tree.
+remaining = [str(p.relative_to(root)) for p in root.glob("lib/*/libdaemon_api2*.so")]
+if remaining:
+    raise SystemExit("Legacy native ad-daemon libraries remain: " + ", ".join(remaining))
+PY
+
+# Disable the PubNative-specific model branch in AdVastWebView without leaving
+# a verifier-visible type reference to SnaptubeNativeAdModel. The branch now
+# deterministically follows the existing no-ad path.
+python3 - "$WORK_DIR" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+target = root / "smali/com/snapdragon/ads/AdVastWebView.smali"
+if not target.is_file():
+    raise SystemExit(f"Expected AdVastWebView Smali file is missing: {target}")
+
+text = target.read_text(encoding="utf-8")
+old = """    iget-object v1, p1, Lo/dc;->c:Lnet/pubnative/mediation/request/model/PubnativeAdModel;
+
+    .line 39
+    .line 40
+    instance-of v2, v1, Lnet/pubnative/mediation/adapter/model/SnaptubeNativeAdModel;
+
+    .line 41
+    .line 42
+    if-eqz v2, :cond_0
+"""
+new = """    iget-object v1, p1, Lo/dc;->c:Lnet/pubnative/mediation/request/model/PubnativeAdModel;
+
+    .line 39
+    .line 40
+    # SnapDragon: legacy PubNative/SnapTube native-ad model is disabled.
+    const/4 v2, 0x0
+
+    .line 41
+    .line 42
+    if-eqz v2, :cond_0
+"""
+count = text.count(old)
+if count != 1:
+    raise SystemExit(
+        "AdVastWebView patch safety check failed: expected exactly one audited "
+        f"PubNative model branch, found {count}"
+    )
+updated = text.replace(old, new, 1)
+if "SnaptubeNativeAdModel;" in updated:
+    raise SystemExit("SnaptubeNativeAdModel reference remains in AdVastWebView after patch")
+target.write_text(updated, encoding="utf-8")
+print("AdVastWebView legacy native-ad branch disabled and verified.")
+PY
+
 # Bundle the single Worker endpoint configuration consumed by SnapDragonAds.
 test -s "ads/snapdragon_ads_config.json" || { echo "Missing ads/snapdragon_ads_config.json" >&2; exit 1; }
 mkdir -p "$WORK_DIR/assets"
