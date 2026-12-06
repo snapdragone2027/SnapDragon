@@ -443,6 +443,71 @@ jobs:
                   break
           print(f"Candidate methods: {total}")
           PY
+      - name: Trace Phoenix adapter callers and InnerDownloadRequest submission
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          files = [p for root in Path("apk_work").glob("smali*") for p in root.rglob("*.smali")]
+          adapter_files = [p for p in files if p.name == "co2.smali"]
+          print("=== Complete Phoenix adapter class o/co2 ===")
+          if not adapter_files:
+              print("o/co2.smali not found")
+          for p in adapter_files:
+              print(f"--- FILE: {p} ---")
+              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+              active, body = False, []
+              for line in lines:
+                  if line.startswith(".method "):
+                      active, body = True, [line]
+                  elif active:
+                      body.append(line)
+                  if active and line.startswith(".end method"):
+                      source = "\n".join(body)
+                      if re.search(r"(?i)(DownloadRequest|InnerDownloadRequest|DownloadManager|DownloadTaskManager|submit|enqueue|addTask|startTask)", source):
+                          print(source)
+                      active = False
+
+          print("=== Every direct call/reference to o/co2 with enclosing method ===")
+          shown = 0
+          for p in files:
+              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+              method = "<initializer>"
+              for i, line in enumerate(lines):
+                  if line.startswith(".method "):
+                      method = line.strip()
+                  if re.search(r"L[^;]*/?co2;->|Lo/co2;", line):
+                      print(f"--- {p}:{i+1} [{method}] ---")
+                      print("\n".join(lines[max(0, i-14):min(len(lines), i+20)]))
+                      shown += 1
+                      if shown >= 180:
+                          break
+              if shown >= 180:
+                  break
+          print(f"Direct o/co2 references: {shown}")
+
+          print("=== InnerDownloadRequest references and submission-like callers ===")
+          shown = 0
+          for p in files:
+              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+              method = "<initializer>"
+              for i, line in enumerate(lines):
+                  if line.startswith(".method "):
+                      method = line.strip()
+                  if "InnerDownloadRequest" in line or re.search(r"(?i)(enqueue|submit|addDownload|addTask|startDownload)", line):
+                      if "InnerDownloadRequest" in line or "enqueue" in line.lower() or "submit" in line.lower():
+                          print(f"--- {p}:{i+1} [{method}] ---")
+                          print("\n".join(lines[max(0, i-8):min(len(lines), i+12)]))
+                          shown += 1
+                          if shown >= 180:
+                              break
+              if shown >= 180:
+                  break
+          print(f"Inner request / submit contexts: {shown}")
+          PY
       - name: Diagnose VideoInfo Smali consumers
         shell: bash
         run: |
