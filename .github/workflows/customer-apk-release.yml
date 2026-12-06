@@ -141,33 +141,35 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "=== DownloadDialogWrapperActivity classes ==="
-          find apk_work/smali* -type f -name 'DownloadDialogWrapperActivity*.smali' -print
-          echo
-          echo "=== DownloadDialogWrapperActivity entry methods ==="
-          grep -r -n -E 'DownloadDialogWrapperActivity|DownloadManager|DownloadTask|StartDownload|enqueue|download' apk_work/smali* --include='*.smali' | grep -E 'DownloadDialogWrapperActivity|DownloadManager|DownloadTask|StartDownload' | sed -n '1,240p' || true
-          echo
-          echo '=== DownloadDialogWrapperActivity$a class methods ==='
+          echo "=== Exact wrapper class files and complete method bodies ==="
           python3 - <<'PY'
           from pathlib import Path
-          for p in Path("apk_work").glob("smali*/**/DownloadDialogWrapperActivity$a.smali"):
-              print(f"--- {p} ---")
-              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-              active = False
-              for line in lines:
-                  if line.startswith(".method "):
-                      active = True
-                  if active:
-                      print(line)
-                  if active and line.startswith(".end method"):
-                      active = False
+          found = False
+          for root in Path("apk_work").glob("smali*"):
+              for p in root.rglob("DownloadDialogWrapperActivity*.smali"):
+                  found = True
+                  print(f"--- FILE: {p} ---")
+                  lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+                  active = False
+                  for line in lines:
+                      if line.startswith(".method "):
+                          active = True
+                      if active:
+                          print(line)
+                      if active and line.startswith(".end method"):
+                          active = False
+          if not found:
+              print("NO WRAPPER CLASS FILES FOUND")
           PY
           echo
-          echo "=== All call sites of wrapper method a(Context, VideoInfo, Format, Bundle) ==="
-          grep -r -n -B 8 -A 12 'DownloadDialogWrapperActivity\$a;->a' apk_work/smali* --include='*.smali' | sed -n '1,220p' || true
+          echo "=== Every wrapper descriptor reference and nearby call sites ==="
+          grep -r -n -F -B 10 -A 16 'DownloadDialogWrapperActivity' apk_work/smali* --include='*.smali' | sed -n '1,360p' || true
           echo
-          echo "=== Download task / queue references around wrapper ==="
-          grep -r -n -E 'DownloadDialogWrapperActivity|DownloadTask|DownloadManager|enqueue' apk_work/smali* --include='*.smali' | sed -n '1,260p' || true
+          echo "=== App-specific download submission calls ==="
+          grep -r -n -E 'addDownload\(|startDownload|enqueue|DownloadRequest|DownloadDialogWrapperActivity' apk_work/smali_classes4 --include='*.smali' | sed -n '1,360p' || true
+          echo
+          echo "=== StartDownloadEvent consumers and event-bus subscribers ==="
+          grep -r -n -E 'StartDownloadEvent|Subscribe|subscribe' apk_work/smali_classes4 --include='*.smali' | sed -n '1,360p' || true
       - name: Diagnose VideoInfo Smali consumers
         shell: bash
         run: |
