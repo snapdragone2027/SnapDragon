@@ -319,6 +319,80 @@ jobs:
                   break
           print(f"Printed {printed} URL accessor contexts")
           PY
+      - name: Trace video task enqueue into Phoenix download engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          files = [p for root in Path("apk_work").glob("smali*") for p in root.rglob("*.smali")]
+          event_re = re.compile(r"StartDownloadEvent|Lcom/.*/plugin/extension/nonlifecycle/youtube/data/StartDownloadEvent;")
+          engine_re = re.compile(r"(?i)(DownloadRequest;->|DownloadManager;->|DownloadTaskManager;->|DownloadService;->|TaskManager;->|TaskInfoDBUtils;->|DownloadTask;->|PhoenixDownload)")
+          builder_re = re.compile(r"(?i)(new-instance .*DownloadRequest|DownloadRequest;->c\(|->addDownload\(|->enqueue\(|->startDownload\()")
+
+          print("=== StartDownloadEvent references with enclosing method ===")
+          shown = 0
+          for p in files:
+              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+              method = "<class initializer>"
+              for i, line in enumerate(lines):
+                  if line.startswith(".method "):
+                      method = line.strip()
+                  if event_re.search(line):
+                      lo, hi = max(0, i-8), min(len(lines), i+10)
+                      print(f"--- {p}:{i+1} [{method}] ---")
+                      print("\n".join(lines[lo:hi]))
+                      shown += 1
+                      if shown >= 100:
+                          break
+              if shown >= 100:
+                  break
+          print(f"StartDownloadEvent contexts: {shown}")
+
+          print("=== Candidate video request creation / enqueue methods (exclude engine adapters) ===")
+          shown = 0
+          for p in files:
+              if p.name in {"co2.smali"} or p.name.startswith("co2$"):
+                  continue
+              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+              active, method = False, ""
+              body = []
+              for line in lines:
+                  if line.startswith(".method "):
+                      active, method, body = True, line.strip(), [line]
+                  elif active:
+                      body.append(line)
+                  if active and line.startswith(".end method"):
+                      source = "\n".join(body)
+                      if builder_re.search(source) or (engine_re.search(source) and re.search(r"VideoInfo|Format|StartDownloadEvent", source)):
+                          print(f"--- FILE: {p} [{method}] ---")
+                          print(source)
+                          shown += 1
+                          if shown >= 80:
+                              break
+                      active = False
+              if shown >= 80:
+                  break
+          print(f"Candidate enqueue/request methods: {shown}")
+
+          print("=== Download engine entry points and manager API call sites ===")
+          shown = 0
+          for p in files:
+              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+              for i, line in enumerate(lines):
+                  if engine_re.search(line) and not "DownloadRequest$" in line:
+                      lo, hi = max(0, i-10), min(len(lines), i+14)
+                      print(f"--- {p}:{i+1} ---")
+                      print("\n".join(lines[lo:hi]))
+                      shown += 1
+                      if shown >= 120:
+                          break
+              if shown >= 120:
+                  break
+          print(f"Download engine call-site contexts: {shown}")
+          PY
       - name: Diagnose VideoInfo Smali consumers
         shell: bash
         run: |
