@@ -508,6 +508,78 @@ jobs:
                   break
           print(f"Inner request / submit contexts: {shown}")
           PY
+      - name: Trace video DownloadRequest builder and Phoenix submit callers
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          files = [p for root in Path("apk_work").glob("smali*") for p in root.rglob("*.smali")]
+          patterns = [
+              re.compile(r"DownloadRequest\\$a;->"),
+              re.compile(r"DownloadRequest;->"),
+              re.compile(r"Lo/co2;->U\\(Lcom/phoenix/download/DownloadRequest;\\)V"),
+              re.compile(r"Lo/co2;->V\\(Lcom/phoenix/download/DownloadRequest;\\)"),
+          ]
+          print("=== Full methods building Phoenix DownloadRequest with video-related payload ===")
+          printed = 0
+          for path in files:
+              lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+              body = []
+              for line in lines:
+                  if line.startswith(".method "):
+                      body = [line]
+                  elif body:
+                      body.append(line)
+                  if body and line.startswith(".end method"):
+                      source = "\\n".join(body)
+                      has_builder = "DownloadRequest$a;" in source or "DownloadRequest;->" in source
+                      has_video = re.search(r"(?i)(VideoInfo|StartDownloadEvent|youtube|videoUrl|video_url|Format;)", source)
+                      if has_builder and has_video:
+                          print(f"--- {path} [{body[0]}] ---")
+                          print(source)
+                          printed += 1
+                          if printed >= 100:
+                              break
+                      body = []
+              if printed >= 100:
+                  break
+          print(f"Video-related request builder methods: {printed}")
+
+          print("=== All DownloadRequest builder factory/build calls with enclosing method ===")
+          shown = 0
+          for path in files:
+              lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+              method = "<initializer>"
+              for i, line in enumerate(lines):
+                  if line.startswith(".method "):
+                      method = line.strip()
+                  if "DownloadRequest$a;->" in line or "DownloadRequest;->" in line:
+                      print(f"--- {path}:{i+1} [{method}] ---")
+                      print("\\n".join(lines[max(0, i-8):min(len(lines), i+14)]))
+                      shown += 1
+                      if shown >= 220:
+                          break
+              if shown >= 220:
+                  break
+          print(f"DownloadRequest builder/reference contexts: {shown}")
+
+          print("=== Direct calls to Phoenix adapter U/V with enclosing methods ===")
+          shown = 0
+          for path in files:
+              lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+              method = "<initializer>"
+              for i, line in enumerate(lines):
+                  if line.startswith(".method "):
+                      method = line.strip()
+                  if "Lo/co2;->U(Lcom/phoenix/download/DownloadRequest;)V" in line or "Lo/co2;->V(Lcom/phoenix/download/DownloadRequest;)" in line:
+                      print(f"--- {path}:{i+1} [{method}] ---")
+                      print("\\n".join(lines[max(0, i-18):min(len(lines), i+22)]))
+                      shown += 1
+          print(f"Phoenix adapter U/V call sites: {shown}")
+          PY
       - name: Diagnose VideoInfo Smali consumers
         shell: bash
         run: |
