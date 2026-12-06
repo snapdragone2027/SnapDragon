@@ -393,6 +393,56 @@ jobs:
                   break
           print(f"Download engine call-site contexts: {shown}")
           PY
+      - name: Trace Phoenix request submit methods
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          files = [p for root in Path("apk_work").glob("smali*") for p in root.rglob("*.smali")]
+          needles = ("Lcom/phoenix/download/DownloadRequest;", "Lcom/phoenix/download/DownloadManager;", "Lcom/phoenix/download/DownloadTaskManager;")
+          print("=== Phoenix request references with enclosing methods ===")
+          total = 0
+          for p in files:
+              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+              method = "<initializer>"
+              for i, line in enumerate(lines):
+                  if line.startswith(".method "):
+                      method = line.strip()
+                  if any(n in line for n in needles):
+                      print(f"--- {p}:{i+1} [{method}] ---")
+                      print("\n".join(lines[max(0,i-12):min(len(lines),i+18)]))
+                      total += 1
+                      if total >= 180:
+                          break
+              if total >= 180:
+                  break
+          print(f"Total Phoenix references: {total}")
+          print("=== Full methods combining Phoenix request with video payload or enqueue verbs ===")
+          verbs = re.compile(r"(?i)(add|submit|enqueue|start|create|insert|download|request|execute|schedule)")
+          total = 0
+          for p in files:
+              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+              body = []
+              for line in lines:
+                  if line.startswith(".method "):
+                      body = [line]
+                  elif body:
+                      body.append(line)
+                  if body and line.startswith(".end method"):
+                      source = "\n".join(body)
+                      if "Lcom/phoenix/download/" in source and ("DownloadRequest;" in source or ("VideoInfo;" in source and verbs.search(source))):
+                          print(f"--- {p} [{body[0]}] ---")
+                          print(source)
+                          total += 1
+                          if total >= 100:
+                              break
+                      body = []
+              if total >= 100:
+                  break
+          print(f"Candidate methods: {total}")
+          PY
       - name: Diagnose VideoInfo Smali consumers
         shell: bash
         run: |
