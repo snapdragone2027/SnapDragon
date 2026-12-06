@@ -646,6 +646,70 @@ jobs:
                   lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
                   print("\n".join(lines[:360]))
           PY
+
+      - name: Trace video download task handler and request origin
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          files = [p for root in Path("apk_work").glob("smali*") for p in root.rglob("*.smali")]
+          targets = {"kq2.smali", "DownloadDialogWrapperActivity.smali", "DownloadDialogWrapperActivity$a.smali"}
+          print("=== Full K0 and z0 task methods in o/kq2 ===")
+          for p in files:
+              if p.name != "kq2.smali":
+                  continue
+              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+              active, body = False, []
+              for line in lines:
+                  if line.startswith(".method ") and (" K0(" in line or " z0(" in line):
+                      active, body = True, [line]
+                  elif active:
+                      body.append(line)
+                  if active and line.startswith(".end method"):
+                      print(f"--- {p} ---")
+                      print("\\n".join(body))
+                      active = False
+          print("=== Callers of kq2.K0 and references to DownloadDialogWrapperActivity T0 ===")
+          call_re = re.compile(r"Lo/kq2;->K0\\(\\)V|DownloadDialogWrapperActivity;->T0\\(\\)V|DownloadDialogWrapperActivity;->R0")
+          count = 0
+          for p in files:
+              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+              method = "<initializer>"
+              for i, line in enumerate(lines):
+                  if line.startswith(".method "):
+                      method = line.strip()
+                  if call_re.search(line):
+                      print(f"--- {p}:{i+1} [{method}] ---")
+                      print("\\n".join(lines[max(0,i-16):min(len(lines),i+24)]))
+                      count += 1
+          print(f"Caller contexts: {count}")
+          print("=== DownloadRequest construction methods containing VideoInfo, Format, URL or file path ===")
+          count = 0
+          for p in files:
+              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+              method, body = "<initializer>", []
+              for line in lines:
+                  if line.startswith(".method "):
+                      method, body = line.strip(), [line]
+                  elif body:
+                      body.append(line)
+                  if body and line.startswith(".end method"):
+                      src = "\\n".join(body)
+                      if "DownloadRequest$a;" in src and re.search(r"(?i)(VideoInfo|Format;|youtube|video|downloadUrl|videoUrl)", src):
+                          print(f"--- {p} [{method}] ---")
+                          print(src)
+                          count += 1
+                          if count >= 70:
+                              break
+                      body = []
+              if count >= 70:
+                  break
+          print(f"Video request constructors: {count}")
+          PY
+
       - name: Diagnose VideoInfo Smali consumers
         shell: bash
         run: |
