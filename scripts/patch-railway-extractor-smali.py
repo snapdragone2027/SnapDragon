@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Route supported multi-platform extraction through SnapDragon Cloudflare/Railway."""
+"""Route extraction through SnapDragon Cloudflare/Railway, with native fallback for empty Worker results."""
 from pathlib import Path
 import re
 import sys
