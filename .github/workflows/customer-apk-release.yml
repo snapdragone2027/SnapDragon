@@ -222,6 +222,24 @@ jobs:
           echo
           echo "=== References to the wrapper intent extras and handler ==="
           grep -r -n -E 'videoInfo|"format"|Lo/oga;->O|DownloadDialogWrapperActivity' apk_work/smali* --include='*.smali' | sed -n '1,300p' || true
+      - name: Trace StartDownloadEvent payload into task queue
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== StartDownloadEvent superclass payload model ==="
+          sed -n '1,320p' apk_work/smali_classes3/o/uj0.smali || true
+          echo
+          echo "=== DownloadDialogWrapperActivity intent builder ==="
+          cat apk_work/smali_classes4/com/*/customer/activity/DownloadDialogWrapperActivity\\$a.smali
+          echo
+          echo "=== External download dialog wrapper implementation ==="
+          find apk_work/smali* -path '*ExternalDownloadDialogWrapperActivity*.smali' -type f -print -exec cat {} \\; | sed -n '1,700p'
+          echo
+          echo "=== DownloadTaskRepository and Phoenix DownloadRequest submission call sites ==="
+          grep -r -n -E -B 8 -A 14 'DownloadTaskRepository;->|Lcom/phoenix/download/DownloadRequest;->|TaskMessageCenter;->' apk_work/smali* --include='*.smali' | sed -n '1,520p' || true
+          echo
+          echo "=== VideoInfo and Format URL getters/setters used by download path ==="
+          grep -r -n -E -B 5 -A 10 'VideoInfo;->|Format;->' apk_work/smali* --include='*.smali' | grep -E -B 5 -A 10 'url|Url|URL|VideoInfo|Format' | sed -n '1,520p' || true
       - name: Diagnose VideoInfo Smali consumers
         shell: bash
         run: |
