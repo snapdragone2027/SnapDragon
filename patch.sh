@@ -133,7 +133,7 @@ for index, line in enumerate(lines):
     destination = tokens[1].rstrip(",")
     if not (destination.startswith("v") or destination.startswith("p")):
         raise SystemExit(f"Unexpected destination register at {target}:{index + 1}")
-    newline = "\\r\\n" if line.endswith("\\r\\n") else ("\\n" if line.endswith("\\n") else "")
+    newline = "\n" if line.endswith("\n") else ""
     indent = line[:len(line) - len(line.lstrip())]
     lines[index] = f"{indent}const/4 {destination}, 0x0{newline}"
     replaced += 1
