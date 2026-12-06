@@ -574,6 +574,78 @@ jobs:
                       shown += 1
           print(f"Phoenix adapter U/V call sites: {shown}")
           PY
+      - name: Trace Phoenix async runnable and video request origin
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          files = [p for root in Path("apk_work").glob("smali*") for p in root.rglob("*.smali")]
+
+          print("=== Complete co2 async runnable class and run() implementation ===")
+          runnable = [p for p in files if p.name == "co2$c.smali"]
+          if not runnable:
+              print("co2$c.smali not found")
+          for p in runnable:
+              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+              print(f"--- FILE: {p} ---")
+              active, body = False, []
+              for line in lines:
+                  if line.startswith(".method "):
+                      active, body = True, [line]
+                  elif active:
+                      body.append(line)
+                  if active and line.startswith(".end method"):
+                      source = "\n".join(body)
+                      if "DownloadRequest" in source or "->V(" in source or "->U(" in source or "run()" in source:
+                          print(source)
+                      active = False
+
+          print("=== Exact call sites of adapter V(DownloadRequest) and U(DownloadRequest) ===")
+          call_re = re.compile(r"Lo/co2;->(?:V|U)\(Lcom/phoenix/download/DownloadRequest;\)")
+          count = 0
+          for p in files:
+              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+              method = "<initializer>"
+              for i, line in enumerate(lines):
+                  if line.startswith(".method "):
+                      method = line.strip()
+                  if call_re.search(line):
+                      lo, hi = max(0, i-24), min(len(lines), i+28)
+                      print(f"--- {p}:{i+1} [{method}] ---")
+                      print("\n".join(lines[lo:hi]))
+                      count += 1
+          print(f"Adapter V/U call sites: {count}")
+
+          print("=== Request builder creation, build(), and setters with enclosing methods ===")
+          builder_re = re.compile(r"DownloadRequest\$a;|DownloadRequest;->|DownloadRequest;\.<init>|new-instance .*DownloadRequest")
+          count = 0
+          for p in files:
+              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+              method = "<initializer>"
+              for i, line in enumerate(lines):
+                  if line.startswith(".method "):
+                      method = line.strip()
+                  if builder_re.search(line):
+                      lo, hi = max(0, i-18), min(len(lines), i+24)
+                      print(f"--- {p}:{i+1} [{method}] ---")
+                      print("\n".join(lines[lo:hi]))
+                      count += 1
+                      if count >= 240:
+                          break
+              if count >= 240:
+                  break
+          print(f"Request builder contexts: {count}")
+
+          print("=== ContentType enum values and mapping to RPC ResourceType ===")
+          for p in files:
+              if p.name in {"DownloadInfo$ContentType.smali", "u12.smali"}:
+                  print(f"--- FILE: {p} ---")
+                  lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+                  print("\n".join(lines[:360]))
+          PY
       - name: Diagnose VideoInfo Smali consumers
         shell: bash
         run: |
