@@ -203,12 +203,14 @@ public final class RailwayVideoExtractor {
             Log.i(TAG, "SUCCESS host=" + host + " formats=" + formats.length());
             return videoInfo.toString();
         } catch (ExtractionFailure e) {
-            throw e;
+            Log.w(TAG, "FALLBACK reason=" + e.getMessage()
+                    + "; original native extractor remains enabled");
+            return null;
         } catch (Exception e) {
-            Log.e(TAG, "FAIL stage=" + stage + " exception="
-                    + e.getClass().getSimpleName() + " message=" + safeText(e.getMessage()), e);
-            throw new ExtractionFailure("SnapDragon could not extract this video ("
-                    + stage + "). Please retry or report this diagnostic code.", e);
+            Log.e(TAG, "FALLBACK stage=" + stage + " exception="
+                    + e.getClass().getSimpleName() + " message=" + safeText(e.getMessage())
+                    + "; original native extractor remains enabled");
+            return null;
         } finally {
             if (connection != null) connection.disconnect();
         }
