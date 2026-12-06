@@ -1,4 +1,4 @@
 # SnapDragon
 SnapDragon Android App
 
-<!-- Release trigger: publish after the signed APK passes the customer release workflow checks. -->
+<!-- Release trigger: publish after all placement routing and extractor fallback changes are included. -->
