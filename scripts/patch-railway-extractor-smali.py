@@ -105,21 +105,15 @@ hook = """    invoke-virtual {p1}, __REQUEST_DESCRIPTOR__->n()Ljava/lang/String;
     :catch_snapdragon_railway
     move-exception v0
     const-string v1, "SnapDragonRailway"
-    const-string v2, "FAIL stage=VIDEO_INFO_PARSE reason=Could not convert Worker response to VideoInfo"
-    invoke-static {v1, v2, v0}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
-    new-instance v1, Ljava/lang/IllegalStateException;
-    const-string v2, "SnapDragon could not read the video information returned by its server."
-    invoke-direct {v1, v2, v0}, Ljava/lang/IllegalStateException;-><init>(Ljava/lang/String;Ljava/lang/Throwable;)V
-    throw v1
+    const-string v2, "FALLBACK stage=VIDEO_INFO_PARSE reason=Worker response invalid; trying original extractor"
+    invoke-static {v1, v2, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+    goto :snapdragon_legacy_extractor
 
     :snapdragon_invalid_video_info
     const-string v0, "SnapDragonRailway"
-    const-string v1, "FAIL stage=VIDEO_INFO_VALIDATION reason=VideoInfo is null or invalid"
-    invoke-static {v0, v1}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;)I
-    new-instance v0, Ljava/lang/IllegalStateException;
-    const-string v1, "SnapDragon server returned invalid video information."
-    invoke-direct {v0, v1}, Ljava/lang/IllegalStateException;-><init>(Ljava/lang/String;)V
-    throw v0
+    const-string v1, "FALLBACK stage=VIDEO_INFO_VALIDATION reason=Worker VideoInfo invalid; trying original extractor"
+    invoke-static {v0, v1}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
+    goto :snapdragon_legacy_extractor
 
     :snapdragon_legacy_extractor
 """.replace("__REQUEST_DESCRIPTOR__", request_descriptor)
