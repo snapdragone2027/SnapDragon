@@ -32,7 +32,15 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y apktool jadx aapt apksigner zipalign binutils file unzip python3-pip python3-venv
+          sudo apt-get install -y apktool aapt apksigner zipalign binutils file unzip python3-pip python3-venv curl
+          curl -fsSL https://api.github.com/repos/skylot/jadx/releases/latest -o audit/jadx-release.json
+          JADX_URL="$(python3 -c 'import json; d=json.load(open("audit/jadx-release.json")); print(next(a["browser_download_url"] for a in d["assets"] if a["name"].endswith(".zip") and a["name"].startswith("jadx-")))')"
+          curl -fL --retry 3 "$JADX_URL" -o audit/jadx.zip
+          mkdir -p audit/jadx-bin
+          unzip -q audit/jadx.zip -d audit/jadx-bin
+          sudo ln -sf "$PWD/audit/jadx-bin/bin/jadx" /usr/local/bin/jadx
+          sudo chmod +x /usr/local/bin/jadx
+          jadx --version
           python3 -m venv audit/venv
           audit/venv/bin/pip install --upgrade pip
           audit/venv/bin/pip install androguard
