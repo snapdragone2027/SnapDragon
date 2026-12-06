@@ -226,20 +226,99 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "=== StartDownloadEvent superclass payload model ==="
-          sed -n '1,320p' apk_work/smali_classes3/o/uj0.smali || true
-          echo
-          echo "=== DownloadDialogWrapperActivity intent builder ==="
-          cat apk_work/smali_classes4/com/*/customer/activity/DownloadDialogWrapperActivity\\$a.smali
-          echo
-          echo "=== External download dialog wrapper implementation ==="
-          find apk_work/smali* -path '*ExternalDownloadDialogWrapperActivity*.smali' -type f -print -exec cat {} \\; | sed -n '1,700p'
-          echo
-          echo "=== DownloadTaskRepository and Phoenix DownloadRequest submission call sites ==="
-          grep -r -n -E -B 8 -A 14 'DownloadTaskRepository;->|Lcom/phoenix/download/DownloadRequest;->|TaskMessageCenter;->' apk_work/smali* --include='*.smali' | sed -n '1,520p' || true
-          echo
-          echo "=== VideoInfo and Format URL getters/setters used by download path ==="
-          grep -r -n -E -B 5 -A 10 'VideoInfo;->|Format;->' apk_work/smali* --include='*.smali' | grep -E -B 5 -A 10 'url|Url|URL|VideoInfo|Format' | sed -n '1,520p' || true
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          roots = list(Path("apk_work").glob("smali*"))
+          files = [p for root in roots for p in root.rglob("*.smali")]
+
+          def print_file(path, limit=500):
+              print(f"--- FILE: {path} ---")
+              lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+              for line in lines[:limit]:
+                  print(line)
+              if len(lines) > limit:
+                  print(f"... truncated {len(lines)-limit} lines")
+
+          print("=== StartDownloadEvent superclass payload model (discover actual smali directory) ===")
+          payload = [p for p in files if p.name == "uj0.smali" and p.parent.name == "o"]
+          if payload:
+              for p in payload:
+                  print_file(p, 320)
+          else:
+              print("uj0.smali not found")
+
+          print("=== DownloadDialogWrapperActivity intent builder (literal filename, no shell expansion) ===")
+          wrappers = [p for p in files if p.name == "DownloadDialogWrapperActivity$a.smali"]
+          if wrappers:
+              for p in wrappers:
+                  print_file(p, 260)
+          else:
+              print("DownloadDialogWrapperActivity$a.smali not found")
+
+          print("=== External download dialog wrapper implementations ===")
+          external = [p for p in files if "ExternalDownloadDialogWrapperActivity" in p.name]
+          for p in external:
+              print_file(p, 260)
+          if not external:
+              print("No external wrapper class found")
+
+          print("=== DownloadTaskRepository implementation and methods ===")
+          repositories = [p for p in files if p.name == "DownloadTaskRepository.smali"]
+          for p in repositories:
+              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+              print(f"--- FILE: {p} ---")
+              active = False
+              method = []
+              for line in lines:
+                  if line.startswith(".method "):
+                      active = True
+                      method = [line]
+                  elif active:
+                      method.append(line)
+                  if active and line.startswith(".end method"):
+                      body = "\n".join(method)
+                      if re.search(r"(?i)(DownloadRequest|enqueue|add|insert|start|task|queue|phoenix)", body):
+                          print(body)
+                      active = False
+              if not repositories:
+                  print("DownloadTaskRepository implementation not found")
+
+          print("=== Call sites into DownloadTaskRepository / Phoenix DownloadRequest ===")
+          call_re = re.compile(r"DownloadTaskRepository;->|Lcom/phoenix/download/DownloadRequest")
+          printed = 0
+          for p in files:
+              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+              for i, line in enumerate(lines):
+                  if call_re.search(line):
+                      lo, hi = max(0, i-12), min(len(lines), i+18)
+                      print(f"--- {p}:{i+1} ---")
+                      print("\n".join(lines[lo:hi]))
+                      printed += 1
+                      if printed >= 100:
+                          break
+              if printed >= 100:
+                  break
+          print(f"Printed {printed} repository/request call-site contexts")
+
+          print("=== VideoInfo / Format URL fields and accessors ===")
+          url_re = re.compile(r"(?i)(url|downloadurl|videoinfo;->|format;->)")
+          printed = 0
+          for p in files:
+              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+              for i, line in enumerate(lines):
+                  if ("VideoInfo;" in line or "Format;" in line) and url_re.search(line):
+                      lo, hi = max(0, i-5), min(len(lines), i+9)
+                      print(f"--- {p}:{i+1} ---")
+                      print("\n".join(lines[lo:hi]))
+                      printed += 1
+                      if printed >= 100:
+                          break
+              if printed >= 100:
+                  break
+          print(f"Printed {printed} URL accessor contexts")
+          PY
       - name: Diagnose VideoInfo Smali consumers
         shell: bash
         run: |
