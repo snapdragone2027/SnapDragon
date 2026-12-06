@@ -82,9 +82,8 @@ def _check_auth(x_api_key: str | None, authorization: str | None) -> None:
 
 
 def _youtube_clients() -> tuple[str, ...]:
-    # WPC launches headless Chromium and mints context-bound PO Tokens on demand.
-    # Prefer supported web clients; keep tv as a compatibility fallback.
-    return ("mweb", "web_safari", "web", "tv")
+    # Retry with independent YouTube player profiles; keep the older TV client last.
+    return ("mweb", "web", "web_safari", "tv")
 
 
 YOUTUBE_CLIENTS = _youtube_clients()
@@ -120,9 +119,28 @@ def _cookies_file() -> str | None:
             pass
         Path(path).unlink(missing_ok=True)
         raise
-YOUTUBE_USER_AGENTS = (
-    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
-)
+YOUTUBE_USER_AGENTS = {
+    "mweb": (
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+    ),
+    "web": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "web_safari": (
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+        "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+    ),
+    "tv": (
+        "Mozilla/5.0 (SMART-TV; Linux; Tizen 6.5) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) SamsungBrowser/2.1 TV Safari/537.36"
+    ),
+}
+
+
+def _youtube_user_agent(client: str) -> str:
+    return YOUTUBE_USER_AGENTS.get(client, YOUTUBE_USER_AGENTS["web"])
 
 
 def _youtube_auth_options(client: str) -> dict[str, Any]:
@@ -138,8 +156,11 @@ def _youtube_auth_options(client: str) -> dict[str, Any]:
 
 def _extract(media_url: str) -> dict[str, Any]:
     last_error: Exception | None = None
-    for attempt, client in enumerate(YOUTUBE_CLIENTS):
-        user_agent = YOUTUBE_USER_AGENTS[attempt % len(YOUTUBE_USER_AGENTS)]
+    info: dict[str, Any] | None = None
+    formats: list[dict[str, Any]] = []
+
+    for client in YOUTUBE_CLIENTS:
+        user_agent = _youtube_user_agent(client)
         ydl_opts: dict[str, Any] = {
             "quiet": True, "no_warnings": True, "skip_download": True,
             "noplaylist": True, "socket_timeout": 20,
@@ -151,28 +172,36 @@ def _extract(media_url: str) -> dict[str, Any]:
             },
             "http_headers": {"User-Agent": user_agent},
         }
-        auth_options = _youtube_auth_options(client)
-        ydl_opts.update(auth_options)
+        ydl_opts.update(_youtube_auth_options(client))
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(media_url, download=False)
+                candidate = ydl.extract_info(media_url, download=False)
+            candidate_formats = []
+            for f in (candidate or {}).get("formats", []):
+                if f.get("url") and f.get("height"):
+                    candidate_formats.append({
+                        "quality": f'{f["height"]}p',
+                        "url": f.get("url"),
+                        "ext": f.get("ext", "mp4"),
+                        "vcodec": f.get("vcodec"),
+                        "acodec": f.get("acodec"),
+                    })
+            if not candidate_formats:
+                last_error = yt_dlp.utils.DownloadError(
+                    "YouTube player client returned no usable formats"
+                )
+                logger.warning("YouTube metadata returned no formats for client=%s; retrying", client)
+                continue
+            info = candidate
+            formats = candidate_formats
+            logger.info("YouTube metadata succeeded with player client=%s", client)
             break
         except yt_dlp.utils.DownloadError as exc:
             last_error = exc
-            logger.warning("YouTube metadata attempt failed for client=%s", client)
+            logger.warning("YouTube metadata attempt failed for client=%s; trying next profile", client)
     else:
-        raise last_error or yt_dlp.utils.DownloadError("No YouTube client succeeded")
+        raise last_error or yt_dlp.utils.DownloadError("No YouTube player client succeeded")
 
-    formats = []
-    for f in info.get("formats", []):
-        if f.get("url") and f.get("height"):
-            formats.append({
-                "quality": f'{f["height"]}p',
-                "url": f.get("url"),
-                "ext": f.get("ext", "mp4"),
-                "vcodec": f.get("vcodec"),
-                "acodec": f.get("acodec"),
-            })
     formats.sort(
         key=lambda item: int(item["quality"].replace("p", "")),
         reverse=True,
@@ -184,7 +213,6 @@ def _extract(media_url: str) -> dict[str, Any]:
         "duration": int(info.get("duration") or 0),
         "formats": formats,
     }
-
 
 def _download_once(media_url: str, quality: str | None, audio_only: bool, output_dir: str, client: str, user_agent: str) -> Path:
     ffmpeg_path = shutil.which("ffmpeg")
@@ -290,7 +318,7 @@ def _download(media_url: str, quality: str | None, audio_only: bool, output_dir:
     output_path = Path(output_dir)
     last_error: Exception | None = None
     for attempt, client in enumerate(YOUTUBE_CLIENTS):
-        user_agent = YOUTUBE_USER_AGENTS[attempt % len(YOUTUBE_USER_AGENTS)]
+        user_agent = _youtube_user_agent(client)
         try:
             logger.info("Trying YouTube download client=%s audio_only=%s", client, audio_only)
             return _download_once(media_url, quality, audio_only, output_dir, client, user_agent)
