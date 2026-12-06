@@ -122,6 +122,15 @@ jobs:
           SNAPDRAGON_VERSION_CODE: ${{ steps.release_version.outputs.version_code }}
           SNAPDRAGON_VERSION_NAME: ${{ steps.release_version.outputs.release_tag }}
         run: bash patch.sh
+      - name: Diagnose VideoInfo Smali consumers
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== Smali files referencing BaseVideoUrlExtractor or VideoInfo ==="
+          grep -r -n -E "BaseVideoUrlExtractor|VideoInfo" apk_work/smali* --include="*.smali" -l | head -20 || true
+          echo
+          echo "=== Matching invoke and method lines ==="
+          grep -r -n -E "BaseVideoUrlExtractor|VideoInfo" apk_work/smali* --include="*.smali" | head -160 || true
 
       - name: Audit remaining legacy ad references with method context
         shell: bash
