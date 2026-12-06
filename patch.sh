@@ -102,8 +102,9 @@ if remaining:
     raise SystemExit("Legacy native ad-daemon libraries remain: " + ", ".join(remaining))
 PY
 
-# Disable every audited PubNative model type-test in AdVastWebView.
-# Preserve the existing branch target, but force the test result to false.
+# Disable the legacy PubNative VAST cache bridge in AdVastWebView.
+# This helper exists only to serve the retired SnaptubeNativeAdModel VAST payload.
+# Return null (no cached ad response) while preserving the method signature and callers.
 python3 - "$WORK_DIR" <<'PY'
 from pathlib import Path
 import sys
@@ -117,45 +118,36 @@ if len(candidates) != 1:
         + ", ".join(str(path) for path in candidates)
     )
 target = candidates[0]
-descriptor = "Lnet/pubnative/mediation/adapter/model/SnaptubeNativeAdModel;"
 lines = target.read_text(encoding="utf-8").splitlines(keepends=True)
-replaced = 0
-for index, line in enumerate(lines):
-    if descriptor not in line:
-        continue
-    stripped = line.strip()
-    tokens = stripped.split()
-    if len(tokens) < 4 or tokens[0] != "instance-of" or tokens[3] != descriptor:
-        method_start = index
-        while method_start > 0 and not lines[method_start].lstrip().startswith(".method "):
-            method_start -= 1
-        method_end = index
-        while method_end < len(lines) and not lines[method_end].lstrip().startswith(".end method"):
-            method_end += 1
-        context = "".join(
-            f"{line_no + 1}: {lines[line_no]}"
-            for line_no in range(method_start, min(len(lines), method_end + 1))
-        )
-        raise SystemExit(
-            "Unsafe unexpected SnaptubeNativeAdModel use in AdVastWebView: "
-            + f"{target}:{index + 1}: {stripped}\\n"
-            + "METHOD CONTEXT (diagnostic only; no unsafe rewrite attempted):\\n"
-            + context
-        )
-    destination = tokens[1].rstrip(",")
-    if not (destination.startswith("v") or destination.startswith("p")):
-        raise SystemExit(f"Unexpected destination register at {target}:{index + 1}")
-    newline = "\n" if line.endswith("\n") else ""
-    indent = line[:len(line) - len(line.lstrip())]
-    lines[index] = f"{indent}const/4 {destination}, 0x0{newline}"
-    replaced += 1
-if replaced == 0:
-    raise SystemExit("No SnaptubeNativeAdModel type-test found in AdVastWebView")
+starts = [i for i, line in enumerate(lines) if line.lstrip().startswith(".method ") and "getCacheInputStream(" in line]
+if len(starts) != 1:
+    raise SystemExit(f"Expected exactly one getCacheInputStream method in {target}; found {len(starts)}")
+method_start = starts[0]
+method_end = next(
+    (i for i in range(method_start + 1, len(lines)) if lines[i].lstrip().startswith(".end method")),
+    None,
+)
+if method_end is None:
+    raise SystemExit(f"Unterminated getCacheInputStream method in {target}")
+header = lines[method_start]
+newline = "\n" if lines[method_end].endswith("\n") else ""
+new_method = [
+    header,
+    "    .locals 1\n",
+    "    const/4 v0, 0x0\n",
+    "    return-object v0\n",
+    ".end method" + newline,
+]
+lines[method_start:method_end + 1] = new_method
 updated = "".join(lines)
-if descriptor in updated:
-    raise SystemExit("SnaptubeNativeAdModel reference remains in AdVastWebView after patch")
+for forbidden in (
+    "Lnet/pubnative/mediation/adapter/model/SnaptubeNativeAdModel;",
+    "getAdVastFile()",
+):
+    if forbidden in updated:
+        raise SystemExit(f"Legacy VAST model reference remains in {target}: {forbidden}")
 target.write_text(updated, encoding="utf-8")
-print(f"AdVastWebView legacy native-ad type-test(s) disabled and verified: {replaced}")
+print("AdVastWebView legacy VAST cache bridge disabled: returns null; signature preserved.")
 PY
 
 # Bundle the single Worker endpoint configuration consumed by SnapDragonAds.
