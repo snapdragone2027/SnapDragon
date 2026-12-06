@@ -102,17 +102,14 @@ if remaining:
     raise SystemExit("Legacy native ad-daemon libraries remain: " + ", ".join(remaining))
 PY
 
-# Disable the PubNative-specific model branch in AdVastWebView without leaving
-# a verifier-visible type reference to SnaptubeNativeAdModel. The branch now
-# deterministically follows the existing no-ad path.
+# Disable every audited PubNative model type-test in AdVastWebView.
+# Preserve the existing branch target, but force the test result to false.
 python3 - "$WORK_DIR" <<'PY'
 from pathlib import Path
+import re
 import sys
 
 root = Path(sys.argv[1])
-# The APK is still in its original decoded namespace at this point in patch.sh.
-# Locate the audited class by filename across all multidex Smali trees instead
-# of assuming its post-migration package path.
 candidates = sorted(root.glob("smali*/**/AdVastWebView.smali"))
 if len(candidates) != 1:
     raise SystemExit(
@@ -121,40 +118,29 @@ if len(candidates) != 1:
         + ", ".join(str(path) for path in candidates)
     )
 target = candidates[0]
-
-text = target.read_text(encoding="utf-8")
-old = """    iget-object v1, p1, Lo/dc;->c:Lnet/pubnative/mediation/request/model/PubnativeAdModel;
-
-    .line 39
-    .line 40
-    instance-of v2, v1, Lnet/pubnative/mediation/adapter/model/SnaptubeNativeAdModel;
-
-    .line 41
-    .line 42
-    if-eqz v2, :cond_0
-"""
-new = """    iget-object v1, p1, Lo/dc;->c:Lnet/pubnative/mediation/request/model/PubnativeAdModel;
-
-    .line 39
-    .line 40
-    # SnapDragon: legacy PubNative/SnapTube native-ad model is disabled.
-    const/4 v2, 0x0
-
-    .line 41
-    .line 42
-    if-eqz v2, :cond_0
-"""
-count = text.count(old)
-if count != 1:
-    raise SystemExit(
-        "AdVastWebView patch safety check failed: expected exactly one audited "
-        f"PubNative model branch, found {count}"
-    )
-updated = text.replace(old, new, 1)
-if "SnaptubeNativeAdModel;" in updated:
+source = target.read_text(encoding="utf-8")
+descriptor = "Lnet/pubnative/mediation/adapter/model/SnaptubeNativeAdModel;"
+lines = source.splitlines(keepends=True)
+replaced = 0
+for index, line in enumerate(lines):
+    if descriptor not in line:
+        continue
+    match = re.match(r"^(\\s*)instance-of\\s+(v\\d+|p\\d+),\\s*(?:v\\d+|p\\d+),\\s*" + re.escape(descriptor) + r"\\s*(?:#.*)?(\\r?\\n)?$", line)
+    if not match:
+        raise SystemExit(
+            "Unsafe unexpected SnaptubeNativeAdModel use in AdVastWebView: "
+            + f"{target}:{index + 1}: {line.strip()}"
+        )
+    newline = match.group(3) or ""
+    lines[index] = f"{match.group(1)}const/4 {match.group(2)}, 0x0{newline}"
+    replaced += 1
+if replaced == 0:
+    raise SystemExit("No SnaptubeNativeAdModel type-test found in AdVastWebView")
+updated = "".join(lines)
+if descriptor in updated:
     raise SystemExit("SnaptubeNativeAdModel reference remains in AdVastWebView after patch")
 target.write_text(updated, encoding="utf-8")
-print("AdVastWebView legacy native-ad branch disabled and verified.")
+print(f"AdVastWebView legacy native-ad type-test(s) disabled and verified: {replaced}")
 PY
 
 # Bundle the single Worker endpoint configuration consumed by SnapDragonAds.
