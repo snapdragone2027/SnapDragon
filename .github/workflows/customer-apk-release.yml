@@ -147,7 +147,7 @@ jobs:
           echo "=== DownloadDialogWrapperActivity entry methods ==="
           grep -r -n -E 'DownloadDialogWrapperActivity|DownloadManager|DownloadTask|StartDownload|enqueue|download' apk_work/smali* --include='*.smali' | grep -E 'DownloadDialogWrapperActivity|DownloadManager|DownloadTask|StartDownload' | sed -n '1,240p' || true
           echo
-          echo "=== DownloadDialogWrapperActivity$a class methods ==="
+          echo '=== DownloadDialogWrapperActivity$a class methods ==='
           python3 - <<'PY'
           from pathlib import Path
           for p in Path("apk_work").glob("smali*/**/DownloadDialogWrapperActivity$a.smali"):
