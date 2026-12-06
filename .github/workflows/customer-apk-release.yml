@@ -170,6 +170,58 @@ jobs:
           echo
           echo "=== StartDownloadEvent consumers and event-bus subscribers ==="
           grep -r -n -E 'StartDownloadEvent|Subscribe|subscribe' apk_work/smali_classes4 --include='*.smali' | sed -n '1,360p' || true
+      - name: Trace download intent handler and task submission
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          roots = list(Path("apk_work").glob("smali*"))
+          targets = []
+          for root in roots:
+              for p in root.rglob("*.smali"):
+                  text = p.read_text(encoding="utf-8", errors="replace")
+                  if "Lo/oga;->O(Landroid/content/Context;Landroid/os/Bundle;)Z" in text or p.as_posix().endswith("/o/oga.smali"):
+                      targets.append((p, text))
+          print("=== Exact Lo/oga implementation and O(Context, Bundle) method ===")
+          for p, source in targets:
+              print(f"--- FILE: {p} ---")
+              lines = source.splitlines()
+              active = False
+              for line in lines:
+                  if line.startswith(".method ") and (" O(" in line or "->O(" in line):
+                      active = True
+                  if active:
+                      print(line)
+                  if active and line.startswith(".end method"):
+                      active = False
+          print("=== Download-related class and method definitions referenced by handler ===")
+          terms = re.compile(r"(?i)(downloadmanager|downloadtask|downloadrequest|downloadservice|downloadqueue|enqueue|addtask|startdownload|insertdownload)")
+          count = 0
+          for root in roots:
+              for p in root.rglob("*.smali"):
+                  source = p.read_text(encoding="utf-8", errors="replace")
+                  matching = [i for i, line in enumerate(source.splitlines()) if terms.search(line)]
+                  if not matching:
+                      continue
+                  lines = source.splitlines()
+                  print(f"--- FILE: {p} ---")
+                  for i in matching[:24]:
+                      lo, hi = max(0, i-3), min(len(lines), i+5)
+                      print(f"[{i+1}] " + "\\n".join(lines[lo:hi]))
+                      count += 1
+                      if count >= 160:
+                          break
+                  if count >= 160:
+                      break
+              if count >= 160:
+                  break
+          print(f"=== Printed {count} download-related contexts ===")
+          PY
+          echo
+          echo "=== References to the wrapper intent extras and handler ==="
+          grep -r -n -E 'videoInfo|"format"|Lo/oga;->O|DownloadDialogWrapperActivity' apk_work/smali* --include='*.smali' | sed -n '1,300p' || true
       - name: Diagnose VideoInfo Smali consumers
         shell: bash
         run: |
