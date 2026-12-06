@@ -165,24 +165,15 @@ public final class SnapDragonAds {
         return value;
     }
 
-    private static boolean isPhaseOnePlacement(String placement) {
-        String normalized = normalizePlacement(placement);
-        for (String allowed : PHASE_ONE_PLACEMENTS) if (allowed.equals(normalized)) return true;
-        return false;
-    }
-
-    private static List<Ad> fetchAds(Context context) {
-        return fetchAds(context, null);
-    }
-
     private static List<Ad> fetchAds(Context context, String placement) {
         HttpURLConnection connection = null;
         InputStream input = null;
         try {
             String api = serverBase(context);
             if (api.length() == 0) return new ArrayList<Ad>();
-            String endpoint = api + "/api/app/ads";
-            if (isPhaseOnePlacement(placement)) endpoint += "?placement=" + Uri.encode(normalizePlacement(placement));
+            String requestedPlacement = normalizePlacement(placement);
+            if (requestedPlacement.length() == 0) return new ArrayList<Ad>();
+            String endpoint = api + "/api/app/ads?placement=" + Uri.encode(requestedPlacement);
             connection = (HttpURLConnection) new URL(endpoint).openConnection();
             connection.setRequestMethod("GET");
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
@@ -237,7 +228,7 @@ public final class SnapDragonAds {
     private static Ad selectVideo(List<Ad> ads, String placement) {
         if (placement == null || placement.length() == 0) return null;
         for (Ad ad : ads) {
-            if (placement.equals(ad.placement) && "video".equals(ad.type)
+            if (normalizePlacement(placement).equals(normalizePlacement(ad.placement)) && "video".equals(ad.type)
                     && "video".equals(ad.mediaType) && ad.mediaUrl.length() > 0) return ad;
         }
         return null;
@@ -289,7 +280,7 @@ public final class SnapDragonAds {
         host.setVisibility(View.GONE);
         IO.execute(new Runnable() {
             @Override public void run() {
-                final Ad ad = selectVideo(fetchAds(context), placement.trim());
+                final Ad ad = selectVideo(fetchAds(context, placement.trim()), normalizePlacement(placement));
                 if (ad == null) return;
                 host.post(new Runnable() {
                     @Override public void run() {
@@ -506,7 +497,7 @@ public final class SnapDragonAds {
         }
         IO.execute(new Runnable() {
             @Override public void run() {
-                final Ad ad = selectRewarded(fetchAds(activity), placement);
+                final Ad ad = selectRewarded(fetchAds(activity, placement.trim()), normalizePlacement(placement));
                 activity.runOnUiThread(new Runnable() {
                     @Override public void run() {
                         if (activity.isFinishing() || activity.isDestroyed()
