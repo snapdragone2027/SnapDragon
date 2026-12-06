@@ -110,9 +110,17 @@ from pathlib import Path
 import sys
 
 root = Path(sys.argv[1])
-target = root / "smali/com/snapdragon/ads/AdVastWebView.smali"
-if not target.is_file():
-    raise SystemExit(f"Expected AdVastWebView Smali file is missing: {target}")
+# The APK is still in its original decoded namespace at this point in patch.sh.
+# Locate the audited class by filename across all multidex Smali trees instead
+# of assuming its post-migration package path.
+candidates = sorted(root.glob("smali*/**/AdVastWebView.smali"))
+if len(candidates) != 1:
+    raise SystemExit(
+        "AdVastWebView location safety check failed: expected exactly one "
+        f"class file across decoded Smali trees, found {len(candidates)}: "
+        + ", ".join(str(path) for path in candidates)
+    )
+target = candidates[0]
 
 text = target.read_text(encoding="utf-8")
 old = """    iget-object v1, p1, Lo/dc;->c:Lnet/pubnative/mediation/request/model/PubnativeAdModel;
