@@ -517,12 +517,6 @@ jobs:
           import re
 
           files = [p for root in Path("apk_work").glob("smali*") for p in root.rglob("*.smali")]
-          patterns = [
-              re.compile(r"DownloadRequest\\$a;->"),
-              re.compile(r"DownloadRequest;->"),
-              re.compile(r"Lo/co2;->U\\(Lcom/phoenix/download/DownloadRequest;\\)V"),
-              re.compile(r"Lo/co2;->V\\(Lcom/phoenix/download/DownloadRequest;\\)"),
-          ]
           print("=== Full methods building Phoenix DownloadRequest with video-related payload ===")
           printed = 0
           for path in files:
