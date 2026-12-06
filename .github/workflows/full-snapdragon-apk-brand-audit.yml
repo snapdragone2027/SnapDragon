@@ -1,0 +1,173 @@
+name: Full SnapDragon APK legacy-brand audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/full-snapdragon-apk-brand-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Download exact published SnapDragon APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audit
+          curl -fL --retry 3 \
+            "https://github.com/xo6000/SnapDragon-Releases/releases/download/v76571536/snapdragon_signed.apk" \
+            -o audit/snapdragon_signed.apk
+          sha256sum audit/snapdragon_signed.apk | tee audit/apk-sha256.txt
+          test "$(stat -c%s audit/snapdragon_signed.apk)" -gt 1000000
+
+      - name: Install APK inspection tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apktool aapt unzip file
+
+      - name: Decompile published APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          apktool d -f audit/snapdragon_signed.apk -o audit/decoded
+          aapt dump badging audit/snapdragon_signed.apk > audit/apk-badging.txt
+          unzip -l audit/snapdragon_signed.apk > audit/archive-list.txt
+          file audit/snapdragon_signed.apk > audit/file-type.txt
+
+      - name: Scan all decoded APK content for legacy identity and update flows
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, json, hashlib
+
+          root = Path("audit/decoded")
+          report = []
+          def section(name, lines):
+              report.append("\\n## " + name + "\\n")
+              report.extend(lines if lines else ["No matches found."])
+
+          manifest = root / "AndroidManifest.xml"
+          m = manifest.read_text(errors="ignore") if manifest.exists() else ""
+          ident = []
+          for key, pat in [
+              ("package", r'<manifest[^>]*\\bpackage="([^"]+)"'),
+              ("versionName", r'android:versionName="([^"]+)"'),
+              ("versionCode", r'android:versionCode="([^"]+)"'),
+          ]:
+              hit = re.search(pat, m)
+              ident.append(f"{key}: {hit.group(1) if hit else 'not found'}")
+          section("APK identity", ident)
+
+          files = [p for p in root.rglob("*") if p.is_file()]
+          text_files = []
+          for p in files:
+              try:
+                  if p.stat().st_size <= 15_000_000:
+                      text_files.append((p, p.read_text(errors="ignore")))
+              except Exception:
+                  pass
+
+          legacy_rx = re.compile(r'snaptube|snap[ _-]?tube|wandoujia', re.I)
+          legacy_hits = []
+          for p, data in text_files:
+              rel = p.relative_to(root).as_posix()
+              if legacy_rx.search(p.name):
+                  legacy_hits.append(f"[FILENAME] {rel}")
+              for n, line in enumerate(data.splitlines(), 1):
+                  if legacy_rx.search(line):
+                      s = line.strip()
+                      if len(s) > 400: s = s[:397] + "..."
+                      legacy_hits.append(f"{rel}:{n}: {s}")
+          section("All SnapTube / legacy-brand text and filename matches", legacy_hits)
+
+          url_rx = re.compile(r'https?://[^\\s"<>\\\\]+', re.I)
+          urls = set()
+          for p, data in text_files:
+              for u in url_rx.findall(data):
+                  u = u.rstrip(".,);]")
+                  if re.search(r'snaptube|wandoujia|thejeu|falconnet', u, re.I):
+                      urls.add(f"{p.relative_to(root)}: {u[:400]}")
+          section("Legacy URLs and domains", sorted(urls))
+
+          update_rx = re.compile(r'force.?upgrade|force.?update|upgrade.?url|update.?required|official.?version|no longer supported|unsupported.?version|snaptube\\.com', re.I)
+          update_hits = []
+          for p, data in text_files:
+              if p.suffix.lower() not in {".smali", ".xml", ".json", ".txt", ".html", ".js"}: continue
+              for n, line in enumerate(data.splitlines(), 1):
+                  if update_rx.search(line):
+                      s = line.strip()
+                      if len(s) > 400: s = s[:397] + "..."
+                      update_hits.append(f"{p.relative_to(root)}:{n}: {s}")
+          section("Forced-update / official-install screen indicators", update_hits)
+
+          package_hits = []
+          for p in files:
+              rel = p.relative_to(root).as_posix()
+              if re.search(r'(^|/)(com/snaptube|com/wandoujia)(/|$)', rel, re.I):
+                  package_hits.append(rel)
+              elif re.search(r'(^|[.$])(?:snaptube|wandoujia)(?:[.$]|$)', p.name, re.I):
+                  package_hits.append(rel)
+          section("Legacy package/class paths and filenames", sorted(set(package_hits)))
+
+          sdk_patterns = {
+              "PubNative": r'pubnative|com[./]pubnative',
+              "InMobi": r'inmobi|com[./]inmobi',
+              "Vungle": r'vungle|com[./]vungle',
+              "Pangle/ByteDance": r'pangle|bytedance',
+              "SnapTube ad framework": r'com[./]snaptube[./]ads|Lcom/snaptube/ads/',
+              "SnapDragon Worker": r'snapdragon\\.bbtt77290\\.workers\\.dev',
+          }
+          for label, pat in sdk_patterns.items():
+              rx = re.compile(pat, re.I)
+              hits = []
+              for p, data in text_files:
+                  if rx.search(data):
+                      hits.append(str(p.relative_to(root)))
+              section("SDK / service inventory — " + label, sorted(set(hits))[:300])
+
+          # Enumerate manifest components and authorities to catch legacy entry points.
+          component_lines = []
+          for n, line in enumerate(m.splitlines(), 1):
+              if re.search(r'<(activity|activity-alias|service|receiver|provider)\\b|android:authorities=', line):
+                  component_lines.append(f"AndroidManifest.xml:{n}: {line.strip()[:500]}")
+          section("Manifest components and provider authorities", component_lines)
+
+          # Resource and asset inventory: names plus legacy-name matches, not visual inference.
+          resource_names = []
+          for p in files:
+              rel = p.relative_to(root).as_posix()
+              if rel.startswith(("res/", "assets/")) and legacy_rx.search(rel):
+                  resource_names.append(rel)
+          section("Legacy-named resources and assets", sorted(resource_names))
+
+          summary = [
+              "# Full SnapDragon published APK legacy-brand audit",
+              "",
+              "Scope: exact signed release APK v76571536, downloaded from the public Releases asset and decoded with Apktool.",
+              "Important: string/class references are static evidence only; they do not by themselves prove runtime execution.",
+              "",
+              *report,
+          ]
+          Path("audit/full-apk-brand-audit.md").write_text("\\n".join(summary) + "\\n")
+          print("\\n".join(summary)[:65000])
+          PY
+          cat audit/full-apk-brand-audit.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload complete audit report and APK metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-full-apk-brand-audit
+          path: |
+            audit/full-apk-brand-audit.md
+            audit/apk-sha256.txt
+            audit/apk-badging.txt
+            audit/archive-list.txt
+            audit/file-type.txt
+          if-no-files-found: error
