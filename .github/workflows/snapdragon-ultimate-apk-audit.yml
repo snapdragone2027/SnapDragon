@@ -85,125 +85,85 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          import re, json, hashlib, zipfile, collections
+          import re, json, zipfile, collections
 
           base = Path("audit/output")
           roots = [base / "apktool", base / "jadx", base / "raw"]
-          all_files = []
-          for root in roots:
-              if root.exists():
-                  all_files.extend(p for p in root.rglob("*") if p.is_file())
-
-          def read_text(p):
-              try:
-                  return p.read_text(errors="ignore")
-              except Exception:
-                  return ""
-
-          patterns = {
-            "SnapTube branding / packages": r"snaptube|snap[ _-]?tube|com[./]snaptube|wandoujia",
-            "SnapTube official install / forced update": r"piraticalapk|force.?update|force.?upgrade|official.?version|installnewpackage|update_official|snaptubeapp?\\.com|unsupported.?version",
-            "SnapTube domains / endpoints": r"(?:[a-z0-9-]+\\.)*(?:snaptube\\.com|snaptubeapp\\.com|wandoujia\\.com)",
-            "Old ad networks": r"pubnative|inmobi|vungle|pangle|bytedance|mintegral|mbridge|applovin|ironsource|unityads",
-            "SnapDragon services": r"snapdragon\\.bbtt77290\\.workers\\.dev|video-extractor-production",
-            "Potential update / remote config": r"update.?url|upgrade.?url|version.?check|check.?update|remote.?config|force.?upgrade",
-            "Downloader / extractor symbols": r"yt.?dlp|youtube|extractor|downloadtask|downloadservice|downloadmanager",
-            "Admin / ad placement symbols": r"/api/app/ads|NATIVE_MYFILE|NATIVE_BROWSER|START_DOWNLOAD_INTERSTITIAL|snapdragon.*admin",
-          }
-
-          hits = collections.defaultdict(list)
-          url_hits = set()
-          binary_hits = collections.defaultdict(list)
-          resource_inventory = []
-          native_inventory = []
-          dex_inventory = []
-
-          for p in all_files:
-              try:
-                  rel = str(p.relative_to(base))
-              except Exception:
-                  rel = str(p)
-              data = read_text(p)
-              if not data:
-                  continue
-              for category, pat in patterns.items():
-                  rx = re.compile(pat, re.I)
-                  for n, line in enumerate(data.splitlines(), 1):
-                      if rx.search(line):
-                          line = line.strip()
-                          if len(line) > 500: line = line[:497] + "..."
-                          hits[category].append(f"{rel}:{n}: {line}")
-                          if len(hits[category]) >= 2500: break
-              for url in re.findall(r"https?://[^\\s\"'<>]+", data, re.I):
-                  url_hits.add(url.rstrip(".,);]}"))
-
-          apk = Path("audit/input/snapdragon_signed.apk")
-          with zipfile.ZipFile(apk) as z:
-              entries = z.infolist()
-              for e in entries:
-                  n = e.filename
-                  if n.endswith(".so"):
-                      native_inventory.append(f"{n} ({e.file_size} bytes)")
-                  if n.endswith(".dex"):
-                      dex_inventory.append(f"{n} ({e.file_size} bytes)")
-                  if n.startswith(("res/", "assets/")):
-                      resource_inventory.append(f"{n} ({e.file_size} bytes)")
-
-          # Manifest components and network-security configuration.
-          manifest = base / "apktool" / "AndroidManifest.xml"
-          manifest_text = read_text(manifest)
-          component_rx = re.compile(r"<(?:activity|activity-alias|service|receiver|provider)\\b[^>]*>", re.I)
-          components = component_rx.findall(manifest_text)
-          authorities = re.findall(r'android:authorities="([^"]+)"', manifest_text)
-          exported = re.findall(r'android:exported="([^"]+)"', manifest_text)
-          network_configs = [str(p.relative_to(base)) for p in (base/"apktool").rglob("*") if p.is_file() and ("network_security" in p.name or "network-security" in p.name)]
-
-          # Classify image files for human visual inspection; do not claim OCR/visual review.
-          image_ext = {".png",".jpg",".jpeg",".webp",".gif",".bmp",".9.png"}
-          images = [f"{p.relative_to(base/'apktool')} ({p.stat().st_size} bytes)" for p in (base/"apktool").rglob("*") if p.is_file() and p.suffix.lower() in image_ext]
-
-          report = []
-          def add(title, lines):
-              report.append("\\n## " + title + "\\n")
-              report.extend(lines if lines else ["No matches found by this static rule set."])
-
-          add("APK identity / signing / integrity", [
-            "See apk-sha256.txt, aapt-badging.txt, signature-certificates.txt, zip-integrity.txt, and zipalign-check.txt."
-          ])
-          for k,v in hits.items():
-              add(k, sorted(set(v)))
-          add("All extracted URLs (full inventory)", sorted(url_hits))
-          add("DEX inventory", dex_inventory)
-          add("Native shared libraries (.so)", native_inventory)
-          add("Manifest components", components)
-          add("Content provider authorities", authorities)
-          add("Explicit exported flags", exported)
-          add("Network security config files", network_configs)
-          add("Drawable / asset image inventory (visual review still required)", images)
-          add("All resources and assets", resource_inventory)
-
-          summary = [
-            "# SnapDragon Ultimate APK Forensic Audit",
-            "",
-            "Target: exact signed public release v76571536 / snapdragon_signed.apk.",
-            "Method: APK integrity + signing checks, Android manifest/resources decode, JADX DEX decompilation, raw ASCII/UTF-16 strings, URL extraction, native library inventory, and rule-based classification.",
-            "",
-            "IMPORTANT LIMITS: This is a deep static audit. It cannot prove runtime execution, inspect server-side behavior, or replace dynamic testing on a device/emulator. Image inventory is not visual OCR. A string or class match is not proof that code is reachable or active.",
-            "",
-            *report,
+          patterns = [
+            ("SnapTube branding / packages", r"snaptube|snap[ _-]?tube|com[./]snaptube|wandoujia"),
+            ("SnapTube official install / forced update", r"piraticalapk|force.?update|force.?upgrade|official.?version|installnewpackage|update_official|snaptubeapp?\\.com|unsupported.?version"),
+            ("SnapTube domains / endpoints", r"(?:[a-z0-9-]+\\.)*(?:snaptube\\.com|snaptubeapp\\.com|wandoujia\\.com)"),
+            ("Old ad networks", r"pubnative|inmobi|vungle|pangle|bytedance|mintegral|mbridge|applovin|ironsource|unityads"),
+            ("SnapDragon services", r"snapdragon\\.bbtt77290\\.workers\\.dev|video-extractor-production"),
+            ("Potential update / remote config", r"update.?url|upgrade.?url|version.?check|check.?update|remote.?config|force.?upgrade"),
+            ("Downloader / extractor symbols", r"yt.?dlp|youtube|extractor|downloadtask|downloadservice|downloadmanager"),
+            ("Admin / ad placement symbols", r"/api/app/ads|NATIVE_MYFILE|NATIVE_BROWSER|START_DOWNLOAD_INTERSTITIAL|snapdragon.*admin"),
           ]
-          (base/"ultimate-audit-report.md").write_text("\\n".join(summary)+"\\n")
+          combined = re.compile("|".join("(?P<P%d>%s)" % (i,p) for i,(_,p) in enumerate(patterns)), re.I)
+          url_rx = re.compile(r"https?://[^\\s\"'<>]+", re.I)
+          hits = collections.defaultdict(list)
+          urls = set()
+          scanned = 0
+          for root in roots:
+              if not root.exists(): continue
+              for p in root.rglob("*"):
+                  if not p.is_file(): continue
+                  try:
+                      if p.stat().st_size > 25_000_000: continue
+                      with p.open("r", errors="ignore") as fh:
+                          for n,line in enumerate(fh,1):
+                              scanned += 1
+                              for m in combined.finditer(line):
+                                  idx = int(m.lastgroup[1:])
+                                  s = line.strip()
+                                  if len(s)>500: s=s[:497]+"..."
+                                  if len(hits[patterns[idx][0]])<4000:
+                                      hits[patterns[idx][0]].append(f"{p.relative_to(base)}:{n}: {s}")
+                              if "http://" in line or "https://" in line:
+                                  for u in url_rx.findall(line):
+                                      urls.add(u.rstrip(".,);]}"))
+                  except (OSError, UnicodeError):
+                      pass
+
+          with zipfile.ZipFile("audit/input/snapdragon_signed.apk") as z:
+              entries=z.infolist()
+              native=[f"{e.filename} ({e.file_size} bytes)" for e in entries if e.filename.endswith(".so")]
+              dex=[f"{e.filename} ({e.file_size} bytes)" for e in entries if e.filename.endswith(".dex")]
+              resources=[f"{e.filename} ({e.file_size} bytes)" for e in entries if e.filename.startswith(("res/","assets/"))]
+          manifest=base/"apktool"/"AndroidManifest.xml"
+          mt=manifest.read_text(errors="ignore") if manifest.exists() else ""
+          components=re.findall(r"<(?:activity|activity-alias|service|receiver|provider)\\b[^>]*>",mt,re.I)
+          authorities=re.findall(r'android:authorities="([^"]+)"',mt)
+          exported=re.findall(r'android:exported="([^"]+)"',mt)
+          netcfg=[str(p.relative_to(base)) for p in (base/"apktool").rglob("*") if p.is_file() and ("network_security" in p.name or "network-security" in p.name)]
+          image_ext={".png",".jpg",".jpeg",".webp",".gif",".bmp"}
+          images=[f"{p.relative_to(base/'apktool')} ({p.stat().st_size} bytes)" for p in (base/"apktool").rglob("*") if p.is_file() and p.suffix.lower() in image_ext]
+
+          report=["# SnapDragon Ultimate APK Forensic Audit","",
+          "Target: exact signed public release v76571536 / snapdragon_signed.apk.",
+          "Method: APK integrity/signature, binary Android manifest, Apktool resources, JADX DEX decompilation, raw ASCII/UTF-16 strings, URL extraction, native-library inventory, and rule-based classification.",
+          "Static-only limitation: strings/classes do not prove reachability or runtime execution. This does not replace dynamic testing on a device/emulator. Image inventory is not visual OCR.",
+          f"Scanned text lines: {scanned}", ""]
+          def add(title, lines):
+              report.extend(["\\n## "+title+"\\n"] + (lines if lines else ["No matches found by this static rule set."]))
+          add("APK identity / signing / integrity",["See apk-sha256.txt, aapt-badging.txt, permissions.txt, signature-certificates.txt, zip-integrity.txt, and zipalign-check.txt."])
+          for title,_ in patterns: add(title,sorted(set(hits[title])))
+          add("All extracted URLs",sorted(urls))
+          add("DEX inventory",dex)
+          add("Native shared libraries (.so)",native)
+          add("Manifest components",components)
+          add("Content provider authorities",authorities)
+          add("Explicit exported flags",exported)
+          add("Network security configuration files",netcfg)
+          add("Drawable / asset image inventory (visual review still required)",images)
+          add("All packaged resources and assets",resources)
+          (base/"ultimate-audit-report.md").write_text("\\n".join(report)+"\\n")
           (base/"ultimate-audit-findings.json").write_text(json.dumps({
-            "target":"v76571536",
-            "file_count":len(all_files),
+            "target":"v76571536","scanned_text_lines":scanned,
             "pattern_counts":{k:len(set(v)) for k,v in hits.items()},
-            "url_count":len(url_hits),
-            "dex_files":dex_inventory,
-            "native_libraries":native_inventory,
-            "manifest_component_count":len(components),
-            "provider_authorities":authorities,
-            "network_config_files":network_configs,
-            "image_files":images
+            "url_count":len(urls),"dex_files":dex,"native_libraries":native,
+            "manifest_component_count":len(components),"provider_authorities":authorities,
+            "network_config_files":netcfg,"image_files":images
           },ensure_ascii=False,indent=2))
           print((base/"ultimate-audit-report.md").read_text()[:60000])
           PY
