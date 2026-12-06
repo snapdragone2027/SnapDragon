@@ -106,7 +106,6 @@ PY
 # Preserve the existing branch target, but force the test result to false.
 python3 - "$WORK_DIR" <<'PY'
 from pathlib import Path
-import re
 import sys
 
 root = Path(sys.argv[1])
@@ -118,21 +117,25 @@ if len(candidates) != 1:
         + ", ".join(str(path) for path in candidates)
     )
 target = candidates[0]
-source = target.read_text(encoding="utf-8")
 descriptor = "Lnet/pubnative/mediation/adapter/model/SnaptubeNativeAdModel;"
-lines = source.splitlines(keepends=True)
+lines = target.read_text(encoding="utf-8").splitlines(keepends=True)
 replaced = 0
 for index, line in enumerate(lines):
     if descriptor not in line:
         continue
-    match = re.match(r"^(\\s*)instance-of\\s+(v\\d+|p\\d+),\\s*(?:v\\d+|p\\d+),\\s*" + re.escape(descriptor) + r"\\s*(?:#.*)?(\\r?\\n)?$", line)
-    if not match:
+    stripped = line.strip()
+    tokens = stripped.split()
+    if len(tokens) < 4 or tokens[0] != "instance-of" or tokens[3] != descriptor:
         raise SystemExit(
             "Unsafe unexpected SnaptubeNativeAdModel use in AdVastWebView: "
-            + f"{target}:{index + 1}: {line.strip()}"
+            + f"{target}:{index + 1}: {stripped}"
         )
-    newline = match.group(3) or ""
-    lines[index] = f"{match.group(1)}const/4 {match.group(2)}, 0x0{newline}"
+    destination = tokens[1].rstrip(",")
+    if not (destination.startswith("v") or destination.startswith("p")):
+        raise SystemExit(f"Unexpected destination register at {target}:{index + 1}")
+    newline = "\\r\\n" if line.endswith("\\r\\n") else ("\\n" if line.endswith("\\n") else "")
+    indent = line[:len(line) - len(line.lstrip())]
+    lines[index] = f"{indent}const/4 {destination}, 0x0{newline}"
     replaced += 1
 if replaced == 0:
     raise SystemExit("No SnaptubeNativeAdModel type-test found in AdVastWebView")
