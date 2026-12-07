@@ -117,7 +117,7 @@ function mediaResponse(upstream: Response): Response {
 }
 
 export async function handleVideoProxy(request: Request, env: Env, url: URL): Promise<Response | null> {
-  const route = url.pathname.replace(/\\/+$/, "");
+  const route = url.pathname.replace(/\/+$/, "");
   if (!route.startsWith("/api/app/video/")) return null;
   if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
 
