@@ -155,7 +155,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
         }
     }
     fun editAd(a:AdminControlApi.Ad?){
-        adId=a?.id;adTitle=a?.title.orEmpty();adType=a?.type?:"banner";adPlacement=a?.placement?.takeIf{it.matches(Regex("[a-z0-9_-]{1,40}"))}?: "my_files_banner"
+        adId=a?.id;adTitle=a?.title.orEmpty();adType=a?.type?:"banner";adPlacement=a?.placement?.takeIf{it.matches(Regex("[A-Za-z0-9_-]{1,40}"))}?: "NATIVE_MYFILE_ALL_PLAY_LIST"
         adPriority=(a?.priority?:0).toString();adStatus=a?.status?:"draft";adMedia=a?.mediaUrl.orEmpty()
         adWidthDp=(a?.widthDp?:0).toString();adHeightDp=(a?.heightDp?:0).toString();adCloseDelay=(a?.closeDelaySeconds?:0).toString()
         adMediaType=a?.mediaType?:"image";adTarget=a?.targetUrl.orEmpty();adAdvertiser=a?.advertiserName.orEmpty()
