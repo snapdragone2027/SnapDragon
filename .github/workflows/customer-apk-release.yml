@@ -295,6 +295,8 @@ jobs:
                   raise SystemExit("Missing native-failure fallback callback component: " + token)
           if "Lo/ik0;-><init>(Lo/dma;Ljava/lang/String;)V" not in base:
               raise SystemExit("Native ExtractorRequest URL is not passed to fallback callback")
+          if "extractVideoInfoJson" not in base or "NATIVE_RAILWAY_FALLBACK" not in base:
+              raise SystemExit("Null/invalid native VideoInfo path is not wired to Railway fallback")
           for path in root.glob("smali*/**/*.smali"):
               text = path.read_text(encoding="utf-8", errors="replace")
               if "Lcom/snapdragon/extractor/RailwayVideoExtractor;->extract(" in text:
