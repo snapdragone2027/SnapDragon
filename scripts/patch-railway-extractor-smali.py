@@ -127,7 +127,7 @@ if "NATIVE_RAILWAY_FALLBACK" not in ik:
     if not callback_match or "Lo/dma;->a" in callback_match.group(0):
         raise SystemExit("Unexpected o/ik0 callback body; refusing unsafe native fallback patch")
     new_callback = f""".method public final a(Lcom/snaptube/extractor/pluginlib/models/ExtractResult;)V
-    .locals 4
+    .locals 5
 
     # NATIVE_RAILWAY_FALLBACK: preserve a successful native result as-is.
     iget-object v0, p0, Lo/ik0;->a:Lo/dma;
@@ -144,11 +144,17 @@ if "NATIVE_RAILWAY_FALLBACK" not in ik:
     if-nez v3, :forward_native_result
 
     :try_railway_fallback
-    invoke-static {{v1}}, Lcom/snapdragon/extractor/RailwayVideoExtractor;->extractVideoInfo(Ljava/lang/String;)Lcom/snaptube/extractor/pluginlib/models/VideoInfo;
+    invoke-static {{v1}}, Lcom/snapdragon/extractor/RailwayVideoExtractor;->extractVideoInfoJson(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v2
+    if-eqz v2, :forward_native_result
+
+    new-instance v3, Lorg/json/JSONObject;
+    invoke-direct {{v3, v2}}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
+    invoke-static {{v3}}, Lcom/snaptube/extractor/pluginlib/models/VideoInfo;->fromJson(Lorg/json/JSONObject;)Lcom/snaptube/extractor/pluginlib/models/VideoInfo;
     move-result-object v2
     invoke-static {{v2}}, Lcom/snaptube/extractor/pluginlib/models/VideoInfo;->isVideoInfoValid(Lcom/snaptube/extractor/pluginlib/models/VideoInfo;)Z
-    move-result v3
-    if-eqz v3, :forward_native_result
+    move-result v4
+    if-eqz v4, :forward_native_result
 
     invoke-interface {{v0, v2}}, Lo/wm7;->onNext(Ljava/lang/Object;)V
     invoke-interface {{v0}}, Lo/wm7;->onCompleted()V
