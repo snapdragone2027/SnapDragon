@@ -64,7 +64,16 @@ jobs:
           curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/config" | jq -e --arg base "$SNAPDRAGON_API_BASE_URL" '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and .api_base_url == $base and .endpoints.video_download_url == "/api/app/video/download-url" and .capabilities.video_stream_proxy == true' >/dev/null
           curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/release" | jq -e '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and (.version | test("^v[0-9]+$")) and (.apk_url | startswith("https://github.com/xo6000/SnapDragon-Releases/releases/download/"))' >/dev/null
           for placement in NATIVE_MYFILE_ALL_PLAY_LIST NATIVE_BROWSER_BANNER NATIVE_YOUTUBE_DETAILS_TOP_BANNER NATIVE_YOUTUBE_DETAILS_BANNER SEARCH_VIDEO_RESULT START_DOWNLOAD_INTERSTITIAL my_files_banner browser_banner download_start download_complete choose_format splash_launch youtube_details_top_banner banner_video_info interstitial_launch phone_boost_interstitial clean_interstitial battery_saver_interstitial play_list youtube_feedstream youtube_details_banner my_file_task download_outside_reward audio_preview batch_download_reward hot_splash; do
-            curl -fsS --retry 3 --retry-all-errors --retry-delay 2 --get --data-urlencode "placement=$placement" "$SNAPDRAGON_API_BASE_URL/api/app/ads" | jq -e --arg placement "$placement" '.status == "ok" and (.ads | type == "array") and all(.ads[]; .placement == $placement and .source_type == "first_party")' >/dev/null
+            expected_placement="$placement"
+            case "$placement" in
+              my_files_banner) expected_placement="NATIVE_MYFILE_ALL_PLAY_LIST" ;;
+              browser_banner) expected_placement="NATIVE_BROWSER_BANNER" ;;
+              youtube_details_top_banner) expected_placement="NATIVE_YOUTUBE_DETAILS_TOP_BANNER" ;;
+              youtube_details_banner) expected_placement="NATIVE_YOUTUBE_DETAILS_BANNER" ;;
+              search_video_result) expected_placement="SEARCH_VIDEO_RESULT" ;;
+              start_download_interstitial|download_start) expected_placement="START_DOWNLOAD_INTERSTITIAL" ;;
+            esac
+            curl -fsS --retry 3 --retry-all-errors --retry-delay 2 --get --data-urlencode "placement=$placement" "$SNAPDRAGON_API_BASE_URL/api/app/ads" | jq -e --arg expected "$expected_placement" '.status == "ok" and (.ads | type == "array") and all(.ads[]; .placement == $expected and .source_type == "first_party")' >/dev/null
           done
           canonical_download_ads="$(curl -fsS --retry 3 --retry-all-errors --retry-delay 2 --get --data-urlencode "placement=START_DOWNLOAD_INTERSTITIAL" "$SNAPDRAGON_API_BASE_URL/api/app/ads" | jq -S '.ads')"
           legacy_download_ads="$(curl -fsS --retry 3 --retry-all-errors --retry-delay 2 --get --data-urlencode "placement=download_start" "$SNAPDRAGON_API_BASE_URL/api/app/ads" | jq -S '.ads')"
