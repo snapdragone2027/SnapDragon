@@ -91,20 +91,20 @@ if not base_class_match:
     raise SystemExit("Could not resolve renamed BaseVideoUrlExtractor class descriptor")
 base_descriptor = base_class_match.group(1)
 extract_result_match = re.search(
-    r"(?m)^\\.method public final a\\((L[^;]+ExtractResult;)\\)V", ik
+    r"(?m)^\.method public final a\((L[^;]+ExtractResult;)\)V", ik
 )
 if not extract_result_match:
     raise SystemExit("Could not resolve renamed ExtractResult descriptor from o/ik0.smali")
 extract_result_descriptor = extract_result_match.group(1)
 video_info_match = re.search(
-    r"->isVideoInfoValid\\((L[^;]+VideoInfo;)\\)Z", base_text
+    r"->isVideoInfoValid\((L[^;]+VideoInfo;)\)Z", base_text
 )
 if not video_info_match:
     raise SystemExit("Could not resolve renamed VideoInfo descriptor from BaseVideoUrlExtractor.smali")
 video_info_descriptor = video_info_match.group(1)
 exception_match = re.search(
-    r"Lo/dza;->c\\(" + re.escape(extract_result_descriptor)
-    + r"\\)(L[^;]+ExtractException;)", base_text
+    r"Lo/dza;->c\(" + re.escape(extract_result_descriptor)
+    + r"\)(L[^;]+ExtractException;)", base_text
 )
 if not exception_match:
     raise SystemExit("Could not resolve ExtractException descriptor for native callback")
@@ -141,9 +141,9 @@ if "NATIVE_RAILWAY_FALLBACK" not in ik:
     # Only BaseVideoUrlExtractor.u() uses the new URL-carrying overload.
     ik = ik.replace(old_ctor, old_ctor + "\n\n" + new_ctor, 1)
     callback_pattern = re.compile(
-        r"(?ms)^\\.method public final a\\("
-        + re.escape(extract_result_descriptor) + r"\\)V\\s+"
-        + r"\\.locals \\d+.*?^\\.end method"
+        r"(?ms)^\.method public final a\("
+        + re.escape(extract_result_descriptor) + r"\)V\s+"
+        + r"\.locals \d+.*?^\.end method"
     )
     callback_match = callback_pattern.search(ik)
     if not callback_match:
