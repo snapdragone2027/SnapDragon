@@ -66,7 +66,7 @@ hook = f"""
     invoke-virtual {{p1, v0}}, {format_descriptor}->setDownloadUrl(Ljava/lang/String;)V
     :snapdragon_x1_keep_local_url
 """
-insert_at = re.search(r"(?m)^    \\.locals 2\\s*$", method).end()
+insert_at = re.search(r"(?m)^    \.locals 2\s*$", method).end()
 method = method[:insert_at] + hook + method[insert_at:]
 source = source[:start] + method + source[end:]
 target.write_text(source, encoding="utf-8")
