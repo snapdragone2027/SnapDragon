@@ -16,6 +16,7 @@ export interface Env {
   ADMIN_MFA_ENCRYPTION_KEY?: string;
   ADMIN_API_ENABLED?: string;
   EXTRACTOR_API_KEY?: string;
+  EXTRACTOR_URL?: string;
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
