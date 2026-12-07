@@ -60,6 +60,26 @@ def _validate_media_url(media_url: str) -> str:
     return media_url
 
 
+def _validate_youtube_page_url(media_url: str) -> str:
+    if not media_url or len(media_url) > 2048:
+        raise HTTPException(status_code=400, detail="Invalid YouTube page URL")
+    try:
+        parsed = urlsplit(media_url)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        port = parsed.port
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid YouTube page URL") from exc
+    allowed = (
+        host == "youtube.com" or host.endswith(".youtube.com")
+        or host == "youtu.be" or host.endswith(".youtu.be")
+        or host == "youtube-nocookie.com" or host.endswith(".youtube-nocookie.com")
+    )
+    if (parsed.scheme != "https" or not allowed or parsed.username or parsed.password
+            or port not in (None, 443) or parsed.fragment):
+        raise HTTPException(status_code=400, detail="A public HTTPS YouTube page URL is required")
+    return _validate_media_url(media_url)
+
+
 @app.get("/health")
 def health():
     return {
@@ -367,11 +387,7 @@ def extract(
     authorization: str | None = Header(default=None),
 ):
     _check_auth(x_api_key, authorization)
-    raise HTTPException(
-        status_code=410,
-        detail="Server-side extraction is disabled. Resolve media URLs on-device and use /download-url only for non-IP-bound media.",
-    )
-    media_url = _validate_media_url(url)
+    media_url = _validate_youtube_page_url(url)
     future = executor.submit(_extract, media_url)
     try:
         result = future.result(timeout=110)
@@ -401,11 +417,7 @@ def download_video(
     authorization: str | None = Header(default=None),
 ):
     _check_auth(x_api_key, authorization)
-    raise HTTPException(
-        status_code=410,
-        detail="Server-side downloads are disabled. Use the on-device downloader or /download-url for non-IP-bound media.",
-    )
-    media_url = _validate_media_url(url)
+    media_url = _validate_youtube_page_url(url)
     if not QUALITY_RE.fullmatch(quality):
         raise HTTPException(status_code=400, detail="Unsupported quality")
     return _file_response(media_url, quality, False)
@@ -418,11 +430,7 @@ def download_audio(
     authorization: str | None = Header(default=None),
 ):
     _check_auth(x_api_key, authorization)
-    raise HTTPException(
-        status_code=410,
-        detail="Server-side audio extraction is disabled. Use the on-device extractor.",
-    )
-    media_url = _validate_media_url(url)
+    media_url = _validate_youtube_page_url(url)
     return _file_response(media_url, None, True)
 
 
