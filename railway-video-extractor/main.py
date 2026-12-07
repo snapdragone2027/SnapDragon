@@ -1,5 +1,5 @@
-import atexit
 import http.client
+import importlib.util
 import socket
 import ssl
 import ipaddress
@@ -60,6 +60,26 @@ def _validate_media_url(media_url: str) -> str:
     return media_url
 
 
+def _validate_youtube_page_url(media_url: str) -> str:
+    if not media_url or len(media_url) > 2048:
+        raise HTTPException(status_code=400, detail="Invalid YouTube page URL")
+    try:
+        parsed = urlsplit(media_url)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        port = parsed.port
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid YouTube page URL") from exc
+    allowed = (
+        host == "youtube.com" or host.endswith(".youtube.com")
+        or host == "youtu.be" or host.endswith(".youtu.be")
+        or host == "youtube-nocookie.com" or host.endswith(".youtube-nocookie.com")
+    )
+    if (parsed.scheme != "https" or not allowed or parsed.username or parsed.password
+            or port not in (None, 443) or parsed.fragment):
+        raise HTTPException(status_code=400, detail="A public HTTPS YouTube page URL is required")
+    return _validate_media_url(media_url)
+
+
 @app.get("/health")
 def health():
     return {
@@ -68,12 +88,21 @@ def health():
         "ffmpeg": _ffmpeg_available(),
         "yt_dlp_version": yt_dlp.version.__version__,
         "javascript_runtime": shutil.which("deno") is not None,
+        "chromium_available": shutil.which("chromium") is not None,
+        "wpc_pot_provider_installed": _wpc_provider_installed(),
     }
 
 
 def _ffmpeg_available() -> bool:
     from shutil import which
     return which("ffmpeg") is not None
+
+
+def _wpc_provider_installed() -> bool:
+    try:
+        return importlib.util.find_spec("yt_dlp_plugins.extractor.getpot_wpc") is not None
+    except (ImportError, ModuleNotFoundError, ValueError):
+        return False
 
 
 def _check_auth(x_api_key: str | None, authorization: str | None) -> None:
@@ -92,38 +121,11 @@ def _youtube_clients() -> tuple[str, ...]:
 
 
 YOUTUBE_CLIENTS = _youtube_clients()
-_COOKIE_FILE_CACHE: str | None = None
+def _youtube_auth_options(client: str) -> dict[str, Any]:
+    """Use the WPC provider's on-demand guest PO tokens; never require user cookies."""
+    return {}
 
 
-def _cookies_file() -> str | None:
-    """Resolve cookies from a mounted file or a sealed Railway variable."""
-    global _COOKIE_FILE_CACHE
-    configured_path = os.getenv("YTDLP_COOKIES_FILE", "").strip()
-    if configured_path:
-        path = Path(configured_path)
-        if path.is_file():
-            return str(path)
-        logger.warning("YTDLP_COOKIES_FILE is set but the file is not present")
-    cookie_content = os.getenv("YTDLP_COOKIES_CONTENT", "")
-    if not cookie_content.strip():
-        return None
-    if _COOKIE_FILE_CACHE and Path(_COOKIE_FILE_CACHE).is_file():
-        return _COOKIE_FILE_CACHE
-    fd, path = tempfile.mkstemp(prefix="snapdragon-ytdlp-", suffix=".cookies")
-    try:
-        os.fchmod(fd, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as cookie_file:
-            cookie_file.write(cookie_content)
-        _COOKIE_FILE_CACHE = path
-        atexit.register(lambda: Path(path).unlink(missing_ok=True))
-        return path
-    except Exception:
-        try:
-            os.close(fd)
-        except OSError:
-            pass
-        Path(path).unlink(missing_ok=True)
-        raise
 YOUTUBE_USER_AGENTS = {
     "mweb": (
         "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 "
@@ -367,11 +369,7 @@ def extract(
     authorization: str | None = Header(default=None),
 ):
     _check_auth(x_api_key, authorization)
-    raise HTTPException(
-        status_code=410,
-        detail="Server-side extraction is disabled. Resolve media URLs on-device and use /download-url only for non-IP-bound media.",
-    )
-    media_url = _validate_media_url(url)
+    media_url = _validate_youtube_page_url(url)
     future = executor.submit(_extract, media_url)
     try:
         result = future.result(timeout=110)
@@ -401,11 +399,7 @@ def download_video(
     authorization: str | None = Header(default=None),
 ):
     _check_auth(x_api_key, authorization)
-    raise HTTPException(
-        status_code=410,
-        detail="Server-side downloads are disabled. Use the on-device downloader or /download-url for non-IP-bound media.",
-    )
-    media_url = _validate_media_url(url)
+    media_url = _validate_youtube_page_url(url)
     if not QUALITY_RE.fullmatch(quality):
         raise HTTPException(status_code=400, detail="Unsupported quality")
     return _file_response(media_url, quality, False)
@@ -418,11 +412,7 @@ def download_audio(
     authorization: str | None = Header(default=None),
 ):
     _check_auth(x_api_key, authorization)
-    raise HTTPException(
-        status_code=410,
-        detail="Server-side audio extraction is disabled. Use the on-device extractor.",
-    )
-    media_url = _validate_media_url(url)
+    media_url = _validate_youtube_page_url(url)
     return _file_response(media_url, None, True)
 
 

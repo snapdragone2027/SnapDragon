@@ -74,6 +74,7 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/health" | jq -e '.status == "ok"' >/dev/null
+          curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "https://video-extractor-2027-production.up.railway.app/health" | jq -e '.status == "ok" and .wpc_pot_provider_installed == true and .chromium_available == true and .javascript_runtime == true' >/dev/null
           curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/config" | jq -e --arg base "$SNAPDRAGON_API_BASE_URL" '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and .api_base_url == $base and .endpoints.video_download_url == "/api/app/video/download-url" and .capabilities.video_stream_proxy == true' >/dev/null
           curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/release" | jq -e '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and (.version | test("^v[0-9]+$")) and (.apk_url | startswith("https://github.com/xo6000/SnapDragon-Releases/releases/download/"))' >/dev/null
           for placement in NATIVE_MYFILE_ALL_PLAY_LIST NATIVE_BROWSER_BANNER NATIVE_YOUTUBE_DETAILS_TOP_BANNER NATIVE_YOUTUBE_DETAILS_BANNER SEARCH_VIDEO_RESULT START_DOWNLOAD_INTERSTITIAL my_files_banner browser_banner download_start download_complete choose_format splash_launch youtube_details_top_banner banner_video_info interstitial_launch phone_boost_interstitial clean_interstitial battery_saver_interstitial play_list youtube_feedstream youtube_details_banner my_file_task download_outside_reward audio_preview batch_download_reward hot_splash; do
@@ -144,6 +145,68 @@ jobs:
           PY
           echo "Cloudflare health and Admin-owned ad placements verified. Direct-media relay result is reported by the bounded probe above."
 
+      # Final-release gate: exercise real YouTube metadata and Railway-hosted media streams.
+      # The server keeps the original page URL and never sends IP-bound googlevideo URLs to Android.
+      - name: Verify live YouTube fallback, MP4 stream, and MP3 stream
+        env:
+          SNAPDRAGON_API_BASE_URL: https://snapdragon.bbtt77290.workers.dev
+          MEDIA_URL: https://youtu.be/w8KL6gjW09E?si=3jagZyMNzY7GLRUC
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from urllib.error import HTTPError
+          from urllib.parse import quote
+          from urllib.request import Request, urlopen
+
+          base = os.environ["SNAPDRAGON_API_BASE_URL"].rstrip("/")
+          media_url = os.environ["MEDIA_URL"]
+          headers = {
+              "User-Agent": "SnapDragonFinalReleaseSmoke/1.0",
+              "Accept": "application/json, video/mp4, audio/mpeg, */*",
+          }
+
+          def request(url, extra_headers=None, timeout=900):
+              request_headers = dict(headers)
+              if extra_headers:
+                  request_headers.update(extra_headers)
+              return urlopen(Request(url, headers=request_headers), timeout=timeout)
+
+          metadata_url = base + "/api/app/video/extract?url=" + quote(media_url, safe="")
+          with request(metadata_url, timeout=180) as response:
+              payload = json.loads(response.read().decode("utf-8"))
+              if response.status != 200:
+                  raise SystemExit(f"YouTube fallback metadata returned HTTP {response.status}")
+          formats = payload.get("formats") or []
+          if not formats:
+              raise SystemExit("YouTube fallback returned no video formats")
+          audio_url = payload.get("audio_url", "")
+          if not audio_url.startswith(base + "/api/app/video/audio?"):
+              raise SystemExit("YouTube fallback returned an invalid audio stream URL")
+          chosen = next((item for item in formats if item.get("quality") == "360p"), formats[-1])
+          video_url = chosen.get("url", "")
+          if not video_url.startswith(base + "/api/app/video/download?"):
+              raise SystemExit("YouTube fallback returned an invalid MP4 stream URL")
+          print("YouTube fallback metadata passed; title:", payload.get("title"))
+          print("Video quality selected:", chosen.get("quality"))
+
+          for label, url, expected_type in (
+              ("MP4", video_url, "video/mp4"),
+              ("MP3", audio_url, "audio/mpeg"),
+          ):
+              with request(url, {"Range": "bytes=0-1023"}, timeout=900) as response:
+                  data = response.read(1024)
+                  content_type = response.headers.get("Content-Type", "").lower()
+                  if response.status not in (200, 206):
+                      raise SystemExit(f"{label} stream returned HTTP {response.status}")
+                  if not content_type.startswith(expected_type):
+                      raise SystemExit(f"{label} stream returned unexpected content-type {content_type}")
+                  if not data:
+                      raise SystemExit(f"{label} stream returned an empty body")
+                  print(f"{label} stream passed: HTTP {response.status}, {content_type}, {len(data)} bytes")
+          print("PASS: native-fallback backend is ready for final APK publication.")
+          PY
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -201,31 +264,44 @@ jobs:
       - name: Hard-gate retired ad SDK network calls
         run: python3 scripts/audit-legacy-ad-call-sites.py apk_work
 
-      - name: Verify native extraction and direct-URL relay hook
+      - name: Verify native-first Railway fallback and selected-format relay
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
+          import re
           root = Path("apk_work")
-          candidates = list(root.glob("smali*/o/fvb.smali"))
-          if len(candidates) != 1:
-              raise SystemExit(f"Expected exactly one o/fvb.smali, found {len(candidates)}")
-          source = candidates[0].read_text(encoding="utf-8")
-          start = source.find(".method public static x1(")
-          if start < 0:
+          download_classes = list(root.glob("smali*/o/fvb.smali"))
+          callback_classes = list(root.glob("smali*/o/ik0.smali"))
+          extractor_classes = list(root.glob("smali*/**/BaseVideoUrlExtractor.smali"))
+          if len(download_classes) != 1 or len(callback_classes) != 1 or len(extractor_classes) != 1:
+              raise SystemExit("Expected unique fvb, ik0 and BaseVideoUrlExtractor Smali classes")
+          download = download_classes[0].read_text(encoding="utf-8")
+          callback = callback_classes[0].read_text(encoding="utf-8")
+          base = extractor_classes[0].read_text(encoding="utf-8")
+          start = download.find(".method public static x1(")
+          end = download.find("\n.end method", start)
+          if start < 0 or end < 0:
               raise SystemExit("Phoenix x1(VideoInfo, Format, boolean) was not found")
-          end = source.find("\n.end method", start)
-          if end < 0:
-              raise SystemExit("Phoenix x1 method is unterminated")
-          method = source[start:end]
+          method = download[start:end]
           for token in ("getDownloadUrl()Ljava/lang/String;", "proxyDownloadUrlIfAvailable", "setDownloadUrl(Ljava/lang/String;)V"):
               if token not in method:
-                  raise SystemExit("Missing direct URL relay hook component: " + token)
+                  raise SystemExit("Missing selected-format relay hook: " + token)
+          if "NATIVE_RAILWAY_FALLBACK" not in callback:
+              raise SystemExit("Native ExtractResult failure callback is not wired to Railway")
+          for token in ("extractVideoInfoJson(Ljava/lang/String;)", "VideoInfo;->fromJson(Lorg/json/JSONObject;)", "onNext(Ljava/lang/Object;)V", "onCompleted()V"):
+              if token not in callback:
+                  raise SystemExit("Missing native-failure fallback callback component: " + token)
+          if "Lo/ik0;-><init>(Lo/dma;Ljava/lang/String;)V" not in base:
+              raise SystemExit("Native ExtractorRequest URL is not passed to fallback callback")
+          if "extractVideoInfoJson" not in base or "NATIVE_RAILWAY_FALLBACK" not in base:
+              raise SystemExit("Null/invalid native VideoInfo path is not wired to Railway fallback")
           for path in root.glob("smali*/**/*.smali"):
-              if "Lcom/snapdragon/extractor/RailwayVideoExtractor;->extract(" in path.read_text(encoding="utf-8", errors="replace"):
-                  raise SystemExit("App Smali calls Railway page extraction; native on-device extraction must remain primary")
-          print("Phoenix native extraction remains primary; only its selected direct Format URL is relayed.")
+              text = path.read_text(encoding="utf-8", errors="replace")
+              if "Lcom/snapdragon/extractor/RailwayVideoExtractor;->extract(" in text:
+                  raise SystemExit("Fallback must use the validated extractVideoInfo bridge, not direct unchecked calls")
+          print("Verified: Phoenix native extraction first; Railway is invoked only for native failure; selected-format relay remains separate.")
           PY
 
       - name: Verify customer identity, Admin ads client, and injected DEX
@@ -305,7 +381,7 @@ jobs:
           set -euo pipefail
           gh release create "$RELEASE_TAG" snapdragon_signed.apk --repo xo6000/SnapDragon-Releases \
             --title "SnapDragon $RELEASE_TAG" \
-            --notes "SnapDragon customer APK. Native on-device extraction selects direct media URLs; Railway relays only those URLs. Ads are served from SnapDragon Admin. Built from private repository workflow run $GITHUB_RUN_NUMBER."
+            --notes "SnapDragon customer APK. Native on-device extraction remains primary; Railway yt-dlp fallback runs only after native extraction failure and streams media through the SnapDragon Worker. Ads are served from SnapDragon Admin. Built from private repository workflow run $GITHUB_RUN_NUMBER."
           gh release view "$RELEASE_TAG" --repo xo6000/SnapDragon-Releases --json assets --jq '.assets[] | select(.name == "snapdragon_signed.apk") | .name' | grep -qx "snapdragon_signed.apk"
 
       - name: Publish release metadata to SnapDragon D1

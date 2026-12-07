@@ -223,6 +223,28 @@ public final class RailwayVideoExtractor {
 
 
     /**
+     * Invoke Railway only after Phoenix's native extractor has failed.
+     * The JSON is parsed into the original VideoInfo model by the APK Smali bridge,
+     * avoiding any compile-time dependency on classes already packaged in the APK.
+     */
+    public static String extractVideoInfoJson(String pageUrl) {
+        Log.i(TAG, "NATIVE_FALLBACK_ENTER pageUrlPresent=" + (pageUrl != null));
+        String json = extract(pageUrl);
+        if (json == null) {
+            Log.w(TAG, "NATIVE_FALLBACK_EMPTY; native extraction error remains authoritative");
+            return null;
+        }
+        try {
+            new JSONObject(json);
+            Log.i(TAG, "NATIVE_FALLBACK_JSON_READY length=" + json.length());
+            return json;
+        } catch (Exception e) {
+            Log.e(TAG, "NATIVE_FALLBACK_JSON_INVALID type=" + e.getClass().getSimpleName(), e);
+            return null;
+        }
+    }
+
+    /**
      * Converts a selected, already-extracted format URL into the Railway byte-stream
      * URL only when the relay endpoint is reachable. A null result deliberately leaves
      * Format.downloadUrl untouched so Phoenix downloads the original URL on-device.
