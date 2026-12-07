@@ -1,4 +1,7 @@
 import atexit
+import http.client
+import socket
+import ssl
 import ipaddress
 import logging
 import os
@@ -7,7 +10,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlsplit, urljoin
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from typing import Any
 
@@ -17,6 +20,7 @@ from yt_dlp.extractor import gen_extractor_classes
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper())
 logger = logging.getLogger("snapdragon.video_extractor")
 from fastapi import FastAPI, Header, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
@@ -407,3 +411,154 @@ def download_audio(
     _check_auth(x_api_key, authorization)
     media_url = _validate_media_url(url)
     return _file_response(media_url, None, True)
+
+
+# Direct-URL relay: this endpoint never invokes yt-dlp or contacts YouTube.
+# DNS is resolved and checked for public addresses, then the TCP socket is pinned
+# to the selected IP while TLS SNI/certificate verification use the original host.
+def _public_https_target(value: str):
+    if not value or len(value) > 4096:
+        raise HTTPException(status_code=400, detail="Invalid direct media URL")
+    try:
+        parsed = urlsplit(value)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        port = parsed.port
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid direct media URL") from exc
+    if (parsed.scheme.lower() != "https" or not host or parsed.username or parsed.password
+            or port not in (None, 443) or parsed.fragment):
+        raise HTTPException(status_code=400, detail="Only public HTTPS media URLs are accepted")
+    if host in {"localhost", "localhost.localdomain"} or host.endswith(
+            (".local", ".internal", ".localhost", ".test", ".invalid")):
+        raise HTTPException(status_code=400, detail="Private network URLs are not allowed")
+    try:
+        records = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise HTTPException(status_code=502, detail="Could not resolve media host") from exc
+    addresses = list(dict.fromkeys(record[4][0] for record in records))
+    if not addresses:
+        raise HTTPException(status_code=502, detail="Media host has no address")
+    parsed_ips = []
+    for address in addresses:
+        try:
+            ip = ipaddress.ip_address(address)
+        except ValueError as exc:
+            raise HTTPException(status_code=502, detail="Invalid media host address") from exc
+        if not ip.is_global:
+            raise HTTPException(status_code=400, detail="Private or reserved network URLs are not allowed")
+        parsed_ips.append(address)
+    return parsed, host, parsed_ips[0]
+
+
+class _PinnedMediaHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, host: str, ip: str, timeout: float = 30):
+        super().__init__(host, port=443, timeout=timeout, context=ssl.create_default_context())
+        self._pinned_ip = ip
+
+    def connect(self):
+        raw = socket.create_connection((self._pinned_ip, 443), self.timeout, self.source_address)
+        self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
+
+
+def _open_direct_media(url: str, incoming_headers: dict[str, str]):
+    current = url
+    for redirect_count in range(5):
+        parsed, host, pinned_ip = _public_https_target(current)
+        target = parsed.path or "/"
+        if parsed.query:
+            target += "?" + parsed.query
+        connection = _PinnedMediaHTTPSConnection(host, pinned_ip)
+        headers = {
+            "User-Agent": "SnapDragon/1.0 media-relay",
+            "Accept": "*/*",
+            "Accept-Encoding": "identity",
+            "Connection": "close",
+        }
+        if "range" in incoming_headers:
+            headers["Range"] = incoming_headers["range"]
+        if "if-range" in incoming_headers:
+            headers["If-Range"] = incoming_headers["if-range"]
+        try:
+            connection.request("GET", target, headers=headers)
+            response = connection.getresponse()
+        except Exception:
+            connection.close()
+            raise HTTPException(status_code=502, detail="Could not open direct media URL")
+        if response.status in (301, 302, 303, 307, 308):
+            location = response.getheader("Location")
+            response.read()
+            connection.close()
+            if not location or redirect_count == 4:
+                raise HTTPException(status_code=502, detail="Media redirect limit exceeded")
+            current = urljoin(current, location)
+            continue
+        if response.status not in (200, 206):
+            status = response.status
+            response.read()
+            connection.close()
+            raise HTTPException(status_code=502, detail=f"Media host returned HTTP {status}")
+        length = response.getheader("Content-Length")
+        if length:
+            try:
+                if int(length) < 0 or int(length) > 8 * 1024 * 1024 * 1024:
+                    response.read()
+                    connection.close()
+                    raise HTTPException(status_code=413, detail="Media file exceeds the allowed size")
+            except ValueError:
+                response.read()
+                connection.close()
+                raise HTTPException(status_code=502, detail="Invalid upstream content length")
+        return connection, response
+    raise HTTPException(status_code=502, detail="Media redirect limit exceeded")
+
+
+class DirectUrlDownloadBody(BaseModel):
+    url: str = Field(min_length=10, max_length=4096)
+
+
+@app.post("/download-url")
+def download_direct_url(
+    payload: DirectUrlDownloadBody,
+    request: Request,
+    x_api_key: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+):
+    """Stream an already-resolved media URL; does not perform metadata extraction."""
+    _check_auth(x_api_key, authorization)
+    connection, upstream = _open_direct_media(
+        payload.url,
+        {
+            "range": request.headers.get("range", ""),
+            "if-range": request.headers.get("if-range", ""),
+        },
+    )
+    media_type = upstream.getheader("Content-Type", "application/octet-stream").split(";", 1)[0]
+    if not (media_type.startswith("video/") or media_type.startswith("audio/")
+            or media_type in {"application/octet-stream", "application/mp4", "application/vnd.apple.mpegurl"}):
+        upstream.read()
+        connection.close()
+        raise HTTPException(status_code=415, detail="Upstream response is not a media stream")
+    headers = {"Accept-Ranges": upstream.getheader("Accept-Ranges", "bytes"),
+               "Cache-Control": "no-store"}
+    for name in ("Content-Length", "Content-Range"):
+        value = upstream.getheader(name)
+        if value:
+            headers[name] = value
+    filename = "snapdragon-download"
+    suffix = Path(urlsplit(payload.url).path).suffix.lower()
+    if re.fullmatch(r"\.[a-z0-9]{1,8}", suffix):
+        filename += suffix
+    headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+
+    def stream():
+        try:
+            while True:
+                chunk = upstream.read(64 * 1024)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            connection.close()
+
+    return StreamingResponse(stream(), status_code=upstream.status,
+                             media_type=media_type, headers=headers)
