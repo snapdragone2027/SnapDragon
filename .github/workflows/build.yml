@@ -147,7 +147,10 @@ jobs:
             | grep -v "snapdragon\.bbtt77290" \
             > "$audit_file" 2>/dev/null || true
           echo "=== Matching lines: $(wc -l < "$audit_file") ==="
-          head -40 "$audit_file" || true
+          cat "$audit_file" || true
+
+      - name: Trace retained legacy ad call sites
+        run: python3 scripts/audit-legacy-ad-call-sites.py apk_work | tee legacy_ad_call_audit.txt
 
       - name: Audit About page SnapTube content
         shell: bash
