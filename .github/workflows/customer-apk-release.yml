@@ -104,6 +104,7 @@ jobs:
           assert "loadLegacyAdView(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/String;)V" in ad_patch
           assert "ChooseFormatAdRewardViewBinder" not in ad_patch, "Native format-selection callback must remain untouched so downloads cannot wait on an ad"
           assert '"choose_format"' not in admin_screen, "Unsupported rewarded choose-format slot must not be exposed in Admin"
+          assert 'Regex("[A-Za-z0-9_-]{1,40}")' in admin_screen, "Admin edit flow must preserve canonical uppercase placement IDs"
           assert '".method public final e2()V"' in ad_patch and "iput-boolean v0, p0, Lcom/snaptube/premium/activity/ExploreActivity;->z:Z" in ad_patch, "Start-download ad hook must preserve the original ExploreActivity.e2() body"
           assert "iput-boolean v0, p0, Lcom/snaptube/premium/activity/ExploreActivity;->z:Z" in ad_patch, "Original start-download guard must remain intact"
           assert "invoke-static {v1, v0, p1}" not in ad_patch
