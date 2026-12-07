@@ -159,13 +159,13 @@ jobs:
           test -d apk_work/res || { echo "::error::apk_work/res is missing after Apktool decompilation"; exit 1; }
           {
             echo "=== Files containing SnapTube domains ==="
-            grep -r "snaptube\\|snaptubeapp\\|www.snaptube" apk_work/res --include="*.xml" -l | head -20 || true
+            grep -r "snaptube\\|snaptubeapp\\|www.snaptube" apk_work/res --include="*.xml" -l || true
             echo
             echo "=== About and website-related resource strings ==="
-            grep -r "about_us\\|about_page\\|home_page_url\\|official_website" apk_work/res --include="*.xml" | head -30 || true
+            grep -r "about_us\\|about_page\\|home_page_url\\|official_website" apk_work/res --include="*.xml" || true
             echo
             echo "=== SnapTube URL values ==="
-            grep -r "https://www.snaptube\\|http://www.snaptube\\|snaptubeapp.com" apk_work/res --include="*.xml" | head -20 || true
+            grep -r "https://www.snaptube\\|http://www.snaptube\\|snaptubeapp.com" apk_work/res --include="*.xml" || true
           } | tee about_page_audit.txt
       - name: Inventory URLs from decompiled APK
         shell: bash
