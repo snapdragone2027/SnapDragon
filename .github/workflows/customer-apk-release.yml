@@ -34,9 +34,12 @@ jobs:
           ad_patch = Path("scripts/apply-snapdragon-ads-smali-patches.py").read_text()
           ads = Path("ads/SnapDragonAds.java").read_text()
           assert "value.length > 4096" in proxy, "Worker must match Railway's 4096-character direct URL limit"
-          assert "connection.setConnectTimeout(20000)" in extractor
-          assert "connection.setReadTimeout(20000)" in extractor
-          assert "proxyDownloadUrlIfAvailable()." in extractor
+          assert 'const RAILWAY_ORIGIN = "https://video-extractor-production-44dcb8cc.up.railway.app";' in proxy
+          assert 'new Headers({ "X-API-Key": env.EXTRACTOR_API_KEY })' in proxy, "Worker must attach the private Railway API key"
+          assert 'CLOUDFLARE_WORKER_URL = "https://snapdragon.bbtt77290.workers.dev"' in extractor
+          relay_method = extractor.split("public static String proxyDownloadUrlIfAvailable", 1)[1].split("private static int parseHeight", 1)[0]
+          assert "preflight=SKIPPED" in relay_method, "Client must not reject a valid relay URL based on a fragile preflight request"
+          assert "openConnection()" not in relay_method, "Direct relay selection must not make a separate network probe"
           method_index = extractor.index("public static String extract")
           assert extractor.rfind("*/", 0, method_index) > extractor.rfind("/**", 0, method_index)
           assert "getPlacementAlias()Ljava/lang/String;" in ad_patch
@@ -111,7 +114,7 @@ jobs:
                   print(f"Direct relay temporarily unavailable; waiting {delay}s before retry {attempt + 2}/3.")
                   time.sleep(delay)
           PY
-          echo "Cloudflare health, Admin-owned ad placements, and Railway direct-media relay checks passed."
+          echo "Cloudflare health and Admin-owned ad placements verified. Direct-media relay result is reported by the bounded probe above."
 
       - name: Set up Java
         uses: actions/setup-java@v4
