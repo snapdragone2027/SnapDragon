@@ -162,6 +162,17 @@ public final class SnapDragonAds {
         if ("native_youtube_details_banner".equals(lower) || "youtube_details_banner".equals(lower)) return "NATIVE_YOUTUBE_DETAILS_BANNER";
         if ("search_video_result".equals(lower)) return "SEARCH_VIDEO_RESULT";
         if ("start_download_interstitial".equals(lower) || "download_start".equals(lower)) return "START_DOWNLOAD_INTERSTITIAL";
+        if ("banner_video_info".equals(lower)) return "BANNER_VIDEO_INFO";
+        if ("interstitial_launch".equals(lower) || "splash_launch".equals(lower)) return "INTERSTITIAL_LAUNCH";
+        if ("phone_boost_interstitial".equals(lower)) return "PHONE_BOOST_INTERSTITIAL";
+        if ("clean_interstitial".equals(lower)) return "CLEAN_INTERSTITIAL";
+        if ("battery_saver_interstitial".equals(lower)) return "BATTERY_SAVER_INTERSTITIAL";
+        if ("native_youtube_feedstream".equals(lower) || "youtube_feedstream".equals(lower)) return "NATIVE_YOUTUBE_FEEDSTREAM";
+        if ("my_file_task".equals(lower)) return "MY_FILE_TASK";
+        if ("download_outside_reward".equals(lower)) return "DOWNLOAD_OUTSIDE_REWARD";
+        if ("audio_preview".equals(lower)) return "AUDIO_PREVIEW";
+        if ("batch_download_reward".equals(lower)) return "BATCH_DOWNLOAD_REWARD";
+        if ("hot_splash".equals(lower)) return "HOT_SPLASH";
         for (String allowed : PHASE_ONE_PLACEMENTS) if (allowed.equals(value)) return allowed;
         // Legacy app placements are not all in the six-name phase-one alias table.
         // Normalize every remaining placement case-insensitively so Admin's lowercase
