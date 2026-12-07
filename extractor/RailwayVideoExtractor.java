@@ -224,13 +224,23 @@ public final class RailwayVideoExtractor {
      * Format.downloadUrl untouched so Phoenix downloads the original URL on-device.
      */
     public static String proxyDownloadUrlIfAvailable(String directUrl) {
-        if (directUrl == null || !directUrl.startsWith("https://")) {
-            Log.w(TAG, "LOCAL_FALLBACK reason=INVALID_DIRECT_URL");
+        Log.i(TAG, "PROXY_CHECK_ENTER directUrlPresent=" + (directUrl != null)
+                + " directUrlLength=" + (directUrl == null ? 0 : directUrl.length()));
+        if (directUrl == null) {
+            Log.w(TAG, "PROXY_CHECK_RETURN_NULL reason=NULL_DIRECT_URL");
             return null;
         }
+        if (!directUrl.startsWith("https://")) {
+            Log.w(TAG, "PROXY_CHECK_RETURN_NULL reason=NON_HTTPS_DIRECT_URL");
+            return null;
+        }
+
         HttpURLConnection connection = null;
+        String stage = "BUILD_PROXY_URL";
         try {
             String proxyUrl = DIRECT_DOWNLOAD_PREFIX + URLEncoder.encode(directUrl, "UTF-8");
+            Log.d(TAG, "PROXY_CHECK_REQUEST endpoint=/api/app/video/download-url method=GET rangeProbe=bytes=0-0");
+            stage = "OPEN_CONNECTION";
             connection = (HttpURLConnection) new URL(proxyUrl).openConnection();
             connection.setRequestMethod("GET");
             connection.setConnectTimeout(8000);
@@ -239,19 +249,30 @@ public final class RailwayVideoExtractor {
             connection.setInstanceFollowRedirects(false);
             connection.setRequestProperty("Range", "bytes=0-0");
             connection.setRequestProperty("Accept", "*/*");
+
+            stage = "READ_HTTP_RESPONSE";
             int status = connection.getResponseCode();
             String type = connection.getContentType();
+            boolean acceptedType = type != null && (type.startsWith("video/")
+                    || type.startsWith("audio/") || type.startsWith("application/octet-stream")
+                    || type.startsWith("application/mp4"));
+            Log.i(TAG, "PROXY_CHECK_RESPONSE status=" + status
+                    + " contentType=" + safeText(type) + " acceptedType=" + acceptedType);
+
             if ((status == HttpURLConnection.HTTP_OK || status == HttpURLConnection.HTTP_PARTIAL)
-                    && type != null && (type.startsWith("video/") || type.startsWith("audio/")
-                    || type.startsWith("application/octet-stream") || type.startsWith("application/mp4"))) {
-                Log.i(TAG, "RAILWAY_DIRECT_URL_READY status=" + status + "; native download engine will stream selected format");
+                    && acceptedType) {
+                Log.i(TAG, "PROXY_CHECK_RETURN_PROXY_URL status=" + status
+                        + " result=READY; direct URL omitted");
                 return proxyUrl;
             }
-            Log.w(TAG, "LOCAL_FALLBACK reason=RAILWAY_RELAY_REJECTED status=" + status);
+
+            Log.w(TAG, "PROXY_CHECK_RETURN_NULL reason=RELAY_REJECTED status=" + status
+                    + " contentType=" + safeText(type) + " acceptedType=" + acceptedType);
             return null;
         } catch (Exception e) {
-            Log.w(TAG, "LOCAL_FALLBACK reason=RAILWAY_RELAY_UNAVAILABLE exception="
-                    + e.getClass().getSimpleName());
+            Log.w(TAG, "PROXY_CHECK_RETURN_NULL reason=EXCEPTION stage=" + stage
+                    + " exception=" + e.getClass().getSimpleName()
+                    + " message=" + safeText(e.getMessage()));
             return null;
         } finally {
             if (connection != null) connection.disconnect();
