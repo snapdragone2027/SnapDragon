@@ -1,4 +1,5 @@
 import http.client
+import importlib.util
 import socket
 import ssl
 import ipaddress
@@ -87,6 +88,8 @@ def health():
         "ffmpeg": _ffmpeg_available(),
         "yt_dlp_version": yt_dlp.version.__version__,
         "javascript_runtime": shutil.which("deno") is not None,
+        "chromium_available": shutil.which("chromium") is not None,
+        "wpc_pot_provider_installed": importlib.util.find_spec("yt_dlp_plugins.extractor.getpot_wpc") is not None,
     }
 
 
