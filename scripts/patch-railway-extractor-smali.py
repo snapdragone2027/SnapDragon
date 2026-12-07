@@ -118,7 +118,9 @@ if "NATIVE_RAILWAY_FALLBACK" not in ik:
 .end method"""
     if old_ctor not in ik:
         raise SystemExit("Unexpected o/ik0 constructor; refusing unsafe native fallback patch")
-    ik = ik.replace(old_ctor, new_ctor, 1)
+    # Preserve the original one-argument constructor for any legacy call sites.
+    # Only BaseVideoUrlExtractor.u() uses the new URL-carrying overload.
+    ik = ik.replace(old_ctor, old_ctor + "\\n\\n" + new_ctor, 1)
     callback_pattern = re.compile(
         r"(?ms)^\.method public final a\(Lcom/snaptube/extractor/pluginlib/models/ExtractResult;\)V\s+"
         r"\.locals \d+.*?^\.end method"
