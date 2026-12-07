@@ -1,0 +1,75 @@
+name: Inspect native YouTube extraction call sites
+
+on:
+  push:
+    branches: [inspect-youtube-native-fallback]
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Assemble and verify original APK
+        run: |
+          set -euo pipefail
+          cat base.apk.part0 base.apk.part1 base.apk.part2 > base.apk
+          test "$(wc -c < base.apk | tr -d ' ')" = "30413522"
+          echo "006e19f4362a488a801ae782548bcb3716da37ca644c3e218764a90a59bad251  base.apk" | sha256sum -c -
+      - name: Decode original APK
+        run: |
+          wget -q https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -O apktool.jar
+          java -jar apktool.jar d base.apk -o decoded -f
+      - name: Map native extraction call sites
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("decoded")
+          paths = sorted(root.glob("smali*/**/*.smali"))
+          needles = ("BaseVideoUrlExtractor", "MultiContentUIFragment", "StartDownloadEvent",
+                     "VideoInfo;", "VideoInfo)", "VideoInfo,", "getDownloadUrl",
+                     "setDownloadUrl", "extractVideo", "extractUrl", "UrlExtractor")
+          report = []
+          seen = set()
+          for path in paths:
+              try:
+                  lines = path.read_text(encoding="utf-8").splitlines()
+              except (UnicodeDecodeError, OSError):
+                  continue
+              i = 0
+              while i < len(lines):
+                  if not lines[i].startswith(".method "):
+                      i += 1
+                      continue
+                  start = i
+                  end = next((j for j in range(i+1, len(lines)) if lines[j].startswith(".end method")), min(len(lines)-1, i+220))
+                  block = lines[start:end+1]
+                  if any(n in line for line in block for n in needles):
+                      key = (str(path), start)
+                      if key not in seen:
+                          seen.add(key)
+                          report.append(f"### {path.relative_to(root)}:{start+1}\n" +
+                                         "\n".join(f"{k+1}: {v}" for k,v in enumerate(block,start)) + "\n")
+                  i = end + 1
+          out = Path("native-extraction-call-sites.txt")
+          out.write_text("\n\n".join(report), encoding="utf-8")
+          print(f"Decoded {len(paths)} Smali files; captured {len(report)} candidate methods.")
+          print(f"Report bytes: {out.stat().st_size}")
+          print("\n".join(report[:10])[:18000])
+          if not report:
+              raise SystemExit("No candidate native extraction methods found.")
+          PY
+      - name: Upload Smali call-site report
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-youtube-extraction-call-sites
+          path: native-extraction-call-sites.txt
+          if-no-files-found: error
+          retention-days: 3
