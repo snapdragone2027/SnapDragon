@@ -20,6 +20,7 @@ concurrency:
 
 jobs:
   release-admin:
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[admin-publish]') }}
     name: Build and publish signed Admin APK
     runs-on: ubuntu-latest
     timeout-minutes: 35

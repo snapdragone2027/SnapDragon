@@ -143,8 +143,8 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
             }
             Text(when { inviteMode -> "تفعيل دعوة الأدمن"; setupMode -> "تهيئة حساب المالك لأول مرة"; pinSetupMode -> "إعداد رمز الدخول الثابت"; resetMode -> "تغيير كلمة سر حساب المالك"; recoveryMode -> "استرداد حساب الأدمن"; else -> "مرحبًا بعودتك" }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(when { inviteMode -> "أدخل رمز الدعوة الذي أنشأه أدمن حالي، ثم اختر كلمة مرور ورمز PIN خاصين بك."; setupMode -> "أنشئ حساب المالك المحمي"; pinSetupMode -> "اختر رمزًا ثابتًا من 6 أرقام"; resetMode -> "تحديث بيانات الوصول"; recoveryMode -> "تسجيل جهاز موثوق جديد"; else -> "سجّل الدخول إلى منصة SnapDragon الإدارية" }, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF66758C))
-            OutlinedTextField(value = email, onValueChange = { email = it.trim() }, modifier = Modifier.fillMaxWidth(), label = { Text("البريد الإلكتروني") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), enabled = !busy)
-            OutlinedTextField(value = password, onValueChange = { password = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text(if (resetMode) "كلمة المرور الجديدة" else "كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
+            OutlinedTextField(value = email, onValueChange = { email = it.trim(); preparation = null; totp = "" }, modifier = Modifier.fillMaxWidth(), label = { Text("البريد الإلكتروني") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), enabled = !busy)
+            OutlinedTextField(value = password, onValueChange = { password = it; preparation = null; totp = "" }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text(if (resetMode) "كلمة المرور الجديدة" else "كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
             if (setupMode || resetMode || inviteMode) {
                 OutlinedTextField(value = confirmPassword, onValueChange = { confirmPassword = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("تأكيد كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
                 if (setupMode) OutlinedTextField(value = bootstrapSecret, onValueChange = { bootstrapSecret = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز التهيئة السري من Cloudflare") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
@@ -155,11 +155,11 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
             }
             if (pinSetupMode) OutlinedTextField(value = bootstrapSecret, onValueChange = { bootstrapSecret = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز التهيئة السري من Cloudflare") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
             if (setupMode || pinSetupMode || inviteMode) {
-                OutlinedTextField(value = pin, onValueChange = { pin = it.filter { digit -> digit in '0'..'9' }.take(6) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("اختر رمز الدخول الثابت (6 أرقام)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), visualTransformation = PasswordVisualTransformation(), enabled = !busy)
+                OutlinedTextField(value = pin, onValueChange = { pin = it.filter { digit -> digit in '0'..'9' }.take(6); preparation = null; totp = "" }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("اختر رمز الدخول الثابت (6 أرقام)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), visualTransformation = PasswordVisualTransformation(), enabled = !busy)
                 OutlinedTextField(value = confirmPin, onValueChange = { confirmPin = it.filter(Char::isDigit).take(6) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("تأكيد رمز الدخول") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), visualTransformation = PasswordVisualTransformation(), enabled = !busy)
             }
             if (!setupMode && !pinSetupMode && !resetMode && !recoveryMode && !inviteMode) {
-                OutlinedTextField(value = pin, onValueChange = { pin = it.filter(Char::isDigit).take(6) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز الدخول الثابت (6 أرقام)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), visualTransformation = PasswordVisualTransformation(), enabled = !busy)
+                OutlinedTextField(value = pin, onValueChange = { pin = it.filter(Char::isDigit).take(6); preparation = null; totp = "" }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز الدخول الثابت (6 أرقام)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), visualTransformation = PasswordVisualTransformation(), enabled = !busy)
             }
             if (recoveryMode && recoveryPreparation == null) {
                 OutlinedTextField(value = recoveryCode, onValueChange = { recoveryCode = it.trim() }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("رمز الاسترداد") }, singleLine = true, enabled = !busy)
@@ -194,17 +194,15 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
                             require(pin.length == 6 && pin == confirmPin) { "تأكد من تطابق رمز الدخول المكوّن من 6 أرقام." }
                             api.bootstrapOwner(email, password, bootstrapSecret)
                             api.setupOwnerPin(email, password, bootstrapSecret, pin)
-                            val pending = api.prepareLogin(context, email, password, pin)
-                            onAuthenticated(api.finishLogin(context, pending, pin))
+                            preparation = api.prepareLogin(context, email, password, pin)
                             bootstrapSecret = ""; confirmPassword = ""; confirmPin = ""; setupMode = false
-                            message = "تم إنشاء حساب المالك وإعداد رمز الدخول الثابت."
+                            message = "تم إنشاء الحساب. أضف مفتاح المصادقة إلى تطبيق Authenticator ثم أدخل الرمز الحالي لإكمال الحماية."
                         } else if (pinSetupMode) {
                             require(pin.length == 6 && pin == confirmPin) { "تأكد من تطابق رمز الدخول المكوّن من 6 أرقام." }
                             api.setupOwnerPin(email, password, bootstrapSecret, pin)
-                            val pending = api.prepareLogin(context, email, password, pin)
-                            onAuthenticated(api.finishLogin(context, pending, pin))
+                            preparation = api.prepareLogin(context, email, password, pin)
                             bootstrapSecret = ""; confirmPin = ""; pinSetupMode = false
-                            message = "تم إعداد رمز الدخول الثابت والتحقق منه على الخادم."
+                            message = "تم إعداد رمز الدخول. أكمل الآن تفعيل المصادقة الثنائية على هذا الجهاز."
                         } else if (recoveryMode) {
                             if (recoveryPreparation == null) {
                                 recoveryPreparation = api.beginRecovery(email, password, recoveryCode, context)
@@ -212,15 +210,19 @@ private fun AdminLoginScreen(onAuthenticated: (AdminAuthApi.Credentials) -> Unit
                             } else {
                                 onAuthenticated(api.finishRecovery(recoveryPreparation!!, totp))
                             }
+                        } else if (preparation == null) {
+                            preparation = api.prepareLogin(context, email, password, pin)
+                            message = if (preparation?.provisioningUri != null)
+                                "امسح رمز المصادقة أو أدخل المفتاح الظاهر، ثم اكتب الرمز المكوّن من 6 أرقام."
+                            else "أدخل رمز المصادقة الحالي لإكمال تسجيل الدخول الآمن."
                         } else {
-                            val pending = api.prepareLogin(context, email, password, pin)
-                            onAuthenticated(api.finishLogin(context, pending, pin))
+                            onAuthenticated(api.finishLogin(context, preparation!!, totp))
                         }
                     } catch (error: Exception) { message = error.message ?: "تعذر إكمال التحقق. راجع البيانات وحاول مرة أخرى." }
                     finally { busy = false }
                 }
-            }, modifier = Modifier.fillMaxWidth().padding(top = 18.dp), enabled = !busy && email.contains("@") && password.isNotEmpty() && (!setupMode || (bootstrapSecret.length >= 32 && confirmPassword == password && password.length >= 12 && pin.length == 6 && pin == confirmPin)) && (!inviteMode || (inviteToken.length >= 40 && confirmPassword == password && password.length >= 12 && pin.length == 6 && pin == confirmPin)) && (!pinSetupMode || (bootstrapSecret.length >= 32 && pin.length == 6 && pin == confirmPin)) && (!resetMode || (resetSecret.length >= 32 && confirmPassword == password && password.length >= 12)) && (!recoveryMode || recoveryPreparation != null || recoveryCode.isNotBlank()) && ((setupMode || pinSetupMode || resetMode) || (recoveryMode && recoveryPreparation == null) || (recoveryMode && totp.length == 6) || (!recoveryMode && pin.length == 6))) {
-                if (busy) CircularProgressIndicator() else Text(when { inviteMode -> "تفعيل دعوة الأدمن"; setupMode -> "إنشاء حساب المالك"; pinSetupMode -> "حفظ رمز الدخول الثابت"; resetMode -> "تغيير كلمة السر"; recoveryMode && recoveryPreparation != null -> "تأكيد الاسترداد"; recoveryMode -> "التحقق من رمز الاسترداد"; else -> "تسجيل الدخول" })
+            }, modifier = Modifier.fillMaxWidth().padding(top = 18.dp), enabled = !busy && email.contains("@") && password.isNotEmpty() && (!setupMode || (bootstrapSecret.length >= 32 && confirmPassword == password && password.length >= 12 && pin.length == 6 && pin == confirmPin)) && (!inviteMode || (inviteToken.length >= 40 && confirmPassword == password && password.length >= 12 && pin.length == 6 && pin == confirmPin)) && (!pinSetupMode || (bootstrapSecret.length >= 32 && pin.length == 6 && pin == confirmPin)) && (!resetMode || (resetSecret.length >= 32 && confirmPassword == password && password.length >= 12)) && (!recoveryMode || recoveryPreparation != null || recoveryCode.isNotBlank()) && ((setupMode || pinSetupMode || resetMode) || (recoveryMode && recoveryPreparation == null) || (recoveryMode && totp.length == 6) || (!recoveryMode && pin.length == 6 && (preparation == null || totp.length == 6)))) {
+                if (busy) CircularProgressIndicator() else Text(when { inviteMode -> "تفعيل دعوة الأدمن"; setupMode -> "إنشاء حساب المالك"; pinSetupMode -> "حفظ رمز الدخول الثابت"; resetMode -> "تغيير كلمة السر"; recoveryMode && recoveryPreparation != null -> "تأكيد الاسترداد"; recoveryMode -> "التحقق من رمز الاسترداد"; preparation != null -> "تأكيد رمز المصادقة"; else -> "تسجيل الدخول" })
             }
             if (!setupMode && !pinSetupMode && !recoveryMode && !resetMode && !inviteMode) {
                 TextButton(onClick = { inviteMode = true; setupMode = false; pinSetupMode = false; resetMode = false; recoveryMode = false; password = ""; confirmPassword = ""; pin = ""; confirmPin = ""; inviteToken = ""; message = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("لدي دعوة للانضمام كأدمن") }
