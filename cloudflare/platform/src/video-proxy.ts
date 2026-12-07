@@ -2,7 +2,6 @@ import type { Env } from "./index";
 import { sha256Hex } from "./auth-crypto";
 
 // The Railway credential is only attached by this Worker; never forward client-supplied credentials.
-const RAILWAY_ORIGIN = "https://video-extractor-2027-production.up.railway.app";
 const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 const QUALITY_RE = /^(144|240|360|480|720|1080|1440|2160)p$/;
 const RATE_LIMIT = 30;
@@ -84,11 +83,15 @@ function upstreamError(status: number): Response {
 
 async function callExtractor(path: string, env: Env, request?: Request): Promise<Response> {
   if (!env.EXTRACTOR_API_KEY) return json({ error: "extractor_not_configured" }, 503);
+  const extractorOrigin = env.EXTRACTOR_URL?.trim().replace(/\\/+$/, "");
+  if (extractorOrigin !== "https://video-extractor-2027-production.up.railway.app") {
+    return json({ error: "extractor_url_not_configured" }, 503);
+  }
   const headers = new Headers({ "X-API-Key": env.EXTRACTOR_API_KEY });
   const range = request?.headers.get("Range");
   if (range) headers.set("Range", range);
   try {
-    return await fetch(`${RAILWAY_ORIGIN}${path}`, {
+    return await fetch(`${extractorOrigin}${path}`, {
       method: "GET",
       headers,
       redirect: "manual",
