@@ -29,8 +29,9 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
     )
 
     data class LoginPreparation(
-        val email: String, val password: String, val legacyToken: String, val deviceId: String,
+        val email: String, val password: String, val pin: String, val legacyToken: String, val deviceId: String,
         val mfaEnabled: Boolean, val deviceRegistered: Boolean, val provisioningUri: String?, val provisioningSecret: String?,
+        val challengeId: String? = null, val nonce: String? = null,
     )
 
     data class RecoveryPreparation(
@@ -108,16 +109,74 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
         val deviceId = if (storedEmail.equals(normalizedEmail, ignoreCase = true))
             identityPreferences.getString("admin_device_id", null) ?: DeviceKeyManager.deviceId(context, normalizedEmail)
         else DeviceKeyManager.deviceId(context, normalizedEmail)
-        val response = post("/api/admin/login", JSONObject().put("email", normalizedEmail).put("password", password).put("pin", pin))
+
+        // Trusted devices start with a one-time challenge; no legacy admin session is issued.
+        val challenge = runCatching {
+            post("/api/admin/device/challenge",
+                JSONObject().put("email", normalizedEmail).put("device_id", deviceId).put("purpose", "login"))
+        }.getOrNull()
+        if (challenge != null) {
+            return@withContext LoginPreparation(
+                normalizedEmail, password, pin, "", deviceId, true, true, null, null,
+                challenge.getString("challenge_id"), challenge.getString("nonce")
+            )
+        }
+
+        // A legacy session is allowed only for first-time MFA enrollment. The server
+        // rejects this path once TOTP has been enabled; lost/new devices use recovery.
+        val response = post("/api/admin/login",
+            JSONObject().put("email", normalizedEmail).put("password", password).put("pin", pin))
         val legacyToken = response.optString("_legacy_token")
-        require(legacyToken.matches(Regex("^[A-Za-z0-9_-]{40,64}$"))) { "تعذر إنشاء جلسة تسجيل الدخول" }
-        LoginPreparation(normalizedEmail, password, legacyToken, deviceId, true, true, null, null)
+        require(legacyToken.matches(Regex("^[A-Za-z0-9_-]{40,64}$"))) { "تعذر إنشاء جلسة تهيئة آمنة" }
+        val status = get("/api/admin/security/status", legacyToken)
+        val mfaEnabled = status.optBoolean("mfa_enabled", false)
+        if (mfaEnabled) {
+            throw IllegalStateException("هذا الجهاز غير مسجل. استخدم رمز الاسترداد لإضافة جهاز جديد.")
+        }
+        val setup = post("/api/admin/security/mfa/setup", JSONObject(), legacyToken)
+        val uri = setup.getString("provisioning_uri")
+        val secret = setup.optString("secret").ifBlank {
+            android.net.Uri.parse(uri).getQueryParameter("secret") ?: ""
+        }
+        require(secret.isNotBlank()) { "تعذر إنشاء مفتاح المصادقة" }
+        LoginPreparation(normalizedEmail, password, pin, legacyToken, deviceId, false, false, uri, secret)
     }
 
     suspend fun finishLogin(context: Context, pending: LoginPreparation, totpCode: String): Credentials = withContext(Dispatchers.IO) {
-        val sessionId = pending.legacyToken.take(12)
-        val expiry = Instant.now().plusSeconds(12 * 60 * 60L).toString()
-        Credentials(pending.legacyToken, pending.legacyToken, sessionId, expiry, expiry, pending.email, pending.deviceId)
+        require(totpCode.matches(Regex("^[0-9]{6}$"))) { "أدخل رمز المصادقة المكوّن من 6 أرقام." }
+        if (!pending.challengeId.isNullOrBlank() && !pending.nonce.isNullOrBlank()) {
+            val signature = DeviceKeyManager.signChallenge(
+                pending.challengeId, decodeBase64Url(pending.nonce), "login"
+            )
+            val response = post(
+                "/api/admin/device/login",
+                JSONObject().put("email", pending.email).put("password", pending.password).put("pin", pending.pin)
+                    .put("totp_code", totpCode).put("device_id", pending.deviceId)
+                    .put("challenge_id", pending.challengeId).put("challenge_nonce", pending.nonce)
+                    .put("device_signature", signature)
+            )
+            return@withContext credentials(response, pending.email, pending.deviceId)
+        }
+
+        require(pending.legacyToken.isNotBlank() && !pending.provisioningUri.isNullOrBlank()) {
+            "جلسة التهيئة انتهت. ابدأ تسجيل الدخول من جديد."
+        }
+        val enrollment = post(
+            "/api/admin/security/mfa/verify",
+            JSONObject().put("code", totpCode).put("label", Build.MODEL?.take(120) ?: "Android device")
+                .put("algorithm", "P-256").put("public_key_pem", DeviceKeyManager.publicKeyPem()),
+            pending.legacyToken
+        )
+        val deviceId = enrollment.getString("device_id")
+        val challengeId = enrollment.getString("challenge_id")
+        val nonce = enrollment.getString("nonce")
+        val signature = DeviceKeyManager.signChallenge(challengeId, decodeBase64Url(nonce), "initial_enrollment")
+        val confirmed = post(
+            "/api/admin/security/devices/confirm",
+            JSONObject().put("device_id", deviceId).put("challenge_id", challengeId)
+                .put("nonce", nonce).put("signature", signature)
+        )
+        credentials(confirmed, pending.email, deviceId, jsonStringList(enrollment, "recovery_codes"))
     }
 
     suspend fun beginRecovery(email: String, password: String, recoveryCode: String, context: Context): RecoveryPreparation = withContext(Dispatchers.IO) {
