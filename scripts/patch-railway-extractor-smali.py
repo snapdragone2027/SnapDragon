@@ -90,6 +90,25 @@ base_class_match = re.search(r"(?m)^\.class\s+[^\n]*?\s(L[^;]+BaseVideoUrlExtrac
 if not base_class_match:
     raise SystemExit("Could not resolve renamed BaseVideoUrlExtractor class descriptor")
 base_descriptor = base_class_match.group(1)
+extract_result_match = re.search(
+    r"(?m)^\\.method public final a\\((L[^;]+ExtractResult;)\\)V", ik
+)
+if not extract_result_match:
+    raise SystemExit("Could not resolve renamed ExtractResult descriptor from o/ik0.smali")
+extract_result_descriptor = extract_result_match.group(1)
+video_info_match = re.search(
+    r"->isVideoInfoValid\\((L[^;]+VideoInfo;)\\)Z", base_text
+)
+if not video_info_match:
+    raise SystemExit("Could not resolve renamed VideoInfo descriptor from BaseVideoUrlExtractor.smali")
+video_info_descriptor = video_info_match.group(1)
+exception_match = re.search(
+    r"Lo/dza;->c\\(" + re.escape(extract_result_descriptor)
+    + r"\\)(L[^;]+ExtractException;)", base_text
+)
+if not exception_match:
+    raise SystemExit("Could not resolve ExtractException descriptor for native callback")
+extract_exception_descriptor = exception_match.group(1)
 
 if "NATIVE_RAILWAY_FALLBACK" not in ik:
     # Add the page URL captured from the original ExtractorRequest.
@@ -122,20 +141,21 @@ if "NATIVE_RAILWAY_FALLBACK" not in ik:
     # Only BaseVideoUrlExtractor.u() uses the new URL-carrying overload.
     ik = ik.replace(old_ctor, old_ctor + "\n\n" + new_ctor, 1)
     callback_pattern = re.compile(
-        r"(?ms)^\.method public final a\(Lcom/snaptube/extractor/pluginlib/models/ExtractResult;\)V\s+"
-        r"\.locals \d+.*?^\.end method"
+        r"(?ms)^\\.method public final a\\("
+        + re.escape(extract_result_descriptor) + r"\\)V\\s+"
+        + r"\\.locals \\d+.*?^\\.end method"
     )
     callback_match = callback_pattern.search(ik)
-    if not callback_match or "Lo/dma;->a" in callback_match.group(0):
+    if not callback_match:
         raise SystemExit("Unexpected o/ik0 callback body; refusing unsafe native fallback patch")
-    new_callback = f""".method public final a(Lcom/snaptube/extractor/pluginlib/models/ExtractResult;)V
+    new_callback = f""".method public final a({extract_result_descriptor})V
     .locals 5
 
     # NATIVE_RAILWAY_FALLBACK: preserve a successful native result as-is.
     iget-object v0, p0, Lo/ik0;->a:Lo/dma;
     iget-object v1, p0, Lo/ik0;->b:Ljava/lang/String;
 
-    invoke-static {{p1}}, Lo/dza;->c(Lcom/snaptube/extractor/pluginlib/models/ExtractResult;)Lcom/snaptube/extractor/pluginlib/common/ExtractException;
+    invoke-static {{p1}}, Lo/dza;->c({extract_result_descriptor}){extract_exception_descriptor}
     move-result-object v2
     if-nez v2, :forward_native_result
 
@@ -146,9 +166,9 @@ if "NATIVE_RAILWAY_FALLBACK" not in ik:
 
     new-instance v3, Lorg/json/JSONObject;
     invoke-direct {{v3, v2}}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
-    invoke-static {{v3}}, Lcom/snaptube/extractor/pluginlib/models/VideoInfo;->fromJson(Lorg/json/JSONObject;)Lcom/snaptube/extractor/pluginlib/models/VideoInfo;
+    invoke-static {{v3}}, {video_info_descriptor}->fromJson(Lorg/json/JSONObject;){video_info_descriptor}
     move-result-object v2
-    invoke-static {{v2}}, Lcom/snaptube/extractor/pluginlib/models/VideoInfo;->isVideoInfoValid(Lcom/snaptube/extractor/pluginlib/models/VideoInfo;)Z
+    invoke-static {{v2}}, {video_info_descriptor}->isVideoInfoValid({video_info_descriptor})Z
     move-result v4
     if-eqz v4, :forward_native_result
 
@@ -157,7 +177,7 @@ if "NATIVE_RAILWAY_FALLBACK" not in ik:
     return-void
 
     :forward_native_result
-    invoke-static {{v0, p1}}, {base_descriptor}->c(Lo/dma;Lcom/snaptube/extractor/pluginlib/models/ExtractResult;)V
+    invoke-static {{v0, p1}}, {base_descriptor}->c(Lo/dma;{extract_result_descriptor})V
     return-void
 .end method"""
     ik = ik[:callback_match.start()] + new_callback + ik[callback_match.end():]
@@ -207,9 +227,9 @@ if "NATIVE_RAILWAY_FALLBACK" not in ik:
 
     new-instance v2, Lorg/json/JSONObject;
     invoke-direct {{v2, v1}}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
-    invoke-static {{v2}}, Lcom/snaptube/extractor/pluginlib/models/VideoInfo;->fromJson(Lorg/json/JSONObject;)Lcom/snaptube/extractor/pluginlib/models/VideoInfo;
+    invoke-static {{v2}}, {video_info_descriptor}->fromJson(Lorg/json/JSONObject;){video_info_descriptor}
     move-result-object v1
-    invoke-static {{v1}}, Lcom/snaptube/extractor/pluginlib/models/VideoInfo;->isVideoInfoValid(Lcom/snaptube/extractor/pluginlib/models/VideoInfo;)Z
+    invoke-static {{v1}}, {video_info_descriptor}->isVideoInfoValid({video_info_descriptor})Z
     move-result v2
     if-eqz v2, :snapdragon_u_fallback_skip
 
