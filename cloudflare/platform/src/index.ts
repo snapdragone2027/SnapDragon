@@ -28,6 +28,12 @@ const SECURITY_HEADERS: Record<string, string> = {
   "Content-Security-Policy": "default-src 'self'; img-src 'self' https:; media-src 'self' https:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 };
 
+async function getManagedRelease(env: Env): Promise<{ version_name: string; apk_url: string; sha256: string; release_notes: string } | null> {
+  return env.DB.prepare(
+    "SELECT version_name, apk_url, sha256, release_notes FROM platform_app_releases WHERE application_id='com.snapdragon.customer' AND status='published' ORDER BY version_code DESC LIMIT 1"
+  ).first<{ version_name: string; apk_url: string; sha256: string; release_notes: string }>();
+}
+
 function withHeaders(response: Response, origin?: string, allowedOrigin?: string): Response {
   const headers = new Headers(response.headers);
   for (const [key, value] of Object.entries(SECURITY_HEADERS)) headers.set(key, value);
@@ -131,9 +137,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     }
 
     if (url.pathname === "/api/app/release" && request.method === "GET") {
-      const managedRelease = await env.DB.prepare(
-        "SELECT version_name, apk_url, sha256, release_notes FROM platform_app_releases WHERE application_id='com.snapdragon.customer' AND status='published' ORDER BY version_code DESC LIMIT 1"
-      ).first<{ version_name: string; apk_url: string; sha256: string; release_notes: string }>();
+      const managedRelease = await getManagedRelease(env);
       const version = managedRelease?.version_name?.trim() || env.UPDATE_VERSION?.trim();
       const apkUrl = managedRelease?.apk_url?.trim() || env.UPDATE_APK_URL?.trim();
       if (!version || !apkUrl || !apkUrl.startsWith("https://")) {
@@ -151,28 +155,32 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
 
     // Backward-compatible route retained while the client is being migrated.
     if (url.pathname === "/api/app/update" && request.method === "GET") {
-      const version = env.UPDATE_VERSION?.trim();
-      const apkUrl = env.UPDATE_APK_URL?.trim();
+      const managedRelease = await getManagedRelease(env);
+      const version = managedRelease?.version_name?.trim() || env.UPDATE_VERSION?.trim();
+      const apkUrl = managedRelease?.apk_url?.trim() || env.UPDATE_APK_URL?.trim();
       if (!version || !apkUrl || !apkUrl.startsWith("https://")) {
         return withHeaders(Response.json({ error: "updates_not_configured" }, { status: 503 }), origin, allowedOrigin);
       }
       return withHeaders(Response.json({
         app: "SnapDragon",
-        package: env.CUSTOMER_APP_PACKAGE?.trim() || null,
+        package_name: env.CUSTOMER_APP_PACKAGE?.trim() || null,
         version,
         apk_url: apkUrl,
-        notes: env.UPDATE_NOTES ?? ""
+        notes: managedRelease?.release_notes ?? env.UPDATE_NOTES ?? "",
+        sha256: managedRelease?.sha256 ?? null
       }), origin, allowedOrigin);
     }
 
     if (url.pathname === "/update" && request.method === "GET") {
-      const version = env.UPDATE_VERSION?.trim();
-      const apkUrl = env.UPDATE_APK_URL?.trim();
+      const managedRelease = await getManagedRelease(env);
+      const version = managedRelease?.version_name?.trim() || env.UPDATE_VERSION?.trim();
+      const apkUrl = managedRelease?.apk_url?.trim() || env.UPDATE_APK_URL?.trim();
       if (!version || !apkUrl || !apkUrl.startsWith("https://")) {
         return withHeaders(new Response("SnapDragon updates are not configured yet.", { status: 503 }), origin, allowedOrigin);
       }
       const esc = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-      const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SnapDragon Update</title><body style="font:16px system-ui;max-width:560px;margin:48px auto;padding:0 20px"><h1>SnapDragon</h1><p>Available version: <b>${esc(version)}</b></p><p>${esc(env.UPDATE_NOTES ?? "")}</p><p><a href="${esc(apkUrl)}" rel="noopener">Download SnapDragon update</a></p></body></html>`;
+      const notes = managedRelease?.release_notes ?? env.UPDATE_NOTES ?? "";
+      const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SnapDragon Update</title><body style="font:16px system-ui;max-width:560px;margin:48px auto;padding:0 20px"><h1>SnapDragon</h1><p>Available version: <b>${esc(version)}</b></p><p>${esc(notes)}</p><p><a href="${esc(apkUrl)}" rel="noopener">Download SnapDragon update</a></p></body></html>`;
       return withHeaders(new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } }), origin, allowedOrigin);
     }
 
