@@ -58,6 +58,14 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Install Android build tools
+        run: |
+          set -euo pipefail
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -66,7 +74,6 @@ jobs:
       - name: Build signed Admin Release APK
         working-directory: admin-android
         env:
-          ADMIN_KEYSTORE_PATH: ${{ env.ADMIN_KEYSTORE_PATH }}
           ADMIN_KEYSTORE_PASSWORD: ${{ secrets.ADMIN_KEYSTORE_PASSWORD }}
           ADMIN_KEY_ALIAS: ${{ secrets.ADMIN_KEY_ALIAS }}
           ADMIN_KEY_PASSWORD: ${{ secrets.ADMIN_KEY_PASSWORD }}
