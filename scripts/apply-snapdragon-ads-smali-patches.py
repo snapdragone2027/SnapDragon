@@ -302,18 +302,5 @@ replace_in_method(
     :snapdragon_splash_campaign_done""",
 )
 
-# Route the verified choose-format reward callback through the Admin video campaign.
-# The existing binder callback is preserved: it resumes the original download flow
-# after a completed reward, or fail-opens on no-fill/playback failure/dismissal.
-choose_format_binder = find_class_file(
-    "Lcom/snaptube/plugin/extension/nonlifecycle/ad/ChooseFormatAdRewardViewBinder;"
-)
-replace_in_method(
-    choose_format_binder,
-    ".method public static final q(Lcom/snaptube/plugin/extension/nonlifecycle/ad/ChooseFormatAdRewardViewBinder;Landroid/content/Context;Lo/fp5;Landroid/view/View;Lcom/snaptube/plugin/extension/ins/view/DownloadButton$Status;)Lo/kib;",
-    "    invoke-virtual {p3, p1, p2, p4, v0}, Lcom/snaptube/plugin/extension/nonlifecycle/ad/ChooseFormatAdRewardViewModel;->m(Landroid/content/Context;Lo/fp5;Lcom/snaptube/plugin/extension/ins/view/DownloadButton$Status;Lo/b94;)V",
-    """    const-string v1, "choose_format"
-    invoke-static {p1, v1, v0}, Lcom/snapdragon/customer/ads/SnapDragonAds;->showRewarded(Landroid/content/Context;Ljava/lang/String;Ljava/lang/Object;)V""",
-)
 
 print("SnapDragon legacy mediation/splash-load/browser patches applied.")
