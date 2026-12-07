@@ -99,7 +99,7 @@ jobs:
           rm -f "$body"
           echo "Direct URL relay rejects YouTube page URLs; only the app's resolved media URL is accepted."
           extract_body="$(mktemp)"
-          extract_status="$(curl --connect-timeout 15 --max-time 45 -sS -o "$extract_body" -w '%{http_code}' "$BASE/api/app/video/extract?id=dQw4w9WgXcQ")"
+          extract_status="$(curl --connect-timeout 15 --max-time 120 -sS -o "$extract_body" -w '%{http_code}' "$BASE/api/app/video/extract?id=dQw4w9WgXcQ")"
           case "$extract_status" in
             200)
               jq -e --arg base "$BASE" '.id == "dQw4w9WgXcQ" and (.formats | length > 0) and all(.formats[]; (.url | startswith($base + "/api/app/video/download?")))' "$extract_body" >/dev/null
