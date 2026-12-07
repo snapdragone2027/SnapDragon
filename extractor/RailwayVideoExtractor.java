@@ -15,11 +15,11 @@ import java.net.URLEncoder;
 
 public final class RailwayVideoExtractor {
     private static final String TAG = "SnapDragonRailway";
-    private static final String WORKER = "https://snapdragon.bbtt77290.workers.dev";
+    private static final String CLOUDFLARE_CLOUDFLARE_WORKER_URL_URL = "https://snapdragon.bbtt77290.workers.dev";
     private static final String EXTRACT_PATH = "/api/app/video/extract?url=";
-    private static final String DOWNLOAD_PREFIX = WORKER + "/api/app/video/download?";
-    private static final String AUDIO_PREFIX = WORKER + "/api/app/video/audio?";
-    private static final String DIRECT_DOWNLOAD_PREFIX = WORKER + "/api/app/video/download-url?url=";
+    private static final String DOWNLOAD_PREFIX = CLOUDFLARE_WORKER_URL + "/api/app/video/download?";
+    private static final String AUDIO_PREFIX = CLOUDFLARE_WORKER_URL + "/api/app/video/audio?";
+    private static final String DIRECT_DOWNLOAD_PREFIX = CLOUDFLARE_WORKER_URL + "/api/app/video/download-url?url=";
 
     private RailwayVideoExtractor() {}
 
@@ -59,7 +59,7 @@ public final class RailwayVideoExtractor {
         HttpURLConnection connection = null;
         String stage = "BUILD_REQUEST";
         try {
-            String endpoint = WORKER + EXTRACT_PATH + URLEncoder.encode(pageUrl, "UTF-8");
+            String endpoint = CLOUDFLARE_WORKER_URL + EXTRACT_PATH + URLEncoder.encode(pageUrl, "UTF-8");
             URL requestUrl = new URL(endpoint);
 
             stage = "CONNECT";
@@ -228,56 +228,47 @@ public final class RailwayVideoExtractor {
     public static String proxyDownloadUrlIfAvailable(String directUrl) {
         Log.i(TAG, "PROXY_CHECK_ENTER directUrlPresent=" + (directUrl != null)
                 + " directUrlLength=" + (directUrl == null ? 0 : directUrl.length()));
-        if (directUrl == null) {
-            Log.w(TAG, "PROXY_CHECK_RETURN_NULL reason=NULL_DIRECT_URL");
-            return null;
-        }
-        if (!directUrl.startsWith("https://")) {
-            Log.w(TAG, "PROXY_CHECK_RETURN_NULL reason=NON_HTTPS_DIRECT_URL");
+        if (directUrl == null || directUrl.trim().length() == 0) {
+            Log.w(TAG, "PROXY_CHECK_RETURN_NULL reason=EMPTY_DIRECT_URL");
             return null;
         }
 
-        HttpURLConnection connection = null;
-        String stage = "BUILD_PROXY_URL";
+        final Uri mediaUri;
+        try {
+            mediaUri = Uri.parse(directUrl);
+        } catch (Exception e) {
+            Log.w(TAG, "PROXY_CHECK_RETURN_NULL reason=INVALID_DIRECT_URL");
+            return null;
+        }
+
+        String host = mediaUri.getHost();
+        if (!"https".equalsIgnoreCase(mediaUri.getScheme()) || host == null
+                || mediaUri.getUserInfo() != null
+                || (mediaUri.getPort() != -1 && mediaUri.getPort() != 443)
+                || mediaUri.getFragment() != null) {
+            Log.w(TAG, "PROXY_CHECK_RETURN_NULL reason=INVALID_OR_NON_HTTPS_DIRECT_URL");
+            return null;
+        }
+        host = host.toLowerCase();
+        if (host.equals("youtube.com") || host.endsWith(".youtube.com")
+                || host.equals("youtu.be") || host.endsWith(".youtu.be")
+                || host.equals("youtube-nocookie.com") || host.endsWith(".youtube-nocookie.com")) {
+            Log.w(TAG, "PROXY_CHECK_RETURN_NULL reason=PAGE_URL_NOT_DIRECT_MEDIA");
+            return null;
+        }
+
         try {
             String proxyUrl = DIRECT_DOWNLOAD_PREFIX + URLEncoder.encode(directUrl, "UTF-8");
-            Log.d(TAG, "PROXY_CHECK_REQUEST endpoint=/api/app/video/download-url method=GET rangeProbe=bytes=0-0");
-            stage = "OPEN_CONNECTION";
-            connection = (HttpURLConnection) new URL(proxyUrl).openConnection();
-            connection.setRequestMethod("GET");
-            connection.setConnectTimeout(20000);
-            connection.setReadTimeout(20000);
-            connection.setUseCaches(false);
-            connection.setInstanceFollowRedirects(false);
-            connection.setRequestProperty("Range", "bytes=0-0");
-            connection.setRequestProperty("Accept", "*/*");
-
-            stage = "READ_HTTP_RESPONSE";
-            int status = connection.getResponseCode();
-            String type = connection.getContentType();
-            boolean acceptedType = type != null && (type.startsWith("video/")
-                    || type.startsWith("audio/") || type.startsWith("application/octet-stream")
-                    || type.startsWith("application/mp4"));
-            Log.i(TAG, "PROXY_CHECK_RESPONSE status=" + status
-                    + " contentType=" + safeText(type) + " acceptedType=" + acceptedType);
-
-            if ((status == HttpURLConnection.HTTP_OK || status == HttpURLConnection.HTTP_PARTIAL)
-                    && acceptedType) {
-                Log.i(TAG, "PROXY_CHECK_RETURN_PROXY_URL status=" + status
-                        + " result=READY; direct URL omitted");
-                return proxyUrl;
-            }
-
-            Log.w(TAG, "PROXY_CHECK_RETURN_NULL reason=RELAY_REJECTED status=" + status
-                    + " contentType=" + safeText(type) + " acceptedType=" + acceptedType);
-            return null;
+            // Do not probe the stream here. A preflight request can be rate-limited,
+            // time out, or consume the one-use media URL before Phoenix starts downloading.
+            // The Worker attaches the private Railway X-API-Key server-side.
+            Log.i(TAG, "PROXY_CHECK_RETURN_PROXY_URL result=DEFERRED_TO_WORKER"
+                    + " preflight=SKIPPED host=" + host + " directUrlOmitted=true");
+            return proxyUrl;
         } catch (Exception e) {
-            Log.w(TAG, "PROXY_CHECK_RETURN_NULL reason=EXCEPTION stage=" + stage
-                    + " exception=" + e.getClass().getSimpleName()
-                    + " message=" + safeText(e.getMessage()));
+            Log.w(TAG, "PROXY_CHECK_RETURN_NULL reason=URL_ENCODING_FAILED"
+                    + " exception=" + e.getClass().getSimpleName());
             return null;
-        } finally {
-            if (connection != null) connection.disconnect();
         }
     }
 
