@@ -1,5 +1,6 @@
 name: SnapDragon Video Download Smoke Test
 
+# Production verification after the Railway extractor deployment.
 on:
   push:
     branches: [main]
