@@ -184,7 +184,7 @@ async function currentAdmin(request: Request, env: Env): Promise<Admin | null> {
   if (!token) return null;
   const hash = await sha256Hex(token);
   const legacy = await env.DB.prepare(
-    "SELECT a.admin_id, a.email FROM platform_sessions s JOIN platform_admins a ON a.admin_id=s.admin_id WHERE s.token_hash=?1 AND s.revoked_at IS NULL AND s.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now') AND a.status='active'"
+    "SELECT a.admin_id, a.email FROM platform_sessions s JOIN platform_admins a ON a.admin_id=s.admin_id WHERE s.token_hash=?1 AND s.revoked_at IS NULL AND s.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now') AND a.status='active' AND NOT EXISTS (SELECT 1 FROM platform_admin_mfa m WHERE m.admin_id=a.admin_id AND m.totp_enabled_at IS NOT NULL)"
   ).bind(hash).first<Admin>();
   if (legacy) return legacy;
   if (!token.startsWith("sd_at_")) return null;
@@ -329,10 +329,12 @@ export async function handleAdminSecurity(request: Request, env: Env, pathname: 
     if (!body || typeof body.device_id !== "string" || typeof body.challenge_id !== "string" || typeof body.nonce !== "string" || typeof body.signature !== "string") return json({ error: "invalid_request" }, 400);
     const nonce = unb64u(body.nonce, 40, 44), signature = unb64u(body.signature, 80, 180);
     if (!nonce || nonce.length !== 32 || !signature) return json({ error: "invalid_device_proof" }, 400);
-    const signedInAdmin = await currentAdmin(request, env);
-    const device = signedInAdmin
-      ? await env.DB.prepare("SELECT device_id,admin_id,public_key,key_algorithm,revoked_at,last_seen_at,recovery_pending FROM platform_admin_devices WHERE device_id=?1 AND admin_id=?2 AND revoked_at IS NULL AND last_seen_at IS NULL").bind(body.device_id, signedInAdmin.admin_id).first<Device>()
-      : await env.DB.prepare("SELECT device_id,admin_id,public_key,key_algorithm,revoked_at,last_seen_at,recovery_pending FROM platform_admin_devices WHERE device_id=?1 AND revoked_at IS NULL AND last_seen_at IS NULL AND recovery_pending=1").bind(body.device_id).first<Device>();
+    // The pending device and one-time challenge were created only after an authenticated
+    // MFA setup or recovery step. The signature proves possession of that device key;
+    // do not require the legacy session here because MFA enrollment has just revoked it.
+    const device = await env.DB.prepare(
+      "SELECT device_id,admin_id,public_key,key_algorithm,revoked_at,last_seen_at,recovery_pending FROM platform_admin_devices WHERE device_id=?1 AND revoked_at IS NULL AND last_seen_at IS NULL"
+    ).bind(body.device_id).first<Device>();
     if (!device || !await verifyDeviceSignature(device, body.challenge_id, nonce, "initial_enrollment", signature)) return json({ error: "invalid_device_proof" }, 401);
     const adminId = device.admin_id;
     const challengeHash = await digest(nonce);
@@ -385,9 +387,13 @@ export async function handleAdminSecurity(request: Request, env: Env, pathname: 
     const throttleKey = await sha256Hex(email + "|" + ip);
     const throttle = await env.DB.prepare("SELECT blocked_until FROM platform_login_throttles WHERE throttle_key=?1").bind(throttleKey).first<{ blocked_until: string | null }>();
     if (throttle?.blocked_until && Date.parse(throttle.blocked_until) > Date.now()) return json({ error: "login_temporarily_blocked" }, 429, { "Retry-After": "900" });
-    const admin = await env.DB.prepare("SELECT admin_id,email,password_hash FROM platform_admins WHERE email=?1 COLLATE NOCASE AND status='active'").bind(email).first<Admin & { password_hash: string }>();
+    const admin = await env.DB.prepare("SELECT admin_id,email,password_hash,pin_hash FROM platform_admins WHERE email=?1 COLLATE NOCASE AND status='active'").bind(email).first<Admin & { password_hash: string; pin_hash: string | null }>();
     const passOk = admin ? await verifyPassword(body.password, admin.password_hash) : await verifyPassword(body.password, DUMMY_PASSWORD_HASH);
-    if (!admin || !passOk) {
+    const pinPepper = env.ADMIN_MFA_ENCRYPTION_KEY ?? "";
+    const pinOk = admin?.pin_hash && pinPepper.length >= 32
+      ? await verifyPassword(body.pin + pinPepper, admin.pin_hash)
+      : await verifyPassword(body.pin + (pinPepper || "missing-server-pepper"), DUMMY_PASSWORD_HASH);
+    if (!admin || !passOk || !pinOk) {
       await recordLoginFailure(env, throttleKey);
       return json({ error: "recovery_rejected" }, 401);
     }
@@ -465,9 +471,9 @@ export async function handleAdminSecurity(request: Request, env: Env, pathname: 
 
   if (pathname === "/api/admin/device/login" && request.method === "POST") {
     const body = await readBody(request);
-    if (!body || typeof body.email !== "string" || typeof body.password !== "string" || typeof body.totp_code !== "string" ||
+    if (!body || typeof body.email !== "string" || typeof body.password !== "string" || typeof body.pin !== "string" || typeof body.totp_code !== "string" ||
         typeof body.device_id !== "string" || typeof body.challenge_id !== "string" || typeof body.challenge_nonce !== "string" || typeof body.device_signature !== "string") return json({ error: "invalid_request" }, 400);
-    if (body.password.length < 1 || body.password.length > 1024) return json({ error: "invalid_request" }, 400);
+    if (body.password.length < 1 || body.password.length > 1024 || !/^\\d{6}$/.test(body.pin)) return json({ error: "invalid_request" }, 400);
     const email = body.email.trim().toLowerCase(), ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
     const throttleKey = await sha256Hex(email + "|" + ip);
     const throttle = await env.DB.prepare("SELECT failure_count,blocked_until FROM platform_login_throttles WHERE throttle_key=?1").bind(throttleKey).first<{ failure_count: number; blocked_until: string | null }>();
