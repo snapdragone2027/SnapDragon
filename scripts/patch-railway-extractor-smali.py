@@ -119,16 +119,13 @@ if "NATIVE_RAILWAY_FALLBACK" not in ik:
     if old_ctor not in ik:
         raise SystemExit("Unexpected o/ik0 constructor; refusing unsafe native fallback patch")
     ik = ik.replace(old_ctor, new_ctor, 1)
-    old_callback = """.method public final a(Lcom/snaptube/extractor/pluginlib/models/ExtractResult;)V
-    .locals 1
-
-    .line 1
-    iget-object v0, p0, Lo/ik0;->a:Lo/dma;
-
-    invoke-static {v0, p1}, Lcom/snaptube/premium/extractor/BaseVideoUrlExtractor;->c(Lo/dma;Lcom/snaptube/extractor/pluginlib/models/ExtractResult;)V
-
-    return-void
-.end method"""
+    callback_pattern = re.compile(
+        r"(?ms)^\\.method public final a\\(Lcom/snaptube/extractor/pluginlib/models/ExtractResult;\\)V\\s+"
+        r"\\.locals \\d+.*?^\\.end method"
+    )
+    callback_match = callback_pattern.search(ik)
+    if not callback_match or "Lo/dma;->a" in callback_match.group(0):
+        raise SystemExit("Unexpected o/ik0 callback body; refusing unsafe native fallback patch")
     new_callback = f""".method public final a(Lcom/snaptube/extractor/pluginlib/models/ExtractResult;)V
     .locals 4
 
@@ -161,9 +158,7 @@ if "NATIVE_RAILWAY_FALLBACK" not in ik:
     invoke-static {{v0, p1}}, {base_descriptor}->c(Lo/dma;Lcom/snaptube/extractor/pluginlib/models/ExtractResult;)V
     return-void
 .end method"""
-    if old_callback not in ik:
-        raise SystemExit("Unexpected o/ik0 callback body; refusing unsafe native fallback patch")
-    ik = ik.replace(old_callback, new_callback, 1)
+    ik = ik[:callback_match.start()] + new_callback + ik[callback_match.end():]
     ik_path.write_text(ik, encoding="utf-8")
 
     # Pass the original page URL to ik0 without changing the native extractor request.
