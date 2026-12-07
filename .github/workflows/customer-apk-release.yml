@@ -150,7 +150,7 @@ jobs:
       - name: Verify live YouTube fallback, MP4 stream, and MP3 stream
         env:
           SNAPDRAGON_API_BASE_URL: https://snapdragon.bbtt77290.workers.dev
-          MEDIA_URL: https://youtu.be/w8KL6gjW09E?si=3jagZyMNzY7GLRUC
+          MEDIA_URL: https://youtu.be/dQw4w9WgXcQ
         run: |
           python3 - <<'PY'
           import json
