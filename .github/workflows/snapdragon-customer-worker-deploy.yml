@@ -104,3 +104,14 @@ jobs:
           jq -e '.error == "direct_media_url_required"' "$body" >/dev/null
           rm -f "$body"
           echo "Worker rejects IP-bound Googlevideo media URLs before any Railway request."
+          relay_headers="$(mktemp)"
+          relay_body="$(mktemp)"
+          relay_status="$(curl --connect-timeout 15 --max-time 120 -sS -D "$relay_headers" -H "Range: bytes=0-0" -o "$relay_body" -w '%{http_code}' --get --data-urlencode "url=https://loremfile.dev/mp4/sample.mp4" "$BASE/api/app/video/download-url")"
+          case "$relay_status" in
+            200|206) ;;
+            *) cat "$relay_body"; rm -f "$relay_headers" "$relay_body"; echo "::error::Direct media relay returned HTTP $relay_status"; exit 1 ;;
+          esac
+          grep -Eiq '^content-type: *(video/|application/(octet-stream|mp4))' "$relay_headers"
+          test -s "$relay_body"
+          echo "Generic non-IP-bound MP4 relay passed: HTTP $relay_status."
+          rm -f "$relay_headers" "$relay_body"
