@@ -66,6 +66,28 @@ jobs:
           if not report:
               raise SystemExit("No candidate native extraction methods found.")
           PY
+      - name: Collect exact extraction and retry classes
+        run: |
+          set -euo pipefail
+          mkdir -p focused-smali
+          for p in \
+            smali_classes4/com/snaptube/premium/extractor/BaseVideoUrlExtractor.smali \
+            smali_classes3/o/c57.smali \
+            smali_classes4/com/snaptube/plugin/extension/nonlifecycle/youtube/data/StartDownloadEvent.smali \
+            smali*/o/z47.smali smali*/o/a57.smali smali*/o/b57.smali; do
+            for f in decoded/$p; do
+              [ -f "$f" ] || continue
+              cp --parents "$f" focused-smali/
+            done
+          done
+          find focused-smali -type f -print
+      - name: Upload focused extraction classes
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-extractor-focused-smali
+          path: focused-smali/
+          if-no-files-found: error
+          retention-days: 3
       - name: Upload Smali call-site report
         uses: actions/upload-artifact@v4
         with:
