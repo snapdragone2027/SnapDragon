@@ -332,7 +332,7 @@ export async function handleAdminSecurity(request: Request, env: Env, pathname: 
     if (!nonce || nonce.length !== 32 || !signature) return json({ error: "invalid_device_proof" }, 400);
     // The pending device and one-time challenge were created only after an authenticated
     // MFA setup or recovery step. The signature proves possession of that device key;
-    // do not require the legacy session here because MFA enrollment has just revoked it.
+    // MFA is finalized only after this proof succeeds.
     const device = await env.DB.prepare(
       "SELECT device_id,admin_id,public_key,key_algorithm,revoked_at,last_seen_at,recovery_pending FROM platform_admin_devices WHERE device_id=?1 AND revoked_at IS NULL AND last_seen_at IS NULL"
     ).bind(body.device_id).first<Device>();
