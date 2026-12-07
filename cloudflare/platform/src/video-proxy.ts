@@ -83,7 +83,7 @@ function upstreamError(status: number): Response {
 
 async function callExtractor(path: string, env: Env, request?: Request): Promise<Response> {
   if (!env.EXTRACTOR_API_KEY) return json({ error: "extractor_not_configured" }, 503);
-  const extractorOrigin = env.EXTRACTOR_URL?.trim().replace(/\/+$/, "");
+  let extractorOrigin = env.EXTRACTOR_URL?.trim() ?? "";\n  while (extractorOrigin.endsWith("/")) extractorOrigin = extractorOrigin.slice(0, -1);
   if (extractorOrigin !== "https://video-extractor-2027-production.up.railway.app") {
     return json({ error: "extractor_url_not_configured" }, 503);
   }
