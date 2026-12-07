@@ -21,15 +21,25 @@ class AdminSessionApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
     )
 
     suspend fun refresh(refreshToken: String, email: String, deviceId: String): RotatedCredentials = withContext(Dispatchers.IO) {
-        require(refreshToken.matches(Regex("^[A-Za-z0-9_-]{40,64}$")) && email.isNotBlank())
-        val response = post("/api/admin/session/validate", JSONObject(), refreshToken)
-        RotatedCredentials(refreshToken, refreshToken, response.optString("session_id").ifBlank { "password-session" },
-            response.optString("expires_at"), response.optString("expires_at"))
+        require(refreshToken.startsWith("sd_rt_") && refreshToken.length in 60..128 && email.isNotBlank() && deviceId.isNotBlank())
+        val challenge = post("/api/admin/device/challenge",
+            JSONObject().put("email", email.trim().lowercase()).put("device_id", deviceId).put("purpose", "refresh"))
+        val challengeId = challenge.getString("challenge_id")
+        val nonce = challenge.getString("nonce")
+        val signature = DeviceKeyManager.signChallenge(challengeId, decodeBase64Url(nonce), "refresh")
+        val response = post("/api/admin/device/refresh",
+            JSONObject().put("refresh_token", refreshToken).put("challenge_id", challengeId)
+                .put("challenge_nonce", nonce).put("device_signature", signature))
+        RotatedCredentials(
+            response.getString("access_token"), response.getString("refresh_token"), response.getString("session_id"),
+            Instant.now().plusSeconds(response.optLong("access_expires_in", 300L)).toString(),
+            response.optString("refresh_expires_at")
+        )
     }
 
     suspend fun logout(accessToken: String): Boolean = withContext(Dispatchers.IO) {
-        require(accessToken.isNotBlank())
-        post("/api/admin/logout", JSONObject(), accessToken).optString("status") == "ok"
+        require(accessToken.startsWith("sd_at_") && accessToken.isNotBlank())
+        post("/api/admin/device/logout", JSONObject(), accessToken).optString("status") == "ok"
     }
 
     private fun post(path: String, body: JSONObject, bearer: String? = null): JSONObject {
