@@ -36,6 +36,7 @@ jobs:
           ad_patch = Path("scripts/apply-snapdragon-ads-smali-patches.py").read_text()
           ads = Path("ads/SnapDragonAds.java").read_text()
           patch_script = Path("patch.sh").read_text()
+          worker_ads = Path("cloudflare/platform/src/ads.ts").read_text()
           manifest_patch = Path("scripts/disable-legacy-ad-manifest-components.py").read_text()
           # Admin writes and customer reads must use the same production D1 database.
           admin_worker = Path("cloudflare/platform/wrangler.toml").read_text()
@@ -84,7 +85,9 @@ jobs:
           assert "invoke-static {v1, v0, p1}" not in ad_patch
           assert "AdOldListDelegate$AdViewHolder" not in ad_patch
           assert "CONNECT_TIMEOUT_MS = 5000" in ads and "READ_TIMEOUT_MS = 8000" in ads
-          print("Customer relay URL limits, cold-start timeouts, and Admin ad wiring verified.")
+          assert "return lower;" in ads, "Customer app must normalize all non-canonical placement IDs case-insensitively"
+          assert "return normalized;" in worker_ads, "Worker must normalize all non-canonical placement IDs case-insensitively"
+          print("Customer relay URL limits, cold-start timeouts, and case-insensitive Admin-to-app ad placement wiring verified.")
           PY
 
       # Hard release gate: a failed Worker -> Railway -> media relay must stop APK publication.
