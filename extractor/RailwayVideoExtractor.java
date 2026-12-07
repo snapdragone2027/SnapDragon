@@ -24,9 +24,10 @@ public final class RailwayVideoExtractor {
     private RailwayVideoExtractor() {}
 
     /**
-     * Routes supported media page URLs through the multi-site yt-dlp service.
-     * Empty or malformed URLs are left to the app's native extractors.
-     */
+     * Optional multi-site fallback for supported media pages. This is not the
+     * primary customer download path: Phoenix's original on-device extractor
+     * runs first, and x1() relays its selected direct Format URL via
+     * proxyDownloadUrlIfAvailable().
     public static String extract(String pageUrl) {
         if (pageUrl == null || pageUrl.trim().length() == 0) {
             Log.w(TAG, "SKIP reason=EMPTY_PAGE_URL; native extractor remains enabled");

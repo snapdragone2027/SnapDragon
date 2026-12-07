@@ -432,6 +432,13 @@ def _public_https_target(value: str):
     if host in {"localhost", "localhost.localdomain"} or host.endswith(
             (".local", ".internal", ".localhost", ".test", ".invalid")):
         raise HTTPException(status_code=400, detail="Private network URLs are not allowed")
+    # /download-url is a byte relay, never a YouTube page extractor. Native
+    # on-device extraction supplies Googlevideo/CDN URLs; reject page URLs here
+    # as a second boundary in case a caller bypasses the Cloudflare Worker.
+    if (host == "youtube.com" or host.endswith(".youtube.com")
+            or host == "youtu.be" or host.endswith(".youtu.be")
+            or host == "youtube-nocookie.com" or host.endswith(".youtube-nocookie.com")):
+        raise HTTPException(status_code=400, detail="Direct media URL required; YouTube page extraction is not performed by /download-url")
     try:
         records = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
     except OSError as exc:

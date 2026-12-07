@@ -48,6 +48,16 @@ function validVideoId(value: string | null): value is string {
   return !!value && VIDEO_ID_RE.test(value);
 }
 
+function isYoutubePageUrl(value: string | null): boolean {
+  if (!value) return false;
+  try {
+    const host = new URL(value).hostname.toLowerCase().replace(/\\.$/, "");
+    return host === "youtube.com" || host.endsWith(".youtube.com")
+      || host === "youtu.be" || host.endsWith(".youtu.be")
+      || host === "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com");
+  } catch { return false; }
+}
+
 function validMediaUrl(value: string | null): value is string {
   if (!value || value.length > 2048) return false;
   try {
@@ -63,6 +73,7 @@ function validMediaUrl(value: string | null): value is string {
 }
 
 function upstreamError(status: number): Response {
+  if (status === 400) return json({ error: "direct_media_url_required" }, 400);
   if (status === 401 || status === 403) return json({ error: "extractor_auth_failed" }, 502);
   if (status === 404) return json({ error: "video_not_found_or_no_formats" }, 404);
   if (status === 422) return json({ error: "video_unavailable" }, 422);
@@ -101,7 +112,12 @@ export async function handleVideoProxy(request: Request, env: Env, url: URL): Pr
   if (!validVideoId(id) && !validMediaUrl(mediaUrl)) {
     return json({ error: "invalid_or_unsupported_media_url" }, 400);
   }
-  // Keep legacy YouTube-ID requests working while new app builds send the original page URL.
+  // The direct relay accepts only a media CDN URL already resolved on-device.
+  // Never send a YouTube page URL (or a video ID) to Railway's /download-url.
+  if (route === "/api/app/video/download-url" && (validVideoId(id) || isYoutubePageUrl(mediaUrl))) {
+    return json({ error: "direct_media_url_required" }, 400);
+  }
+  // Keep legacy YouTube-ID requests working for the optional /extract fallback.
   const mediaQuery = validVideoId(id)
     ? `url=${encodeURIComponent("https://www.youtube.com/watch?v=" + id)}`
     : `url=${encodeURIComponent(mediaUrl!)}`;

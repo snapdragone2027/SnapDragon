@@ -155,7 +155,8 @@ public final class SnapDragonAds {
         if (placement == null) return "";
         String value = placement.trim();
         String lower = value.toLowerCase(java.util.Locale.ROOT);
-        if ("native_myfile_all_play_list".equals(lower) || "myfile_all_play_list".equals(lower)) return "NATIVE_MYFILE_ALL_PLAY_LIST";
+        if ("native_myfile_all_play_list".equals(lower) || "myfile_all_play_list".equals(lower)
+                || "my_files_banner".equals(lower)) return "NATIVE_MYFILE_ALL_PLAY_LIST";
         if ("native_browser_banner".equals(lower) || "browser_banner".equals(lower)) return "NATIVE_BROWSER_BANNER";
         if ("native_youtube_details_top_banner".equals(lower) || "youtube_details_top_banner".equals(lower)) return "NATIVE_YOUTUBE_DETAILS_TOP_BANNER";
         if ("native_youtube_details_banner".equals(lower) || "youtube_details_banner".equals(lower)) return "NATIVE_YOUTUBE_DETAILS_BANNER";

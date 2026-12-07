@@ -79,6 +79,9 @@ jobs:
             echo "$placement_ads" | jq -e --arg placement "$placement" '.status == "ok" and (.ads | type == "array") and all(.ads[]; .placement == $placement and .source_type == "first_party")' >/dev/null
             echo "Placement filter passed: $placement"
           done
+          myfiles_ads="$(curl --connect-timeout 15 --max-time 30 -fsS --get --data-urlencode "placement=NATIVE_MYFILE_ALL_PLAY_LIST" "$BASE/api/app/ads")"
+          echo "$myfiles_ads" | jq -e '.status == "ok" and (.ads | length > 0) and all(.ads[]; .placement == "NATIVE_MYFILE_ALL_PLAY_LIST" and .source_type == "first_party")' >/dev/null
+          echo "Legacy my_files_banner Admin campaigns are returned under the canonical app placement."
           config_ads="$(printf '%s' "$config" | jq -c '.ads')"
           printf '%s' "$config_ads" | jq -e 'type == "array" and all(.[]; .source_type == "first_party")' >/dev/null
           echo "Customer bootstrap contains only first-party SnapDragon campaigns."
@@ -88,6 +91,13 @@ jobs:
           check "/api/app/video/audio?id=bad" "400"
           check "/api/app/video/download-url" "400"
           check "/api/app/video/download?id=jNQXAC9IVRw&quality=not-a-quality" "400"
+          youtube_page="https://www.youtube.com/watch?v=jNQXAC9IVRw"
+          body="$(mktemp)"
+          status="$(curl --connect-timeout 15 --max-time 30 -sS -o "$body" -w '%{http_code}' --get --data-urlencode "url=$youtube_page" "$BASE/api/app/video/download-url")"
+          test "$status" = "400"
+          jq -e '.error == "direct_media_url_required"' "$body" >/dev/null
+          rm -f "$body"
+          echo "Direct URL relay rejects YouTube page URLs; only the app's resolved media URL is accepted."
           extract_body="$(mktemp)"
           extract_status="$(curl --connect-timeout 15 --max-time 45 -sS -o "$extract_body" -w '%{http_code}' "$BASE/api/app/video/extract?id=dQw4w9WgXcQ")"
           case "$extract_status" in
@@ -97,7 +107,11 @@ jobs:
               ;;
             404|422)
               jq -e '.error == "video_not_found_or_no_formats" or .error == "video_unavailable"' "$extract_body" >/dev/null
-              echo "Worker reached Railway and safely mapped an unavailable-video response."
+              echo "Optional extraction fallback reached Railway; this video is unavailable."
+              ;;
+            503)
+              jq -e '.error == "extractor_busy" or .error == "extractor_unavailable" or .error == "extraction_timeout"' "$extract_body" >/dev/null
+              echo "Optional /extract fallback is temporarily busy; this does not affect the primary direct-URL relay."
               ;;
             *)
               cat "$extract_body"

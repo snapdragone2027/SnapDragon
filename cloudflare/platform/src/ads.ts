@@ -26,6 +26,29 @@ function json(body: unknown, status = 200): Response {
   return Response.json(body, { status });
 }
 
+const PLACEMENT_ALIASES: Record<string, string[]> = {
+  NATIVE_MYFILE_ALL_PLAY_LIST: ["myfile_all_play_list", "my_files_banner"],
+  NATIVE_BROWSER_BANNER: ["browser_banner"],
+  NATIVE_YOUTUBE_DETAILS_TOP_BANNER: ["youtube_details_top_banner"],
+  NATIVE_YOUTUBE_DETAILS_BANNER: ["youtube_details_banner"],
+  SEARCH_VIDEO_RESULT: ["search_video_result"],
+  START_DOWNLOAD_INTERSTITIAL: ["start_download_interstitial"]
+};
+
+function canonicalPlacement(value: string): string {
+  const normalized = value.trim().toLowerCase();
+  for (const [canonical, aliases] of Object.entries(PLACEMENT_ALIASES)) {
+    if (normalized === canonical.toLowerCase() || aliases.includes(normalized)) return canonical;
+  }
+  return value.trim();
+}
+
+function placementQueryValues(value: string): string[] {
+  const canonical = canonicalPlacement(value);
+  const aliases = PLACEMENT_ALIASES[canonical] ?? [];
+  return [canonical.toLowerCase(), ...aliases];
+}
+
 function validHttpsUrl(value: unknown, optional = false): string | null | undefined {
   if (value === undefined || value === null || value === "") return optional ? null : undefined;
   if (typeof value !== "string" || value.length > 2048) return undefined;
@@ -126,8 +149,9 @@ function validateInput(body: CampaignInput, partial: boolean): {
   if ((!partial || title !== undefined) && (typeof title !== "string" || title.trim().length < 1 || title.trim().length > 160)) return { error: "invalid_title" };
   const message = body.message;
   if (message !== undefined && message !== null && (typeof message !== "string" || message.length > 2000)) return { error: "invalid_message" };
-  const placement = body.placement ?? "home";
-  if (typeof placement !== "string" || !/^[a-z0-9_-]{1,40}$/i.test(placement)) return { error: "invalid_placement" };
+  const rawPlacement = body.placement ?? "home";
+  if (typeof rawPlacement !== "string" || !/^[a-z0-9_-]{1,40}$/i.test(rawPlacement)) return { error: "invalid_placement" };
+  const placement = canonicalPlacement(rawPlacement);
   const targetUrl = validHttpsUrl(body.target_url, true);
   if (targetUrl === undefined) return { error: "target_url_must_be_https" };
   const mediaUrl = validHttpsUrl(body.media_url, true);
@@ -184,16 +208,23 @@ export async function handleAds(request: Request, env: Env, pathname: string, ad
       "SELECT setting_value FROM platform_app_settings WHERE setting_key='ads_enabled'"
     ).first<{ setting_value: string }>();
     if (setting?.setting_value === "false") return json({ status: "ok", ads: [] });
-    const requestedPlacement = new URL(request.url).searchParams.get("placement");
-    if (requestedPlacement !== null && !/^[A-Z0-9_-]{1,40}$/.test(requestedPlacement)) {
+    const requestedPlacementValue = new URL(request.url).searchParams.get("placement");
+    if (requestedPlacementValue !== null && !/^[a-z0-9_-]{1,40}$/i.test(requestedPlacementValue)) {
       return json({ error: "invalid_placement" }, 400);
     }
+    const requestedPlacement = requestedPlacementValue === null ? null : canonicalPlacement(requestedPlacementValue);
     const baseQuery = `SELECT campaign_id AS id, title, message, placement, target_url, media_url, media_type, ad_format AS type, priority, source_type, width_dp, height_dp, close_delay_seconds
        FROM platform_ad_campaigns WHERE ${ACTIVE_WHERE} AND source_type = 'first_party'`;
     const result = requestedPlacement
-      ? await env.DB.prepare(baseQuery + " AND placement = ?1 ORDER BY priority DESC, created_at ASC LIMIT 100").bind(requestedPlacement).all()
+      ? await env.DB.prepare(
+          baseQuery + ` AND LOWER(placement) IN (${placementQueryValues(requestedPlacement).map((_, index) => `?${index + 1}`).join(",")}) ORDER BY priority DESC, created_at ASC LIMIT 100`
+        ).bind(...placementQueryValues(requestedPlacement)).all()
       : await env.DB.prepare(baseQuery + " ORDER BY priority DESC, created_at ASC LIMIT 100").all();
-    return json({ status: "ok", ads: result.results ?? [] });
+    const ads = (result.results ?? []).map((item) => ({
+      ...item,
+      placement: canonicalPlacement(String(item.placement ?? ""))
+    }));
+    return json({ status: "ok", ads });
   }
 
   const eventMatch = pathname.match(/^\/api\/app\/ads\/([A-Za-z0-9-]{1,64})\/(impression|click)$/);

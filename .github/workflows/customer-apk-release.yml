@@ -1,800 +1,160 @@
 name: SnapDragon Customer APK Signed Release
 
 on:
-  workflow_dispatch:
-    inputs:
-      release_tag:
-        description: 'Release tag to attach the APK to (for example v76571511)'
-        required: false
-        default: ''
   push:
-    branches: [main]
-  pull_request:
     branches: [main]
 
 permissions:
-  actions: write
-  contents: write
+  contents: read
+
+concurrency:
+  group: snapdragon-customer-apk-release
+  cancel-in-progress: false
 
 jobs:
-  build:
+  release:
+    # Exactly one signed customer build is made for an explicitly marked publish commit.
+    if: ${{ contains(github.event.head_commit.message, '[publish]') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Verify SnapDragon Cloudflare customer endpoints
+      - name: Verify live SnapDragon APIs and direct media relay
         env:
           SNAPDRAGON_API_BASE_URL: https://snapdragon.bbtt77290.workers.dev
         run: |
           set -euo pipefail
           curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/health" | jq -e '.status == "ok"' >/dev/null
-          curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/config" | jq -e --arg base "$SNAPDRAGON_API_BASE_URL" '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and .api_base_url == $base' >/dev/null
-          curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/release" | tee release_response.json | jq -e '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and (.version | test("^v[0-9]+$")) and (.apk_url | startswith("https://github.com/xo6000/SnapDragon-Releases/releases/download/"))' >/dev/null
-          echo "Full /api/app/release response:"
-          cat release_response.json
-          echo "SnapDragon Cloudflare health, app config, and release metadata checks passed."
+          curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/config" | jq -e --arg base "$SNAPDRAGON_API_BASE_URL" '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and .api_base_url == $base and .endpoints.video_download_url == "/api/app/video/download-url" and .capabilities.video_stream_proxy == true' >/dev/null
+          curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/release" | jq -e '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and (.version | test("^v[0-9]+$")) and (.apk_url | startswith("https://github.com/xo6000/SnapDragon-Releases/releases/download/"))' >/dev/null
+          for placement in NATIVE_MYFILE_ALL_PLAY_LIST NATIVE_BROWSER_BANNER NATIVE_YOUTUBE_DETAILS_TOP_BANNER NATIVE_YOUTUBE_DETAILS_BANNER SEARCH_VIDEO_RESULT START_DOWNLOAD_INTERSTITIAL; do
+            curl -fsS --retry 3 --retry-all-errors --retry-delay 2 --get --data-urlencode "placement=$placement" "$SNAPDRAGON_API_BASE_URL/api/app/ads" | jq -e --arg placement "$placement" '.status == "ok" and (.ads | type == "array") and all(.ads[]; .placement == $placement and .source_type == "first_party")' >/dev/null
+          done
+          curl -fsS --retry 3 --retry-all-errors --retry-delay 2 --get --data-urlencode "placement=NATIVE_MYFILE_ALL_PLAY_LIST" "$SNAPDRAGON_API_BASE_URL/api/app/ads" | jq -e '(.ads | length > 0) and all(.ads[]; .placement == "NATIVE_MYFILE_ALL_PLAY_LIST" and .source_type == "first_party")' >/dev/null
+          python3 - <<'PY'
+          import time
+          from urllib.error import HTTPError, URLError
+          from urllib.parse import urlencode
+          from urllib.request import Request, urlopen
+
+          base = "https://snapdragon.bbtt77290.workers.dev/api/app/video/download-url?"
+          query = urlencode({"url": "https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"})
+          request = Request(base + query, headers={
+              "Range": "bytes=0-0",
+              "Accept": "*/*",
+              "User-Agent": "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+          })
+          last_error = None
+          for attempt in range(12):
+              try:
+                  response = urlopen(request, timeout=35)
+                  status = response.status
+                  content_type = response.headers.get("Content-Type", "").lower()
+                  response.read(1)
+                  response.close()
+                  if status not in (200, 206):
+                      raise RuntimeError(f"Direct relay returned HTTP {status}")
+                  if not (content_type.startswith("video/") or content_type.startswith("application/octet-stream") or content_type.startswith("application/mp4")):
+                      raise RuntimeError(f"Direct relay returned unexpected content type: {content_type}")
+                  print(f"Direct URL relay passed: HTTP {status}, content-type={content_type}")
+                  break
+              except (HTTPError, URLError, TimeoutError, RuntimeError) as exc:
+                  if isinstance(exc, HTTPError):
+                      detail = exc.read(512).decode("utf-8", "replace")
+                      exc = RuntimeError(f"HTTP {exc.code}: {detail}")
+                  last_error = exc
+                  if attempt == 11:
+                      raise SystemExit(f"Direct URL relay smoke test failed: {exc}")
+                  time.sleep(5)
+          PY
+          echo "Cloudflare health, Admin-owned ad placements, and Railway direct-media relay checks passed."
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - name: Install Android build tools
         run: |
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0" "platforms;android-35"
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
-      - name: Check DEX tools availability (diagnostic only)
-        shell: bash
-        run: |
-          set +e
-          echo "=== which d8 ==="
-          which d8 || echo "d8 not found"
-          echo "=== which dx ==="
-          which dx || echo "dx not found"
-          echo "=== latest Android build-tools directory ==="
-          ls "$ANDROID_HOME/build-tools/" | tail -1
 
-      - name: Install apktool
+      - name: Install Apktool
         run: |
           wget -q https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -O apktool.jar
           printf '#!/bin/sh\nexec java -jar "$GITHUB_WORKSPACE/apktool.jar" "$@"\n' > apktool
           chmod +x apktool
           sudo mv apktool /usr/local/bin/apktool
+
       - name: Install Pillow for customer brand assets
         run: python3 -m pip install --user Pillow
 
-      - name: Reassemble original APK
+      - name: Assemble original APK
         run: bash assemble-apk.sh
-      - name: Resolve APK version from GitHub Releases
+
+      - name: Resolve next public release version
         id: release_version
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-          REQUESTED_RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || '' }}
-          EVENT_COMMIT_MESSAGE: ${{ github.event.head_commit.message || '' }}
         run: |
           set -euo pipefail
-          PUBLISH=false
-          # Only main may publish a public release. Work-branch builds are validation artifacts.
-          if [ "$GITHUB_REF" = "refs/heads/main" ] && { [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || { [ "$GITHUB_EVENT_NAME" = "push" ] && [[ "$EVENT_COMMIT_MESSAGE" == *"[publish]"* ]]; }; }; then
-            PUBLISH=true
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Repository secret RELEASES_TOKEN is missing."
+            exit 1
           fi
-          if [ "$PUBLISH" = true ]; then
-            if [ -z "$GH_TOKEN" ]; then
-              echo "::error::Add RELEASES_TOKEN in the private SnapDragon repository secrets."
-              exit 1
-            fi
-            if [ -n "$REQUESTED_RELEASE_TAG" ]; then
-              RELEASE_TAG="$REQUESTED_RELEASE_TAG"
-            else
-              LATEST_TAG=$(GH_TOKEN="$GH_TOKEN" gh release list --repo xo6000/SnapDragon-Releases --limit 100 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+$' | sort -V | tail -n 1 || true)
-              if [ -z "$LATEST_TAG" ]; then NEXT_NUMBER=1; else NEXT_NUMBER=$(("${LATEST_TAG#v}" + 1)); fi
-              RELEASE_TAG="v${NEXT_NUMBER}"
-            fi
-            if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+$ ]]; then
-              echo "::error::Release tag must be v followed by digits."
-              exit 1
-            fi
-            if GH_TOKEN="$GH_TOKEN" gh release view "$RELEASE_TAG" --repo xo6000/SnapDragon-Releases >/dev/null 2>&1; then
-              echo "::error::Release $RELEASE_TAG already exists; refusing to overwrite it."
-              exit 1
-            fi
-          else
-            # Validation builds reuse the already-verified Worker release metadata.
-            # This avoids requiring cross-repository release credentials for PR checks.
-            RELEASE_TAG=$(jq -r '.version // empty' release_response.json)
-            if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+$ ]]; then
-              echo "::error::Worker release metadata does not contain a valid numeric version tag."
-              exit 1
-            fi
+          LATEST_TAG=$(GH_TOKEN="$GH_TOKEN" gh release list --repo xo6000/SnapDragon-Releases --limit 100 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+$' | sort -V | tail -n 1 || true)
+          if [ -z "$LATEST_TAG" ]; then NEXT_NUMBER=1; else NEXT_NUMBER=$((${LATEST_TAG#v} + 1)); fi
+          RELEASE_TAG="v${NEXT_NUMBER}"
+          if GH_TOKEN="$GH_TOKEN" gh release view "$RELEASE_TAG" --repo xo6000/SnapDragon-Releases >/dev/null 2>&1; then
+            echo "::error::Release $RELEASE_TAG already exists; refusing to overwrite it."
+            exit 1
           fi
-          VERSION_CODE="${RELEASE_TAG#v}"
           echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
-          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
-          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
-          echo "Resolved APK versionCode=$VERSION_CODE from $RELEASE_TAG"
-      - name: Patch APK
+          echo "version_code=$NEXT_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "Resolved the single customer release version: $RELEASE_TAG"
+
+      - name: Patch and assemble SnapDragon APK
         env:
           APK_PATH: base.apk
           SNAPDRAGON_VERSION_CODE: ${{ steps.release_version.outputs.version_code }}
           SNAPDRAGON_VERSION_NAME: ${{ steps.release_version.outputs.release_tag }}
         run: bash patch.sh
-      - name: Dump complete o/fvb.smali method source (diagnostic only)
-        shell: bash
-        run: |
-          set -euo pipefail
-          mapfile -d '' files < <(find apk_work -type f -path '*/o/fvb.smali' -print0)
-          if [ "${#files[@]}" -eq 0 ]; then
-            echo "::error::o/fvb.smali was not found in the decompiled APK."
-            exit 1
-          fi
-          for file in "${files[@]}"; do
-            echo "========== BEGIN FULL FILE: $file =========="
-            cat "$file"
-            echo
-            echo "========== END FULL FILE: $file =========="
-          done
-      - name: Trace StartDownloadEvent receiver and Railway references
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "=== StartDownloadEvent class ==="
-          cat apk_work/smali_classes4/com/*/plugin/extension/nonlifecycle/youtube/data/StartDownloadEvent.smali
-          echo
-          echo "=== o/c57 U method ==="
-          sed -n '/\.method public static final U(/,/^\.end method/p' apk_work/smali_classes3/o/c57.smali
-          echo
-          echo "=== Every StartDownloadEvent reference (possible receivers) ==="
-          grep -r -n -E 'StartDownloadEvent' apk_work/smali* --include="*.smali" | sed -n '1,240p' || true
-          echo
-          echo "=== Railway / Worker URL references in Smali ==="
-          grep -r -n -E 'RailwayVideoExtractor|railway|workers\.dev|/api/app/video' apk_work/smali* --include="*.smali" | sed -n '1,160p' || true
-      - name: Trace actual download dialog and task creation
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "=== Exact wrapper class files and complete method bodies ==="
-          python3 - <<'PY'
-          from pathlib import Path
-          found = False
-          for root in Path("apk_work").glob("smali*"):
-              for p in root.rglob("DownloadDialogWrapperActivity*.smali"):
-                  found = True
-                  print(f"--- FILE: {p} ---")
-                  lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-                  active = False
-                  for line in lines:
-                      if line.startswith(".method "):
-                          active = True
-                      if active:
-                          print(line)
-                      if active and line.startswith(".end method"):
-                          active = False
-          if not found:
-              print("NO WRAPPER CLASS FILES FOUND")
-          PY
-          echo
-          echo "=== Every wrapper descriptor reference and nearby call sites ==="
-          grep -r -n -F -B 10 -A 16 'DownloadDialogWrapperActivity' apk_work/smali* --include='*.smali' | sed -n '1,360p' || true
-          echo
-          echo "=== App-specific download submission calls ==="
-          grep -r -n -E 'addDownload\(|startDownload|enqueue|DownloadRequest|DownloadDialogWrapperActivity' apk_work/smali_classes4 --include='*.smali' | sed -n '1,360p' || true
-          echo
-          echo "=== StartDownloadEvent consumers and event-bus subscribers ==="
-          grep -r -n -E 'StartDownloadEvent|Subscribe|subscribe' apk_work/smali_classes4 --include='*.smali' | sed -n '1,360p' || true
-      - name: Trace download intent handler and task submission
+
+      - name: Verify native extraction and direct-URL relay hook
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          import re
-          roots = list(Path("apk_work").glob("smali*"))
-          targets = []
-          for root in roots:
-              for p in root.rglob("*.smali"):
-                  text = p.read_text(encoding="utf-8", errors="replace")
-                  if "Lo/oga;->O(Landroid/content/Context;Landroid/os/Bundle;)Z" in text or p.as_posix().endswith("/o/oga.smali"):
-                      targets.append((p, text))
-          print("=== Exact Lo/oga implementation and O(Context, Bundle) method ===")
-          for p, source in targets:
-              print(f"--- FILE: {p} ---")
-              lines = source.splitlines()
-              active = False
-              for line in lines:
-                  if line.startswith(".method ") and (" O(" in line or "->O(" in line):
-                      active = True
-                  if active:
-                      print(line)
-                  if active and line.startswith(".end method"):
-                      active = False
-          print("=== Download-related class and method definitions referenced by handler ===")
-          terms = re.compile(r"(?i)(downloadmanager|downloadtask|downloadrequest|downloadservice|downloadqueue|enqueue|addtask|startdownload|insertdownload)")
-          count = 0
-          for root in roots:
-              for p in root.rglob("*.smali"):
-                  source = p.read_text(encoding="utf-8", errors="replace")
-                  matching = [i for i, line in enumerate(source.splitlines()) if terms.search(line)]
-                  if not matching:
-                      continue
-                  lines = source.splitlines()
-                  print(f"--- FILE: {p} ---")
-                  for i in matching[:24]:
-                      lo, hi = max(0, i-3), min(len(lines), i+5)
-                      print(f"[{i+1}] " + "\\n".join(lines[lo:hi]))
-                      count += 1
-                      if count >= 160:
-                          break
-                  if count >= 160:
-                      break
-              if count >= 160:
-                  break
-          print(f"=== Printed {count} download-related contexts ===")
-          PY
-          echo
-          echo "=== References to the wrapper intent extras and handler ==="
-          grep -r -n -E 'videoInfo|"format"|Lo/oga;->O|DownloadDialogWrapperActivity' apk_work/smali* --include='*.smali' | sed -n '1,300p' || true
-      - name: Trace StartDownloadEvent payload into task queue
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          roots = list(Path("apk_work").glob("smali*"))
-          files = [p for root in roots for p in root.rglob("*.smali")]
-
-          def print_file(path, limit=500):
-              print(f"--- FILE: {path} ---")
-              lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-              for line in lines[:limit]:
-                  print(line)
-              if len(lines) > limit:
-                  print(f"... truncated {len(lines)-limit} lines")
-
-          print("=== StartDownloadEvent superclass payload model (discover actual smali directory) ===")
-          payload = [p for p in files if p.name == "uj0.smali" and p.parent.name == "o"]
-          if payload:
-              for p in payload:
-                  print_file(p, 320)
-          else:
-              print("uj0.smali not found")
-
-          print("=== DownloadDialogWrapperActivity intent builder (literal filename, no shell expansion) ===")
-          wrappers = [p for p in files if p.name == "DownloadDialogWrapperActivity$a.smali"]
-          if wrappers:
-              for p in wrappers:
-                  print_file(p, 260)
-          else:
-              print("DownloadDialogWrapperActivity$a.smali not found")
-
-          print("=== External download dialog wrapper implementations ===")
-          external = [p for p in files if "ExternalDownloadDialogWrapperActivity" in p.name]
-          for p in external:
-              print_file(p, 260)
-          if not external:
-              print("No external wrapper class found")
-
-          print("=== DownloadTaskRepository implementation and methods ===")
-          repositories = [p for p in files if p.name == "DownloadTaskRepository.smali"]
-          for p in repositories:
-              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-              print(f"--- FILE: {p} ---")
-              active = False
-              method = []
-              for line in lines:
-                  if line.startswith(".method "):
-                      active = True
-                      method = [line]
-                  elif active:
-                      method.append(line)
-                  if active and line.startswith(".end method"):
-                      body = "\n".join(method)
-                      if re.search(r"(?i)(DownloadRequest|enqueue|add|insert|start|task|queue|phoenix)", body):
-                          print(body)
-                      active = False
-              if not repositories:
-                  print("DownloadTaskRepository implementation not found")
-
-          print("=== Call sites into DownloadTaskRepository / Phoenix DownloadRequest ===")
-          call_re = re.compile(r"DownloadTaskRepository;->|Lcom/phoenix/download/DownloadRequest")
-          printed = 0
-          for p in files:
-              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-              for i, line in enumerate(lines):
-                  if call_re.search(line):
-                      lo, hi = max(0, i-12), min(len(lines), i+18)
-                      print(f"--- {p}:{i+1} ---")
-                      print("\n".join(lines[lo:hi]))
-                      printed += 1
-                      if printed >= 100:
-                          break
-              if printed >= 100:
-                  break
-          print(f"Printed {printed} repository/request call-site contexts")
-
-          print("=== VideoInfo / Format URL fields and accessors ===")
-          url_re = re.compile(r"(?i)(url|downloadurl|videoinfo;->|format;->)")
-          printed = 0
-          for p in files:
-              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-              for i, line in enumerate(lines):
-                  if ("VideoInfo;" in line or "Format;" in line) and url_re.search(line):
-                      lo, hi = max(0, i-5), min(len(lines), i+9)
-                      print(f"--- {p}:{i+1} ---")
-                      print("\n".join(lines[lo:hi]))
-                      printed += 1
-                      if printed >= 100:
-                          break
-              if printed >= 100:
-                  break
-          print(f"Printed {printed} URL accessor contexts")
-          PY
-      - name: Trace video task enqueue into Phoenix download engine
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          files = [p for root in Path("apk_work").glob("smali*") for p in root.rglob("*.smali")]
-          event_re = re.compile(r"StartDownloadEvent|Lcom/.*/plugin/extension/nonlifecycle/youtube/data/StartDownloadEvent;")
-          engine_re = re.compile(r"(?i)(DownloadRequest;->|DownloadManager;->|DownloadTaskManager;->|DownloadService;->|TaskManager;->|TaskInfoDBUtils;->|DownloadTask;->|PhoenixDownload)")
-          builder_re = re.compile(r"(?i)(new-instance .*DownloadRequest|DownloadRequest;->c\(|->addDownload\(|->enqueue\(|->startDownload\()")
-
-          print("=== StartDownloadEvent references with enclosing method ===")
-          shown = 0
-          for p in files:
-              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-              method = "<class initializer>"
-              for i, line in enumerate(lines):
-                  if line.startswith(".method "):
-                      method = line.strip()
-                  if event_re.search(line):
-                      lo, hi = max(0, i-8), min(len(lines), i+10)
-                      print(f"--- {p}:{i+1} [{method}] ---")
-                      print("\n".join(lines[lo:hi]))
-                      shown += 1
-                      if shown >= 100:
-                          break
-              if shown >= 100:
-                  break
-          print(f"StartDownloadEvent contexts: {shown}")
-
-          print("=== Candidate video request creation / enqueue methods (exclude engine adapters) ===")
-          shown = 0
-          for p in files:
-              if p.name in {"co2.smali"} or p.name.startswith("co2$"):
-                  continue
-              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-              active, method = False, ""
-              body = []
-              for line in lines:
-                  if line.startswith(".method "):
-                      active, method, body = True, line.strip(), [line]
-                  elif active:
-                      body.append(line)
-                  if active and line.startswith(".end method"):
-                      source = "\n".join(body)
-                      if builder_re.search(source) or (engine_re.search(source) and re.search(r"VideoInfo|Format|StartDownloadEvent", source)):
-                          print(f"--- FILE: {p} [{method}] ---")
-                          print(source)
-                          shown += 1
-                          if shown >= 80:
-                              break
-                      active = False
-              if shown >= 80:
-                  break
-          print(f"Candidate enqueue/request methods: {shown}")
-
-          print("=== Download engine entry points and manager API call sites ===")
-          shown = 0
-          for p in files:
-              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-              for i, line in enumerate(lines):
-                  if engine_re.search(line) and not "DownloadRequest$" in line:
-                      lo, hi = max(0, i-10), min(len(lines), i+14)
-                      print(f"--- {p}:{i+1} ---")
-                      print("\n".join(lines[lo:hi]))
-                      shown += 1
-                      if shown >= 120:
-                          break
-              if shown >= 120:
-                  break
-          print(f"Download engine call-site contexts: {shown}")
-          PY
-      - name: Trace Phoenix request submit methods
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          files = [p for root in Path("apk_work").glob("smali*") for p in root.rglob("*.smali")]
-          needles = ("Lcom/phoenix/download/DownloadRequest;", "Lcom/phoenix/download/DownloadManager;", "Lcom/phoenix/download/DownloadTaskManager;")
-          print("=== Phoenix request references with enclosing methods ===")
-          total = 0
-          for p in files:
-              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-              method = "<initializer>"
-              for i, line in enumerate(lines):
-                  if line.startswith(".method "):
-                      method = line.strip()
-                  if any(n in line for n in needles):
-                      print(f"--- {p}:{i+1} [{method}] ---")
-                      print("\n".join(lines[max(0,i-12):min(len(lines),i+18)]))
-                      total += 1
-                      if total >= 180:
-                          break
-              if total >= 180:
-                  break
-          print(f"Total Phoenix references: {total}")
-          print("=== Full methods combining Phoenix request with video payload or enqueue verbs ===")
-          verbs = re.compile(r"(?i)(add|submit|enqueue|start|create|insert|download|request|execute|schedule)")
-          total = 0
-          for p in files:
-              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-              body = []
-              for line in lines:
-                  if line.startswith(".method "):
-                      body = [line]
-                  elif body:
-                      body.append(line)
-                  if body and line.startswith(".end method"):
-                      source = "\n".join(body)
-                      if "Lcom/phoenix/download/" in source and ("DownloadRequest;" in source or ("VideoInfo;" in source and verbs.search(source))):
-                          print(f"--- {p} [{body[0]}] ---")
-                          print(source)
-                          total += 1
-                          if total >= 100:
-                              break
-                      body = []
-              if total >= 100:
-                  break
-          print(f"Candidate methods: {total}")
-          PY
-      - name: Trace Phoenix adapter callers and InnerDownloadRequest submission
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          files = [p for root in Path("apk_work").glob("smali*") for p in root.rglob("*.smali")]
-          adapter_files = [p for p in files if p.name == "co2.smali"]
-          print("=== Complete Phoenix adapter class o/co2 ===")
-          if not adapter_files:
-              print("o/co2.smali not found")
-          for p in adapter_files:
-              print(f"--- FILE: {p} ---")
-              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-              active, body = False, []
-              for line in lines:
-                  if line.startswith(".method "):
-                      active, body = True, [line]
-                  elif active:
-                      body.append(line)
-                  if active and line.startswith(".end method"):
-                      source = "\n".join(body)
-                      if re.search(r"(?i)(DownloadRequest|InnerDownloadRequest|DownloadManager|DownloadTaskManager|submit|enqueue|addTask|startTask)", source):
-                          print(source)
-                      active = False
-
-          print("=== Every direct call/reference to o/co2 with enclosing method ===")
-          shown = 0
-          for p in files:
-              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-              method = "<initializer>"
-              for i, line in enumerate(lines):
-                  if line.startswith(".method "):
-                      method = line.strip()
-                  if re.search(r"L[^;]*/?co2;->|Lo/co2;", line):
-                      print(f"--- {p}:{i+1} [{method}] ---")
-                      print("\n".join(lines[max(0, i-14):min(len(lines), i+20)]))
-                      shown += 1
-                      if shown >= 180:
-                          break
-              if shown >= 180:
-                  break
-          print(f"Direct o/co2 references: {shown}")
-
-          print("=== InnerDownloadRequest references and submission-like callers ===")
-          shown = 0
-          for p in files:
-              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-              method = "<initializer>"
-              for i, line in enumerate(lines):
-                  if line.startswith(".method "):
-                      method = line.strip()
-                  if "InnerDownloadRequest" in line or re.search(r"(?i)(enqueue|submit|addDownload|addTask|startDownload)", line):
-                      if "InnerDownloadRequest" in line or "enqueue" in line.lower() or "submit" in line.lower():
-                          print(f"--- {p}:{i+1} [{method}] ---")
-                          print("\n".join(lines[max(0, i-8):min(len(lines), i+12)]))
-                          shown += 1
-                          if shown >= 180:
-                              break
-              if shown >= 180:
-                  break
-          print(f"Inner request / submit contexts: {shown}")
-          PY
-      - name: Trace video DownloadRequest builder and Phoenix submit callers
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          files = [p for root in Path("apk_work").glob("smali*") for p in root.rglob("*.smali")]
-          print("=== Full methods building Phoenix DownloadRequest with video-related payload ===")
-          printed = 0
-          for path in files:
-              lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-              body = []
-              for line in lines:
-                  if line.startswith(".method "):
-                      body = [line]
-                  elif body:
-                      body.append(line)
-                  if body and line.startswith(".end method"):
-                      source = "\\n".join(body)
-                      has_builder = "DownloadRequest$a;" in source or "DownloadRequest;->" in source
-                      has_video = re.search(r"(?i)(VideoInfo|StartDownloadEvent|youtube|videoUrl|video_url|Format;)", source)
-                      if has_builder and has_video:
-                          print(f"--- {path} [{body[0]}] ---")
-                          print(source)
-                          printed += 1
-                          if printed >= 100:
-                              break
-                      body = []
-              if printed >= 100:
-                  break
-          print(f"Video-related request builder methods: {printed}")
-
-          print("=== All DownloadRequest builder factory/build calls with enclosing method ===")
-          shown = 0
-          for path in files:
-              lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-              method = "<initializer>"
-              for i, line in enumerate(lines):
-                  if line.startswith(".method "):
-                      method = line.strip()
-                  if "DownloadRequest$a;->" in line or "DownloadRequest;->" in line:
-                      print(f"--- {path}:{i+1} [{method}] ---")
-                      print("\\n".join(lines[max(0, i-8):min(len(lines), i+14)]))
-                      shown += 1
-                      if shown >= 220:
-                          break
-              if shown >= 220:
-                  break
-          print(f"DownloadRequest builder/reference contexts: {shown}")
-
-          print("=== Direct calls to Phoenix adapter U/V with enclosing methods ===")
-          shown = 0
-          for path in files:
-              lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-              method = "<initializer>"
-              for i, line in enumerate(lines):
-                  if line.startswith(".method "):
-                      method = line.strip()
-                  if "Lo/co2;->U(Lcom/phoenix/download/DownloadRequest;)V" in line or "Lo/co2;->V(Lcom/phoenix/download/DownloadRequest;)" in line:
-                      print(f"--- {path}:{i+1} [{method}] ---")
-                      print("\\n".join(lines[max(0, i-18):min(len(lines), i+22)]))
-                      shown += 1
-          print(f"Phoenix adapter U/V call sites: {shown}")
-          PY
-      - name: Trace Phoenix async runnable and video request origin
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          files = [p for root in Path("apk_work").glob("smali*") for p in root.rglob("*.smali")]
-
-          print("=== Complete co2 async runnable class and run() implementation ===")
-          runnable = [p for p in files if p.name == "co2$c.smali"]
-          if not runnable:
-              print("co2$c.smali not found")
-          for p in runnable:
-              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-              print(f"--- FILE: {p} ---")
-              active, body = False, []
-              for line in lines:
-                  if line.startswith(".method "):
-                      active, body = True, [line]
-                  elif active:
-                      body.append(line)
-                  if active and line.startswith(".end method"):
-                      source = "\n".join(body)
-                      if "DownloadRequest" in source or "->V(" in source or "->U(" in source or "run()" in source:
-                          print(source)
-                      active = False
-
-          print("=== Exact call sites of adapter V(DownloadRequest) and U(DownloadRequest) ===")
-          call_re = re.compile(r"Lo/co2;->(?:V|U)\(Lcom/phoenix/download/DownloadRequest;\)")
-          count = 0
-          for p in files:
-              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-              method = "<initializer>"
-              for i, line in enumerate(lines):
-                  if line.startswith(".method "):
-                      method = line.strip()
-                  if call_re.search(line):
-                      lo, hi = max(0, i-24), min(len(lines), i+28)
-                      print(f"--- {p}:{i+1} [{method}] ---")
-                      print("\n".join(lines[lo:hi]))
-                      count += 1
-          print(f"Adapter V/U call sites: {count}")
-
-          print("=== Request builder creation, build(), and setters with enclosing methods ===")
-          builder_re = re.compile(r"DownloadRequest\$a;|DownloadRequest;->|DownloadRequest;\.<init>|new-instance .*DownloadRequest")
-          count = 0
-          for p in files:
-              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-              method = "<initializer>"
-              for i, line in enumerate(lines):
-                  if line.startswith(".method "):
-                      method = line.strip()
-                  if builder_re.search(line):
-                      lo, hi = max(0, i-18), min(len(lines), i+24)
-                      print(f"--- {p}:{i+1} [{method}] ---")
-                      print("\n".join(lines[lo:hi]))
-                      count += 1
-                      if count >= 240:
-                          break
-              if count >= 240:
-                  break
-          print(f"Request builder contexts: {count}")
-
-          print("=== ContentType enum values and mapping to RPC ResourceType ===")
-          for p in files:
-              if p.name in {"DownloadInfo$ContentType.smali", "u12.smali"}:
-                  print(f"--- FILE: {p} ---")
-                  lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-                  print("\n".join(lines[:360]))
-          PY
-
-      - name: Trace video download task handler and request origin
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          files = [p for root in Path("apk_work").glob("smali*") for p in root.rglob("*.smali")]
-          targets = {"kq2.smali", "DownloadDialogWrapperActivity.smali", "DownloadDialogWrapperActivity$a.smali"}
-          print("=== Full K0 and z0 task methods in o/kq2 ===")
-          for p in files:
-              if p.name != "kq2.smali":
-                  continue
-              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-              active, body = False, []
-              for line in lines:
-                  if line.startswith(".method ") and (" K0(" in line or " z0(" in line):
-                      active, body = True, [line]
-                  elif active:
-                      body.append(line)
-                  if active and line.startswith(".end method"):
-                      print(f"--- {p} ---")
-                      print("\\n".join(body))
-                      active = False
-          print("=== Callers of kq2.K0 and references to DownloadDialogWrapperActivity T0 ===")
-          call_re = re.compile(r"Lo/kq2;->K0\\(\\)V|DownloadDialogWrapperActivity;->T0\\(\\)V|DownloadDialogWrapperActivity;->R0")
-          count = 0
-          for p in files:
-              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-              method = "<initializer>"
-              for i, line in enumerate(lines):
-                  if line.startswith(".method "):
-                      method = line.strip()
-                  if call_re.search(line):
-                      print(f"--- {p}:{i+1} [{method}] ---")
-                      print("\\n".join(lines[max(0,i-16):min(len(lines),i+24)]))
-                      count += 1
-          print(f"Caller contexts: {count}")
-          print("=== DownloadRequest construction methods containing VideoInfo, Format, URL or file path ===")
-          count = 0
-          for p in files:
-              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-              method, body = "<initializer>", []
-              for line in lines:
-                  if line.startswith(".method "):
-                      method, body = line.strip(), [line]
-                  elif body:
-                      body.append(line)
-                  if body and line.startswith(".end method"):
-                      src = "\\n".join(body)
-                      if "DownloadRequest$a;" in src and re.search(r"(?i)(VideoInfo|Format;|youtube|video|downloadUrl|videoUrl)", src):
-                          print(f"--- {p} [{method}] ---")
-                          print(src)
-                          count += 1
-                          if count >= 70:
-                              break
-                      body = []
-              if count >= 70:
-                  break
-          print(f"Video request constructors: {count}")
-          PY
-
-      - name: Diagnose VideoInfo Smali consumers
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "=== Smali files referencing BaseVideoUrlExtractor or VideoInfo ==="
-          grep -r -n -E "BaseVideoUrlExtractor|VideoInfo" apk_work/smali* --include="*.smali" -l | head -20 || true
-          echo
-          echo "=== Matching invoke and method lines ==="
-          grep -r -n -E "BaseVideoUrlExtractor|VideoInfo" apk_work/smali* --include="*.smali" | head -160 || true
-
-      - name: Audit remaining legacy ad references with method context
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
           root = Path("apk_work")
-          terms = re.compile(r"(?i)(pubnative|inmobi|vungle|pangle|mintegral|bytedance|bykv|mbridge)")
-          counts = {}
-          total = 0
-          for path in sorted(root.glob("smali*/**/*.smali")):
-              method = "<class or field initializer>"
-              for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-                  stripped = line.strip()
-                  if stripped.startswith(".method "):
-                      method = stripped
-                  if "const-string" in line and terms.search(line):
-                      group = next((x for x in ("pubnative", "inmobi", "vungle", "pangle", "mintegral", "bytedance", "bykv", "mbridge") if x in line.lower()), "other")
-                      counts[group] = counts.get(group, 0) + 1
-                      total += 1
-                      print(f"{path}:{number}: [{method}] {stripped}")
-                  if stripped == ".end method":
-                      method = "<class or field initializer>"
-          print(f"=== Total legacy string references: {total} ===")
-          for group, count in sorted(counts.items()):
-              print(f"  {group}: {count}")
+          candidates = list(root.glob("smali*/o/fvb.smali"))
+          if len(candidates) != 1:
+              raise SystemExit(f"Expected exactly one o/fvb.smali, found {len(candidates)}")
+          source = candidates[0].read_text(encoding="utf-8")
+          start = source.find(".method public static x1(")
+          if start < 0:
+              raise SystemExit("Phoenix x1(VideoInfo, Format, boolean) was not found")
+          end = source.find("\n.end method", start)
+          if end < 0:
+              raise SystemExit("Phoenix x1 method is unterminated")
+          method = source[start:end]
+          for token in ("getDownloadUrl()Ljava/lang/String;", "proxyDownloadUrlIfAvailable", "setDownloadUrl(Ljava/lang/String;)V"):
+              if token not in method:
+                  raise SystemExit("Missing direct URL relay hook component: " + token)
+          for path in root.glob("smali*/**/*.smali"):
+              if "Lcom/snapdragon/extractor/RailwayVideoExtractor;->extract(" in path.read_text(encoding="utf-8", errors="replace"):
+                  raise SystemExit("App Smali calls Railway page extraction; native on-device extraction must remain primary")
+          print("Phoenix native extraction remains primary; only its selected direct Format URL is relayed.")
           PY
 
-      - name: Audit About page SnapTube content
-        shell: bash
-        run: |
-          set -uo pipefail
-          test -d apk_work/res || { echo "::error::apk_work/res is missing after Apktool decompilation"; exit 1; }
-          {
-            echo "=== Files containing SnapTube domains ==="
-            grep -r "snaptube\\|snaptubeapp\\|www.snaptube" apk_work/res --include="*.xml" -l | head -20 || true
-            echo
-            echo "=== About and website-related resource strings ==="
-            grep -r "about_us\\|about_page\\|home_page_url\\|official_website" apk_work/res --include="*.xml" | head -30 || true
-            echo
-            echo "=== SnapTube URL values ==="
-            grep -r "https://www.snaptube\\|http://www.snaptube\\|snaptubeapp.com" apk_work/res --include="*.xml" | head -20 || true
-          } | tee about_page_audit.txt
-      - name: Inventory URLs from decompiled APK
-        shell: bash
-        run: |
-          set -uo pipefail
-          test -d apk_work || { echo "::error::Apktool output directory apk_work/ is missing"; exit 1; }
-          grep -rohE "https?://[^\"'\\\\[:space:]]+" apk_work/ \
-            --include='*.smali' --include='*.xml' \
-            | sort -u > url_inventory.txt || true
-          echo "Found $(wc -l < url_inventory.txt) unique URL strings."
-          cat url_inventory.txt
-
-      - name: Audit legacy customer branding
-        run: |
-          mkdir -p reports
-          python3 scripts/audit-customer-branding.py apk_work reports/customer-brand-audit.txt
-      - name: Verify SnapDragon identity, Firebase resources, and updater
+      - name: Verify customer identity, Admin ads client, and injected DEX
         shell: bash
         run: |
           set -euo pipefail
@@ -805,21 +165,23 @@ jobs:
           python3 - <<'PY'
           import re, zipfile
           apk = "unsigned_snapdragon.apk"
-          with zipfile.ZipFile(apk) as z:
-              names = set(z.namelist())
-              resources = z.read("resources.arsc")
-              expected = [
+          with zipfile.ZipFile(apk) as archive:
+              names = set(archive.namelist())
+              resources = archive.read("resources.arsc")
+              dex_names = [name for name in names if re.fullmatch(r"classes([0-9]+)?[.]dex", name)]
+              dex = b"".join(archive.read(name) for name in dex_names)
+              required_resources = [
                   b"1:45625200814:android:455ca33387b63844985d3f",
                   b"snapdragon-cf95c",
                   b"snapdragon-cf95c.firebasestorage.app",
                   b"45625200814",
               ]
-              for value in expected:
+              for value in required_resources:
                   if value not in resources:
                       raise SystemExit("Missing expected SnapDragon Firebase resource: " + value.decode())
               if b"snaptube-eb104.firebaseio.com" in resources:
                   raise SystemExit("Legacy SnapTube Firebase database URL remains")
-              required_brand_assets = [
+              required_assets = [
                   "res/drawable/ic_snapdragon_text.png",
                   "res/drawable/snapdragon_logo.png",
                   "res/drawable-xxhdpi/splash_snapdragon.webp",
@@ -827,18 +189,17 @@ jobs:
                   "res/drawable-xhdpi/ic_dialog_snapdragon_logo.webp",
                   "res/drawable-xxhdpi/ic_dialog_snapdragon_logo.webp",
               ]
-              missing_brand_assets = [name for name in required_brand_assets if name not in names]
-              if missing_brand_assets:
-                  raise SystemExit("Missing renamed SnapDragon brand assets: " + ", ".join(missing_brand_assets))
-              legacy_brand_assets = [name for name in names if "snaptube" in name.lower() and name.startswith("res/")]
-              if legacy_brand_assets:
-                  raise SystemExit("Legacy branded resource paths remain: " + ", ".join(legacy_brand_assets))
-              dex = [n for n in names if re.fullmatch(r"classes([0-9]+)?[.]dex", n)]
-              if not any(b"GitHubUpdater" in z.read(n) for n in dex):
+              missing = [name for name in required_assets if name not in names]
+              if missing:
+                  raise SystemExit("Missing SnapDragon brand assets: " + ", ".join(missing))
+              if any("snaptube" in name.lower() and name.startswith("res/") for name in names):
+                  raise SystemExit("Legacy SnapTube branded resource path remains")
+              for marker in (b"RailwayVideoExtractor", b"proxyDownloadUrlIfAvailable", b"SnapDragonAds", b"/api/app/ads?placement="):
+                  if marker not in dex:
+                      raise SystemExit("Required injected customer component is missing: " + marker.decode())
+              if b"GitHubUpdater" not in dex:
                   raise SystemExit("GitHubUpdater code is not present in APK DEX")
-              if not any(b"RailwayVideoExtractor" in z.read(n) for n in dex):
-                  raise SystemExit("SnapDragon Railway extractor code is not present in APK DEX")
-          print("Package, SnapDragon wordmark, Firebase project, and updater checks passed.")
+          print("SnapDragon package, branding, Firebase, updater, Admin ads client, and direct relay DEX checks passed.")
           PY
 
       - name: Sign APK
@@ -848,24 +209,18 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASS: ${{ secrets.KEY_PASS }}
         run: bash sign.sh unsigned_snapdragon.apk
-      - name: Verify APK versionCode matches release tag
+
+      - name: Verify signed APK and release version
         run: |
           set -euo pipefail
+          apksigner verify --verbose snapdragon_signed.apk
           EXPECTED="${{ steps.release_version.outputs.version_code }}"
           ACTUAL=$(aapt dump badging snapdragon_signed.apk | sed -n "s/.*versionCode='\\([0-9]*\\)'.*/\\1/p" | head -n 1)
           test -n "$ACTUAL"
           test "$ACTUAL" = "$EXPECTED" || { echo "::error::APK versionCode $ACTUAL does not match release $EXPECTED"; exit 1; }
-          echo "Verified signed APK versionCode=$ACTUAL"
-      - name: Upload signed validation APK artifact
-        if: steps.release_version.outputs.publish != 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: snapdragon-validation-${{ github.run_number }}
-          path: snapdragon_signed.apk
-          if-no-files-found: error
-          retention-days: 7
-      - name: Publish APK to public releases repository
-        if: steps.release_version.outputs.publish == 'true'
+          echo "Verified one signed APK with versionCode=$ACTUAL"
+
+      - name: Publish the single signed APK to Releases
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           RELEASE_TAG: ${{ steps.release_version.outputs.release_tag }}
@@ -873,4 +228,5 @@ jobs:
           set -euo pipefail
           gh release create "$RELEASE_TAG" snapdragon_signed.apk --repo xo6000/SnapDragon-Releases \
             --title "SnapDragon $RELEASE_TAG" \
-            --notes "SnapDragon customer APK. APK versionCode matches release tag. Built from private repository workflow run $GITHUB_RUN_NUMBER."
+            --notes "SnapDragon customer APK. Native on-device extraction selects direct media URLs; Railway relays only those URLs. Ads are served from SnapDragon Admin. Built from private repository workflow run $GITHUB_RUN_NUMBER."
+          gh release view "$RELEASE_TAG" --repo xo6000/SnapDragon-Releases --json assets --jq '.assets[] | select(.name == "snapdragon_signed.apk") | .name' | grep -qx "snapdragon_signed.apk"
