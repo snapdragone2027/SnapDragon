@@ -96,13 +96,15 @@ jobs:
           echo "Customer bootstrap contains only first-party SnapDragon campaigns."
           echo "Customer config advertises on-device extraction and the non-IP-bound direct-media relay only."
           release="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/api/app/release")"
-          echo "$release" | jq -e '.version == "v76571544" and .apk_url == "https://github.com/xo6000/SnapDragon-Releases/releases/download/v76571544/snapdragon_signed.apk" and .sha256 == "005391b458e9862e17cfbf837e84cb49bef35bb02016dddefebeaafd581b2d97"' >/dev/null
+          version="$(printf '%s' "$release" | jq -er '.version | select(test("^v[0-9]+$"))')"
+          apk_url="$(printf '%s' "$release" | jq -er '.apk_url | select(startswith("https://github.com/xo6000/SnapDragon-Releases/releases/download/"))')"
+          sha256="$(printf '%s' "$release" | jq -er '.sha256 | select(test("^[a-f0-9]{64}$"))')"
           legacy_update="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/api/app/update")"
-          echo "$legacy_update" | jq -e '.version == "v76571544" and .apk_url == "https://github.com/xo6000/SnapDragon-Releases/releases/download/v76571544/snapdragon_signed.apk" and .sha256 == "005391b458e9862e17cfbf837e84cb49bef35bb02016dddefebeaafd581b2d97"' >/dev/null
+          echo "$legacy_update" | jq -e --arg version "$version" --arg apk "$apk_url" --arg sha "$sha256" '.version == $version and .apk_url == $apk and .sha256 == $sha' >/dev/null
           update_page="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/update")"
-          echo "$update_page" | grep -q 'v76571544'
-          echo "$update_page" | grep -q 'snapdragon_signed.apk'
-          echo "All customer update routes return the same D1-managed signed release."
+          echo "$update_page" | grep -Fq "$version"
+          echo "$update_page" | grep -Fq 'snapdragon_signed.apk'
+          echo "All customer update routes return the same current D1-managed signed release."
           check "/api/app/video/extract?id=bad" "410"
           check "/api/app/video/download?id=bad&quality=720p" "410"
           check "/api/app/video/audio?id=bad" "410"
