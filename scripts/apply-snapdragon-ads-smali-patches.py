@@ -85,6 +85,28 @@ for relative_path in (
 ):
     no_op(relative_path, ".method public request(Landroid/content/Context;)V")
 
+# Disable remaining app-owned mediation dispatchers discovered by the
+# post-patch call-site audit. These are real request/load entry points.
+for relative_path, signature in (
+    ("smali_classes2/o/cw6.smali", ".method public static final c(Lnet/pubnative/mediation/request/NormalAdRequestParams;Lo/cw6;Landroid/content/Context;Lnet/pubnative/mediation/request/CommonAdListener;)V"),
+    ("smali_classes2/o/pv6.smali", ".method public requestAd(Landroid/content/Context;Lnet/pubnative/mediation/request/NormalAdRequestParams;Lnet/pubnative/mediation/request/CommonAdListener;)V"),
+    ("smali_classes2/o/pv6.smali", ".method public requestBiddingAd(Landroid/content/Context;Lnet/pubnative/mediation/request/BiddingAdRequestParams;Lnet/pubnative/mediation/request/CommonAdListener;)V"),
+    ("smali_classes2/o/r55.smali", ".method public e(Landroid/content/Context;JLjava/lang/String;Lnet/pubnative/mediation/request/CommonAdParams;Lnet/pubnative/mediation/request/CommonAdListener;)V"),
+    ("smali_classes2/o/uv6.smali", ".method public static final c(Landroid/content/Context;Lnet/pubnative/mediation/request/NormalAdRequestParams;Lo/uv6;Lnet/pubnative/mediation/request/CommonAdListener;)V"),
+    ("smali_classes2/o/v55.smali", ".method public e(Landroid/content/Context;JLjava/lang/String;Lnet/pubnative/mediation/request/CommonAdParams;Lnet/pubnative/mediation/request/CommonAdListener;)V"),
+    ("smali_classes2/o/y55.smali", ".method public e(Landroid/content/Context;JLjava/lang/String;Lnet/pubnative/mediation/request/CommonAdParams;Lnet/pubnative/mediation/request/CommonAdListener;)V"),
+    ("smali_classes2/o/zv6.smali", ".method public static final c(Landroid/content/Context;Lnet/pubnative/mediation/request/NormalAdRequestParams;Lnet/pubnative/mediation/request/CommonAdListener;)V"),
+    ("smali_classes2/o/zv6.smali", ".method public static final d(Landroid/content/Context;Lnet/pubnative/mediation/request/BiddingAdRequestParams;Lnet/pubnative/mediation/request/CommonAdListener;)V"),
+):
+    no_op(relative_path, signature)
+
+# Old PubNative beacon callbacks are not used by SnapDragon's own impression
+# and click endpoints. Disable that legacy reporting bridge.
+no_op(
+    "smali_classes4/com/snaptube/ads/selfbuild/request/model/SnaptubeAdModel.smali",
+    ".method public confirmBeacons(Ljava/lang/String;Landroid/content/Context;Landroid/view/View;Ljava/util/Map;)V",
+)
+
 # Keep the original SplashAdView load/state/analytics lifecycle intact. Inject
 # the first-party campaign at the original SHOW_SPLASH transition, using the
 # exact placement alias selected by the app rather than replacing S1() wholesale.
