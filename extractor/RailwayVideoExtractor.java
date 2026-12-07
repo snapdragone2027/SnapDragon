@@ -254,8 +254,10 @@ public final class RailwayVideoExtractor {
         host = host.toLowerCase();
         if (host.equals("youtube.com") || host.endsWith(".youtube.com")
                 || host.equals("youtu.be") || host.endsWith(".youtu.be")
-                || host.equals("youtube-nocookie.com") || host.endsWith(".youtube-nocookie.com")) {
-            Log.w(TAG, "PROXY_CHECK_RETURN_NULL reason=PAGE_URL_NOT_DIRECT_MEDIA");
+                || host.equals("youtube-nocookie.com") || host.endsWith(".youtube-nocookie.com")
+                || host.equals("youtubei.googleapis.com") || host.endsWith(".youtubei.googleapis.com")
+                || host.equals("youtube.googleapis.com") || host.endsWith(".youtube.googleapis.com")) {
+            Log.w(TAG, "PROXY_CHECK_RETURN_NULL reason=YOUTUBE_PAGE_OR_API_URL_MUST_STAY_ON_DEVICE");
             return null;
         }
 

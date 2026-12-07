@@ -61,6 +61,9 @@ function validMediaUrl(value: string | null): value is string {
     if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")
         || host.endsWith(".internal") || /^\d{1,3}(\.\d{1,3}){3}$/.test(host)
         || host.startsWith("[")) return false;
+    // YouTube player/API endpoints carry protocol/session context and must stay on-device.
+    if (host === "youtubei.googleapis.com" || host.endsWith(".youtubei.googleapis.com")
+        || host === "youtube.googleapis.com" || host.endsWith(".youtube.googleapis.com")) return false;
     // Googlevideo URLs may be signed for the extracting device's source IP.
     // They must stay on-device; Railway is only a relay for generic public media.
     if (host === "googlevideo.com" || host.endsWith(".googlevideo.com") || parsed.searchParams.has("ip")) return false;

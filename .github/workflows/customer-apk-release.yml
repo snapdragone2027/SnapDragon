@@ -31,6 +31,7 @@ jobs:
           from pathlib import Path
           proxy = Path("cloudflare/platform/src/video-proxy.ts").read_text()
           extractor = Path("extractor/RailwayVideoExtractor.java").read_text()
+          railway = Path("railway-video-extractor/main.py").read_text()
           ad_patch = Path("scripts/apply-snapdragon-ads-smali-patches.py").read_text()
           ads = Path("ads/SnapDragonAds.java").read_text()
           patch_script = Path("patch.sh").read_text()
@@ -51,6 +52,10 @@ jobs:
           assert "preflight=SKIPPED" in relay_method, "Client must not reject a valid relay URL based on a fragile preflight request"
           assert "openConnection()" not in relay_method, "Direct relay selection must not make a separate network probe"
           assert 'host.endsWith(".googlevideo.com")' in extractor, "IP-bound YouTube media URLs must stay on-device"
+          for youtube_api_host in ("youtubei.googleapis.com", "youtube.googleapis.com"):
+              assert youtube_api_host in extractor, "Android client must keep YouTube API URLs on-device: " + youtube_api_host
+              assert youtube_api_host in proxy, "Worker must reject YouTube API URLs: " + youtube_api_host
+              assert youtube_api_host in railway, "Railway must reject YouTube API URLs: " + youtube_api_host
           assert "CLIENT_IP_BOUND_MEDIA_URL" in extractor, "Client must log why YouTube direct URLs bypass the server relay"
           method_index = extractor.index("public static String extract")
           assert extractor.rfind("*/", 0, method_index) > extractor.rfind("/**", 0, method_index)

@@ -123,6 +123,15 @@ jobs:
           jq -e '.error == "direct_media_url_required"' "$body" >/dev/null
           rm -f "$body"
           echo "Worker rejects IP-bound Googlevideo media URLs before any Railway request."
+          for youtube_api_host in youtubei.googleapis.com youtube.googleapis.com; do
+            youtube_api_url="https://${youtube_api_host}/youtubei/v1/player"
+            body="$(mktemp)"
+            status="$(curl --connect-timeout 15 --max-time 30 -sS -o "$body" -w '%{http_code}' --get --data-urlencode "url=$youtube_api_url" "$BASE/api/app/video/download-url")"
+            test "$status" = "400"
+            jq -e '.error == "direct_media_url_required"' "$body" >/dev/null
+            rm -f "$body"
+            echo "Worker rejects YouTube API host: $youtube_api_host"
+          done
           relay_headers="$(mktemp)"
           relay_body="$(mktemp)"
           relay_status="$(curl --connect-timeout 15 --max-time 120 -sS -D "$relay_headers" -H "Range: bytes=0-0" -o "$relay_body" -w '%{http_code}' --get --data-urlencode "url=https://loremfile.dev/mp4/sample.mp4" "$BASE/api/app/video/download-url")"

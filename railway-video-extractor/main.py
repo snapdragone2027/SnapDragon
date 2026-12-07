@@ -444,6 +444,9 @@ def _public_https_target(value: str):
     if host in {"localhost", "localhost.localdomain"} or host.endswith(
             (".local", ".internal", ".localhost", ".test", ".invalid")):
         raise HTTPException(status_code=400, detail="Private network URLs are not allowed")
+    if (host == "youtubei.googleapis.com" or host.endswith(".youtubei.googleapis.com")
+            or host == "youtube.googleapis.com" or host.endswith(".youtube.googleapis.com")):
+        raise HTTPException(status_code=400, detail="YouTube API URLs must be handled on-device")
     if host == "googlevideo.com" or host.endswith(".googlevideo.com") or re.search(r"(?:^|&)ip=", parsed.query, re.IGNORECASE):
         raise HTTPException(status_code=400, detail="Client-bound media URLs must be downloaded on-device")
     # /download-url is a byte relay, never a YouTube page extractor. Native

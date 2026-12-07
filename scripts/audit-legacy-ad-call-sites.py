@@ -72,6 +72,19 @@ if not manifest_path.is_file():
     raise SystemExit("FAIL: decoded AndroidManifest.xml is missing")
 manifest = manifest_path.read_text(encoding="utf-8")
 disabled_manifest_components = (
+    "com.snapdragon.ads.selfbuild.AdRedirectService",
+    "com.snapdragon.ads.AdsBrowser",
+    "com.snapdragon.ads.feedback.newui.AdFeedbackActivity",
+    "com.snapdragon.ads.mraid.AdsHybridActivity",
+    "com.snapdragon.ads.selfbuild.request.verify.StaticAppInstalledReceiver",
+    "com.snapdragon.ads.infomobi.receiver.ReceiverDelegate",
+    "com.snapdragon.ads.infomobi.receiver.InitReceiver",
+    "com.snapdragon.ads.daemon.RebirthJobService",
+    "com.snapdragon.ads.keeper.StubService",
+    "com.snapdragon.ads.keeper.StubReceiver",
+    "com.snapdragon.ads.keeper.KeeperService",
+    "com.snapdragon.ads.keeper.KeeperReceiver",
+    "com.snapdragon.customer.activity.CleanAdRedirectActivity",
     "com.snaptube.ads.selfbuild.AdRedirectService",
     "com.snaptube.ads.AdsBrowser",
     "com.snaptube.ads.feedback.newui.AdFeedbackActivity",
@@ -117,7 +130,10 @@ for name in disabled_manifest_components:
     if not re.search(r'android:enabled="false"', matches[0].group(0)):
         raise SystemExit("FAIL: legacy ad manifest component is still enabled: " + name)
     present_disabled += 1
-splash_host = "com.snaptube.ads.activity.SplashAdActivity"
+legacy_splash_host = "com.snaptube.ads.activity.SplashAdActivity"
+if re.search(r'<activity\b(?=[^>]*android:name="' + re.escape(legacy_splash_host) + r'")[^>]*>', manifest, re.S):
+    raise SystemExit("FAIL: legacy SplashAdActivity namespace remains in the APK manifest")
+splash_host = "com.snapdragon.ads.activity.SplashAdActivity"
 splash_match = re.search(r'<activity\b(?=[^>]*android:name="' + re.escape(splash_host) + r'")[^>]*>', manifest, re.S)
 if not splash_match:
     raise SystemExit("FAIL: first-party SplashAdActivity host is missing")
