@@ -89,13 +89,20 @@ def health():
         "yt_dlp_version": yt_dlp.version.__version__,
         "javascript_runtime": shutil.which("deno") is not None,
         "chromium_available": shutil.which("chromium") is not None,
-        "wpc_pot_provider_installed": importlib.util.find_spec("yt_dlp_plugins.extractor.getpot_wpc") is not None,
+        "wpc_pot_provider_installed": _wpc_provider_installed(),
     }
 
 
 def _ffmpeg_available() -> bool:
     from shutil import which
     return which("ffmpeg") is not None
+
+
+def _wpc_provider_installed() -> bool:
+    try:
+        return importlib.util.find_spec("yt_dlp_plugins.extractor.getpot_wpc") is not None
+    except (ImportError, ModuleNotFoundError, ValueError):
+        return False
 
 
 def _check_auth(x_api_key: str | None, authorization: str | None) -> None:
