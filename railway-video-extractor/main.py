@@ -367,6 +367,10 @@ def extract(
     authorization: str | None = Header(default=None),
 ):
     _check_auth(x_api_key, authorization)
+    raise HTTPException(
+        status_code=410,
+        detail="Server-side extraction is disabled. Resolve media URLs on-device and use /download-url only for non-IP-bound media.",
+    )
     media_url = _validate_media_url(url)
     future = executor.submit(_extract, media_url)
     try:
@@ -397,6 +401,10 @@ def download_video(
     authorization: str | None = Header(default=None),
 ):
     _check_auth(x_api_key, authorization)
+    raise HTTPException(
+        status_code=410,
+        detail="Server-side downloads are disabled. Use the on-device downloader or /download-url for non-IP-bound media.",
+    )
     media_url = _validate_media_url(url)
     if not QUALITY_RE.fullmatch(quality):
         raise HTTPException(status_code=400, detail="Unsupported quality")
@@ -410,6 +418,10 @@ def download_audio(
     authorization: str | None = Header(default=None),
 ):
     _check_auth(x_api_key, authorization)
+    raise HTTPException(
+        status_code=410,
+        detail="Server-side audio extraction is disabled. Use the on-device extractor.",
+    )
     media_url = _validate_media_url(url)
     return _file_response(media_url, None, True)
 
@@ -432,6 +444,8 @@ def _public_https_target(value: str):
     if host in {"localhost", "localhost.localdomain"} or host.endswith(
             (".local", ".internal", ".localhost", ".test", ".invalid")):
         raise HTTPException(status_code=400, detail="Private network URLs are not allowed")
+    if host == "googlevideo.com" or host.endswith(".googlevideo.com") or re.search(r"(?:^|&)ip=", parsed.query, re.IGNORECASE):
+        raise HTTPException(status_code=400, detail="Client-bound media URLs must be downloaded on-device")
     # /download-url is a byte relay, never a YouTube page extractor. Native
     # on-device extraction supplies Googlevideo/CDN URLs; reject page URLs here
     # as a second boundary in case a caller bypasses the Cloudflare Worker.
