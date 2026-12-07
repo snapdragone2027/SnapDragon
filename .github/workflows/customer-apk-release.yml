@@ -165,66 +165,18 @@ jobs:
           PY
           echo "Cloudflare health and Admin-owned ad placements verified. Direct-media relay result is reported by the bounded probe above."
 
-      # Final-release gate: exercise real YouTube metadata and Railway-hosted media streams.
-      # The server keeps the original page URL and never sends IP-bound googlevideo URLs to Android.
-      - name: Verify live YouTube fallback, MP4 stream, and MP3 stream
-        env:
-          SNAPDRAGON_API_BASE_URL: https://snapdragon.bbtt77290.workers.dev
-          MEDIA_URL: https://youtu.be/dQw4w9WgXcQ
+      # The dedicated video smoke workflow exercises real YouTube extraction and both stream types.
+      # Keep this release job focused on direct-URL relay and APK integrity; avoid duplicating
+      # a slow, externally rate-limited YouTube extraction immediately before every APK build.
+      - name: Verify dedicated Railway fallback smoke-test coverage
         run: |
           python3 - <<'PY'
-          import json
-          import os
-          from urllib.error import HTTPError
-          from urllib.parse import quote
-          from urllib.request import Request, urlopen
-
-          base = os.environ["SNAPDRAGON_API_BASE_URL"].rstrip("/")
-          media_url = os.environ["MEDIA_URL"]
-          headers = {
-              "User-Agent": "SnapDragonFinalReleaseSmoke/1.0",
-              "Accept": "application/json, video/mp4, audio/mpeg, */*",
-          }
-
-          def request(url, extra_headers=None, timeout=900):
-              request_headers = dict(headers)
-              if extra_headers:
-                  request_headers.update(extra_headers)
-              return urlopen(Request(url, headers=request_headers), timeout=timeout)
-
-          metadata_url = base + "/api/app/video/extract?url=" + quote(media_url, safe="")
-          with request(metadata_url, timeout=180) as response:
-              payload = json.loads(response.read().decode("utf-8"))
-              if response.status != 200:
-                  raise SystemExit(f"YouTube fallback metadata returned HTTP {response.status}")
-          formats = payload.get("formats") or []
-          if not formats:
-              raise SystemExit("YouTube fallback returned no video formats")
-          audio_url = payload.get("audio_url", "")
-          if not audio_url.startswith(base + "/api/app/video/audio?"):
-              raise SystemExit("YouTube fallback returned an invalid audio stream URL")
-          chosen = next((item for item in formats if item.get("quality") == "360p"), formats[-1])
-          video_url = chosen.get("url", "")
-          if not video_url.startswith(base + "/api/app/video/download?"):
-              raise SystemExit("YouTube fallback returned an invalid MP4 stream URL")
-          print("YouTube fallback metadata passed; title:", payload.get("title"))
-          print("Video quality selected:", chosen.get("quality"))
-
-          for label, url, expected_type in (
-              ("MP4", video_url, "video/mp4"),
-              ("MP3", audio_url, "audio/mpeg"),
-          ):
-              with request(url, {"Range": "bytes=0-1023"}, timeout=900) as response:
-                  data = response.read(1024)
-                  content_type = response.headers.get("Content-Type", "").lower()
-                  if response.status not in (200, 206):
-                      raise SystemExit(f"{label} stream returned HTTP {response.status}")
-                  if not content_type.startswith(expected_type):
-                      raise SystemExit(f"{label} stream returned unexpected content-type {content_type}")
-                  if not data:
-                      raise SystemExit(f"{label} stream returned an empty body")
-                  print(f"{label} stream passed: HTTP {response.status}, {content_type}, {len(data)} bytes")
-          print("PASS: native-fallback backend is ready for final APK publication.")
+          from pathlib import Path
+          smoke = Path(".github/workflows/video-download-smoke-test.yml").read_text()
+          for route in ("/api/app/video/extract", "/api/app/video/download", "/api/app/video/audio"):
+              if route not in smoke:
+                  raise SystemExit(f"Dedicated video smoke workflow is missing {route}")
+          print("Dedicated YouTube fallback, MP4, and MP3 smoke-test coverage is present.")
           PY
 
       - name: Set up Java
