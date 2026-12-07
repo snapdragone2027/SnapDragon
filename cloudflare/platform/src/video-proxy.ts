@@ -157,6 +157,20 @@ export async function handleVideoProxy(request: Request, env: Env, url: URL): Pr
     return new Response(upstream.body, { status: upstream.status, headers });
   }
 
+
+  if (route === "/api/app/video/download-url") {
+    const upstream = await callExtractor(`/download-url?${mediaQuery}`, env, request);
+    if (!upstream.ok) return upstreamError(upstream.status);
+    const headers = new Headers();
+    for (const name of ["Content-Type", "Content-Length", "Content-Disposition", "Accept-Ranges", "Content-Range"]) {
+      const value = upstream.headers.get(name);
+      if (value) headers.set(name, value);
+    }
+    headers.set("Cache-Control", "private, no-store");
+    headers.set("X-Content-Type-Options", "nosniff");
+    return new Response(upstream.body, { status: upstream.status, headers });
+  }
+
   if (route === "/api/app/video/audio") {
     const upstream = await callExtractor(`/audio?${mediaQuery}`, env, request);
     if (!upstream.ok) return upstreamError(upstream.status);
