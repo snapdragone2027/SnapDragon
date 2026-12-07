@@ -54,14 +54,18 @@ disabled_components = (
 text = manifest.read_text(encoding="utf-8")
 tag_re = re.compile(r"<(?:activity|activity-alias|service|receiver|provider)\b[^>]*>", re.S)
 changed = []
+missing = []
 for name in disabled_components:
     matches = []
     name_re = re.compile(r'android:name\s*=\s*"' + re.escape(name) + r'"')
     for match in tag_re.finditer(text):
         if name_re.search(match.group(0)):
             matches.append(match)
-    if len(matches) != 1:
-        raise SystemExit(f"Expected exactly one manifest component {name}, found {len(matches)}")
+    if len(matches) > 1:
+        raise SystemExit(f"Duplicate manifest component {name}: {len(matches)}")
+    if not matches:
+        missing.append(name)
+        continue
     match = matches[0]
     tag = match.group(0)
     if re.search(r'android:enabled\s*=\s*"[^"]+"', tag):
@@ -74,16 +78,15 @@ for name in disabled_components:
     text = text[:match.start()] + updated + text[match.end():]
     changed.append(name)
 
-# Remove the Pangle SDK version marker so no retired SDK auto-discovery path
-# treats this APK as a configured Pangle application.
+# Remove the Pangle SDK version marker when this manifest variant contains it.
 text, metadata_count = re.subn(
     r'<meta-data\b(?=[^>]*android:name="com\.bytedance\.sdk\.pangle\.version")[^>]*/>',
     "",
     text,
     count=1,
 )
-if metadata_count != 1:
-    raise SystemExit(f"Expected exactly one Pangle version metadata entry, found {metadata_count}")
+if metadata_count > 1:
+    raise SystemExit(f"Duplicate Pangle version metadata entries: {metadata_count}")
 
 for name in changed:
     if not re.search(
@@ -93,7 +96,17 @@ for name in changed:
     ):
         raise SystemExit(f"Legacy ad component was not disabled: {name}")
 
+# The common splash host must remain declared and enabled for first-party ads.
+splash_host = "com.snaptube.ads.activity.SplashAdActivity"
+if not re.search(r'<activity\b(?=[^>]*android:name="' + re.escape(splash_host) + r'")[^>]*>', text, re.S):
+    raise SystemExit("First-party SplashAdActivity host is missing from the APK manifest")
+if re.search(r'<activity\b(?=[^>]*android:name="' + re.escape(splash_host) + r'")(?=[^>]*android:enabled="false")[^>]*>', text, re.S):
+    raise SystemExit("First-party SplashAdActivity host must remain enabled")
+
 manifest.write_text(text, encoding="utf-8")
-print(f"Disabled {len(changed)} retired ad/keeper manifest components.")
-print("Removed the Pangle SDK version metadata marker.")
-print("Preserved SplashAdActivity and CleanSplashAdActivity for first-party campaign hosts.")
+print(f"Disabled {len(changed)} present retired ad/keeper manifest components.")
+print(f"Absent in this APK variant (safe): {len(missing)}")
+if missing:
+    print("ABSENT_COMPONENTS " + ", ".join(missing))
+print(f"Removed Pangle version metadata entries: {metadata_count}")
+print("Preserved the enabled SplashAdActivity first-party campaign host.")
