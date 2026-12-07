@@ -163,7 +163,10 @@ public final class SnapDragonAds {
         if ("search_video_result".equals(lower)) return "SEARCH_VIDEO_RESULT";
         if ("start_download_interstitial".equals(lower) || "download_start".equals(lower)) return "START_DOWNLOAD_INTERSTITIAL";
         for (String allowed : PHASE_ONE_PLACEMENTS) if (allowed.equals(value)) return allowed;
-        return value;
+        // Legacy app placements are not all in the six-name phase-one alias table.
+        // Normalize every remaining placement case-insensitively so Admin's lowercase
+        // IDs match the APK's historical uppercase/lowercase placement aliases.
+        return lower;
     }
 
     private static List<Ad> fetchAds(Context context, String placement) {
