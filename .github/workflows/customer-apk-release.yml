@@ -291,7 +291,7 @@ jobs:
           if "NATIVE_RAILWAY_FALLBACK" not in callback:
               raise SystemExit("Native ExtractResult failure callback is not wired to Railway")
           callback_start = callback.find(".method public final a(")
-          callback_end = callback.find("\\n.end method", callback_start)
+          callback_end = callback.find("\n.end method", callback_start)
           if callback_start < 0 or callback_end < 0:
               raise SystemExit("Native ExtractResult callback method could not be isolated")
           native_callback = callback[callback_start:callback_end]
