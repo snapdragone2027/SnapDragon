@@ -63,6 +63,10 @@ echo "Legacy SnapTube/Falcon ad configuration endpoints disabled."
 # Apply separate, source-verified SnapDragon Ads Smali patches; keep the integrated patch unchanged.
 python3 scripts/apply-snapdragon-ads-smali-patches.py "$WORK_DIR"
 
+# Disable legacy ad SDK/keeper activities, services, and receivers while retaining
+# the app-owned splash activities that host first-party SnapDragon campaigns.
+python3 scripts/disable-legacy-ad-manifest-components.py "$WORK_DIR"
+
 # Remove retired third-party ad SDK classes only when no remaining app code references them.
 python3 scripts/remove-unused-legacy-ad-sdk-classes.py "$WORK_DIR"
 
