@@ -22,7 +22,7 @@ if len(candidates) != 1:
 target = candidates[0]
 source = target.read_text(encoding="utf-8")
 pattern = re.compile(
-    r"(?m)^\\.method public static x1\\((L[^;]+VideoInfo;)(L[^;]+Format;Z\\)Lcom/phoenix/download/DownloadRequest;\\s*$"
+    r"(?m)^\.method public static x1\((L[^;]+VideoInfo;)(L[^;]+Format;Z\)Lcom/phoenix/download/DownloadRequest;\s*$"
 )
 matches = list(pattern.finditer(source))
 if len(matches) != 1:
@@ -32,17 +32,17 @@ if len(matches) != 1:
 
 match = matches[0]
 start = match.start()
-end_marker = source.find("\\n.end method", match.end())
+end_marker = source.find("\n.end method", match.end())
 if end_marker < 0:
     raise SystemExit("o/fvb.smali x1 method is unterminated")
-end = end_marker + len("\\n.end method")
+end = end_marker + len("\n.end method")
 method = source[start:end]
 if "proxyDownloadUrlIfAvailable" in method:
     print("Phoenix x1 direct-URL relay hook already present; leaving it unchanged.")
     raise SystemExit(0)
 
 format_descriptor = match.group(2)
-locals_match = re.search(r"(?m)^    \\.locals (\\d+)\\s*$", method)
+locals_match = re.search(r"(?m)^    \.locals (\d+)\s*$", method)
 if not locals_match:
     raise SystemExit("Could not locate x1 local-register declaration")
 required = int(locals_match.group(1))
