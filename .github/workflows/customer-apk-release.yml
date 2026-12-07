@@ -291,3 +291,28 @@ jobs:
             --title "SnapDragon $RELEASE_TAG" \
             --notes "SnapDragon customer APK. Native on-device extraction selects direct media URLs; Railway relays only those URLs. Ads are served from SnapDragon Admin. Built from private repository workflow run $GITHUB_RUN_NUMBER."
           gh release view "$RELEASE_TAG" --repo xo6000/SnapDragon-Releases --json assets --jq '.assets[] | select(.name == "snapdragon_signed.apk") | .name' | grep -qx "snapdragon_signed.apk"
+
+      - name: Publish release metadata to SnapDragon D1
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: cef651ec4e60b143acc3066a3ffdb7af
+          D1_DATABASE_ID: 8362dc50-794f-4e15-8a92-f3609b311719
+          RELEASE_TAG: ${{ steps.release_version.outputs.release_tag }}
+          RELEASE_CODE: ${{ steps.release_version.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          APK_URL="https://github.com/xo6000/SnapDragon-Releases/releases/download/$RELEASE_TAG/snapdragon_signed.apk"
+          APK_SHA256="$(sha256sum snapdragon_signed.apk | awk '{print $1}')"
+          RELEASE_NOTES="SnapDragon customer APK. Native on-device extraction selects direct media URLs; Railway relays only those URLs. Ads are served from SnapDragon Admin."
+          SQL="INSERT INTO platform_app_releases (release_id,application_id,version_name,version_code,apk_url,sha256,release_notes,status,published_at) VALUES (lower(hex(randomblob(16))),'com.snapdragon.customer','$RELEASE_TAG',$RELEASE_CODE,'$APK_URL','$APK_SHA256','$RELEASE_NOTES','published',strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(application_id,version_code) DO UPDATE SET version_name=excluded.version_name,apk_url=excluded.apk_url,sha256=excluded.sha256,release_notes=excluded.release_notes,status='published',published_at=excluded.published_at"
+          jq -n --arg sql "$SQL" '{sql:$sql}' > "$RUNNER_TEMP/release-d1-query.json"
+          curl --connect-timeout 15 --max-time 60 -fsS \
+            -X POST "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$D1_DATABASE_ID/query" \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data-binary @"$RUNNER_TEMP/release-d1-query.json" \
+            | jq -e '.success == true and .result[0].success == true' >/dev/null
+          LIVE_RELEASE="$(curl --connect-timeout 15 --max-time 30 -fsS "https://snapdragon.bbtt77290.workers.dev/api/app/release")"
+          echo "$LIVE_RELEASE" | jq -e --arg version "$RELEASE_TAG" --arg url "$APK_URL" --arg sha "$APK_SHA256" '.version == $version and .apk_url == $url and .sha256 == $sha' >/dev/null
+          echo "Published GitHub Release and D1 metadata are synchronized: $RELEASE_TAG ($APK_SHA256)."
