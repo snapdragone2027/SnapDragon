@@ -149,7 +149,8 @@ jobs:
           echo "=== Matching lines: $(wc -l < "$audit_file") ==="
           cat "$audit_file" || true
 
-      - name: Trace retained legacy ad call sites
+      - name: Report retained legacy ad call sites (release workflow is the hard gate)
+        continue-on-error: true
         run: python3 scripts/audit-legacy-ad-call-sites.py apk_work | tee legacy_ad_call_audit.txt
 
       - name: Audit About page SnapTube content
