@@ -303,4 +303,19 @@ replace_in_method(
 )
 
 
+# The legacy choose-format reward callback sits directly in the download path.
+# This placement is not part of the agreed 17-slot Admin catalog, so do not show an
+# ad or call the retired provider here. Invoke the existing callback immediately with
+# a null reward result so the native download continuation is never held waiting.
+choose_format_binder = find_class_file(
+    "Lcom/snaptube/plugin/extension/nonlifecycle/ad/ChooseFormatAdRewardViewBinder;"
+)
+replace_in_method(
+    choose_format_binder,
+    ".method public static final q(Lcom/snaptube/plugin/extension/nonlifecycle/ad/ChooseFormatAdRewardViewBinder;Landroid/content/Context;Lo/fp5;Landroid/view/View;Lcom/snaptube/plugin/extension/ins/view/DownloadButton$Status;)Lo/kib;",
+    "    invoke-virtual {p3, p1, p2, p4, v0}, Lcom/snaptube/plugin/extension/nonlifecycle/ad/ChooseFormatAdRewardViewModel;->m(Landroid/content/Context;Lo/fp5;Lcom/snaptube/plugin/extension/ins/view/DownloadButton$Status;Lo/b94;)V",
+    """    const-string v1, ""
+    invoke-static {p1, v1, v0}, Lcom/snapdragon/customer/ads/SnapDragonAds;->showRewarded(Landroid/content/Context;Ljava/lang/String;Ljava/lang/Object;)V""",
+)
+
 print("SnapDragon legacy mediation/splash-load/browser patches applied.")
