@@ -122,6 +122,21 @@ jobs:
           SNAPDRAGON_VERSION_CODE: ${{ steps.release_version.outputs.version_code }}
           SNAPDRAGON_VERSION_NAME: ${{ steps.release_version.outputs.release_tag }}
         run: bash patch.sh
+      - name: Dump complete o/fvb.smali method source (diagnostic only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -d '' files < <(find apk_work -type f -path '*/o/fvb.smali' -print0)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::o/fvb.smali was not found in the decompiled APK."
+            exit 1
+          fi
+          for file in "${files[@]}"; do
+            echo "========== BEGIN FULL FILE: $file =========="
+            cat "$file"
+            echo
+            echo "========== END FULL FILE: $file =========="
+          done
       - name: Trace StartDownloadEvent receiver and Railway references
         shell: bash
         run: |
