@@ -41,7 +41,8 @@ function canonicalPlacement(value: string): string {
   for (const [canonical, aliases] of Object.entries(PLACEMENT_ALIASES)) {
     if (normalized === canonical.toLowerCase() || aliases.includes(normalized)) return canonical;
   }
-  return value.trim();
+  // Keep all non-aliased legacy placement IDs case-insensitive as well.
+  return normalized;
 }
 
 function placementQueryValues(value: string): string[] {
