@@ -2,8 +2,6 @@ import type { Env } from "./index";
 import { sha256Hex } from "./auth-crypto";
 
 // The Railway credential is only attached by this Worker; never forward client-supplied credentials.
-const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
-const QUALITY_RE = /^(144|240|360|480|720|1080|1440|2160)p$/;
 const RATE_LIMIT = 30;
 const RATE_WINDOW_SECONDS = 60;
 
@@ -41,10 +39,6 @@ async function allowRequest(request: Request, env: Env): Promise<Response | null
     });
   }
   return null;
-}
-
-function validVideoId(value: string | null): value is string {
-  return !!value && VIDEO_ID_RE.test(value);
 }
 
 function isYoutubePageUrl(value: string | null): boolean {
@@ -100,7 +94,7 @@ async function callExtractor(path: string, env: Env, request?: Request): Promise
       headers,
       redirect: "manual",
       signal: AbortSignal.timeout(
-        path.startsWith("/extract") || path.startsWith("/download-url") ? 120_000 : 600_000
+        120_000
       )
     });
   } catch {
