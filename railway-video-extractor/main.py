@@ -563,3 +563,16 @@ def download_direct_url(
 
     return StreamingResponse(stream(), status_code=upstream.status,
                              media_type=media_type, headers=headers)
+
+
+@app.get("/download-url")
+def download_direct_url_get(
+    request: Request,
+    url: str = Query(..., min_length=10, max_length=4096),
+    x_api_key: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+):
+    """GET-compatible streaming route for the app's existing URL-based downloader."""
+    return download_direct_url(
+        DirectUrlDownloadBody(url=url), request, x_api_key, authorization
+    )
