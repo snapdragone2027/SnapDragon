@@ -52,11 +52,11 @@ disabled_components = (
 )
 
 text = manifest.read_text(encoding="utf-8")
-tag_re = re.compile(r"<(?:activity|activity-alias|service|receiver|provider)\\b[^>]*>", re.S)
+tag_re = re.compile(r"<(?:activity|activity-alias|service|receiver|provider)\b[^>]*>", re.S)
 changed = []
 for name in disabled_components:
     matches = []
-    name_re = re.compile(r'android:name\\s*=\\s*"' + re.escape(name) + r'"')
+    name_re = re.compile(r'android:name\s*=\s*"' + re.escape(name) + r'"')
     for match in tag_re.finditer(text):
         if name_re.search(match.group(0)):
             matches.append(match)
@@ -64,8 +64,8 @@ for name in disabled_components:
         raise SystemExit(f"Expected exactly one manifest component {name}, found {len(matches)}")
     match = matches[0]
     tag = match.group(0)
-    if re.search(r'android:enabled\\s*=\\s*"[^"]+"', tag):
-        updated = re.sub(r'android:enabled\\s*=\\s*"[^"]+"', 'android:enabled="false"', tag, count=1)
+    if re.search(r'android:enabled\s*=\s*"[^"]+"', tag):
+        updated = re.sub(r'android:enabled\s*=\s*"[^"]+"', 'android:enabled="false"', tag, count=1)
     else:
         if tag.endswith("/>"):
             updated = tag[:-2] + ' android:enabled="false"/>'
@@ -77,7 +77,7 @@ for name in disabled_components:
 # Remove the Pangle SDK version marker so no retired SDK auto-discovery path
 # treats this APK as a configured Pangle application.
 text, metadata_count = re.subn(
-    r'<meta-data\\b(?=[^>]*android:name="com\\.bytedance\\.sdk\\.pangle\\.version")[^>]*/>',
+    r'<meta-data\b(?=[^>]*android:name="com\.bytedance\.sdk\.pangle\.version")[^>]*/>',
     "",
     text,
     count=1,
@@ -87,7 +87,7 @@ if metadata_count != 1:
 
 for name in changed:
     if not re.search(
-        r'<(?:activity|activity-alias|service|receiver|provider)\\b(?=[^>]*android:name="' + re.escape(name) + r'")(?=[^>]*android:enabled="false")[^>]*>',
+        r'<(?:activity|activity-alias|service|receiver|provider)\b(?=[^>]*android:name="' + re.escape(name) + r'")(?=[^>]*android:enabled="false")[^>]*>',
         text,
         re.S,
     ):
