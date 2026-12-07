@@ -86,6 +86,14 @@ jobs:
           printf '%s' "$config_ads" | jq -e 'type == "array" and all(.[]; .source_type == "first_party")' >/dev/null
           echo "Customer bootstrap contains only first-party SnapDragon campaigns."
           echo "Customer config advertises on-device extraction and the non-IP-bound direct-media relay only."
+          release="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/api/app/release")"
+          echo "$release" | jq -e '.version == "v76571544" and .apk_url == "https://github.com/xo6000/SnapDragon-Releases/releases/download/v76571544/snapdragon_signed.apk" and .sha256 == "005391b458e9862e17cfbf837e84cb49bef35bb02016dddefebeaafd581b2d97"' >/dev/null
+          legacy_update="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/api/app/update")"
+          echo "$legacy_update" | jq -e '.version == "v76571544" and .apk_url == "https://github.com/xo6000/SnapDragon-Releases/releases/download/v76571544/snapdragon_signed.apk" and .sha256 == "005391b458e9862e17cfbf837e84cb49bef35bb02016dddefebeaafd581b2d97"' >/dev/null
+          update_page="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/update")"
+          echo "$update_page" | grep -q 'v76571544'
+          echo "$update_page" | grep -q 'snapdragon_signed.apk'
+          echo "All customer update routes return the same D1-managed signed release."
           check "/api/app/video/extract?id=bad" "410"
           check "/api/app/video/download?id=bad&quality=720p" "410"
           check "/api/app/video/audio?id=bad" "410"
