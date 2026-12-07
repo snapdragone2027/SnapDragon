@@ -6,8 +6,6 @@ import android.util.Log;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import com.snaptube.extractor.pluginlib.models.VideoInfo;
-
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -225,10 +223,11 @@ public final class RailwayVideoExtractor {
 
 
     /**
-     * Invoke Railway only after Phoenix's native extractor has failed, then parse
-     * the Worker-rewritten stream URLs into the app's existing VideoInfo model.
+     * Invoke Railway only after Phoenix's native extractor has failed.
+     * The JSON is parsed into the original VideoInfo model by the APK Smali bridge,
+     * avoiding any compile-time dependency on classes already packaged in the APK.
      */
-    public static VideoInfo extractVideoInfo(String pageUrl) {
+    public static String extractVideoInfoJson(String pageUrl) {
         Log.i(TAG, "NATIVE_FALLBACK_ENTER pageUrlPresent=" + (pageUrl != null));
         String json = extract(pageUrl);
         if (json == null) {
@@ -236,17 +235,11 @@ public final class RailwayVideoExtractor {
             return null;
         }
         try {
-            VideoInfo info = VideoInfo.fromJson(new JSONObject(json));
-            if (!VideoInfo.isVideoInfoValid(info)) {
-                Log.w(TAG, "NATIVE_FALLBACK_REJECTED reason=INVALID_VIDEO_INFO");
-                return null;
-            }
-            Log.i(TAG, "NATIVE_FALLBACK_SUCCESS formats="
-                    + (info.getFormats() == null ? 0 : info.getFormats().size()));
-            return info;
+            new JSONObject(json);
+            Log.i(TAG, "NATIVE_FALLBACK_JSON_READY length=" + json.length());
+            return json;
         } catch (Exception e) {
-            Log.e(TAG, "NATIVE_FALLBACK_PARSE_FAILED type="
-                    + e.getClass().getSimpleName(), e);
+            Log.e(TAG, "NATIVE_FALLBACK_JSON_INVALID type=" + e.getClass().getSimpleName(), e);
             return null;
         }
     }
