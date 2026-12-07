@@ -227,7 +227,7 @@ jobs:
                   raise SystemExit("Missing selected-format relay hook: " + token)
           if "NATIVE_RAILWAY_FALLBACK" not in callback:
               raise SystemExit("Native ExtractResult failure callback is not wired to Railway")
-          for token in ("extractVideoInfo(Ljava/lang/String;)", "onNext(Ljava/lang/Object;)V", "onCompleted()V"):
+          for token in ("extractVideoInfoJson(Ljava/lang/String;)", "VideoInfo;->fromJson(Lorg/json/JSONObject;)", "onNext(Ljava/lang/Object;)V", "onCompleted()V"):
               if token not in callback:
                   raise SystemExit("Missing native-failure fallback callback component: " + token)
           if "Lo/ik0;-><init>(Lo/dma;Ljava/lang/String;)V" not in base:
