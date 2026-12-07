@@ -66,3 +66,60 @@ if network_calls:
     print("ERROR: retired ad SDK request/load/show/beacon calls remain in app-owned code.")
     raise SystemExit(2)
 print("PASS: no app-owned request/load/show/beacon calls target retired ad SDKs.")
+
+manifest_path = root / "AndroidManifest.xml"
+if not manifest_path.is_file():
+    raise SystemExit("FAIL: decoded AndroidManifest.xml is missing")
+manifest = manifest_path.read_text(encoding="utf-8")
+disabled_manifest_components = (
+    "com.snaptube.ads.selfbuild.AdRedirectService",
+    "com.snaptube.ads.AdsBrowser",
+    "com.snaptube.ads.feedback.newui.AdFeedbackActivity",
+    "com.snaptube.ads.mraid.AdsHybridActivity",
+    "com.snaptube.ads.selfbuild.request.verify.StaticAppInstalledReceiver",
+    "com.snaptube.ads.infomobi.receiver.ReceiverDelegate",
+    "com.snaptube.ads.infomobi.receiver.InitReceiver",
+    "com.snaptube.ads.daemon.RebirthJobService",
+    "com.snaptube.ads.keeper.StubService",
+    "com.snaptube.ads.keeper.StubReceiver",
+    "com.snaptube.ads.keeper.KeeperService",
+    "com.snaptube.ads.keeper.KeeperReceiver",
+    "com.snaptube.premium.activity.CleanAdRedirectActivity",
+    "com.inmobi.ads.rendering.InMobiAdActivity",
+    "com.inmobi.ads.rendering.InMobiInAppBrowserActivity",
+    "com.vungle.ads.internal.ui.VungleActivity",
+    "com.bytedance.sdk.openadsdk.activity.TTLandingPageActivity",
+    "com.bytedance.sdk.openadsdk.activity.TTPlayableLandingPageActivity",
+    "com.bytedance.sdk.openadsdk.activity.TTVideoLandingPageLink2Activity",
+    "com.bytedance.sdk.openadsdk.activity.TTDelegateActivity",
+    "com.bytedance.sdk.openadsdk.activity.TTWebsiteActivity",
+    "com.bytedance.sdk.openadsdk.activity.TTAppOpenAdActivity",
+    "com.bytedance.sdk.openadsdk.activity.TTRewardVideoActivity",
+    "com.bytedance.sdk.openadsdk.activity.TTRewardExpressVideoActivity",
+    "com.bytedance.sdk.openadsdk.activity.TTFullScreenVideoActivity",
+    "com.bytedance.sdk.openadsdk.activity.TTFullScreenExpressVideoActivity",
+    "com.bytedance.sdk.openadsdk.activity.TTInterstitialActivity",
+    "com.bytedance.sdk.openadsdk.activity.TTInterstitialExpressActivity",
+    "com.bytedance.sdk.openadsdk.activity.TTAdActivity",
+    "com.bytedance.sdk.openadsdk.multipro.aidl.BinderPoolService",
+    "com.mbridge.msdk.reward.player.MBRewardVideoActivity",
+    "com.mbridge.msdk.activity.MBCommonActivity",
+    "com.mbridge.msdk.out.LoadingActivity",
+)
+for name in disabled_manifest_components:
+    component = re.search(
+        r'<(?:activity|activity-alias|service|receiver|provider)\\b(?=[^>]*android:name="' +
+        re.escape(name) + r'")(?=[^>]*android:enabled="false")[^>]*>',
+        manifest,
+        re.S,
+    )
+    if not component:
+        raise SystemExit("FAIL: legacy ad manifest component is missing or still enabled: " + name)
+for host in ("com.snaptube.ads.activity.SplashAdActivity", "com.snaptube.premium.activity.CleanSplashAdActivity"):
+    if not re.search(r'<activity\\b(?=[^>]*android:name="' + re.escape(host) + r'")[^>]*>', manifest, re.S):
+        raise SystemExit("FAIL: first-party splash host is missing: " + host)
+    if re.search(r'<activity\\b(?=[^>]*android:name="' + re.escape(host) + r'")(?=[^>]*android:enabled="false")[^>]*>', manifest, re.S):
+        raise SystemExit("FAIL: first-party splash host was disabled: " + host)
+if "com.bytedance.sdk.pangle.version" in manifest:
+    raise SystemExit("FAIL: retired Pangle version metadata remains in manifest")
+print(f"PASS: {len(disabled_manifest_components)} legacy ad/keeper manifest components disabled; first-party splash hosts preserved.")
