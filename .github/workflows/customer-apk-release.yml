@@ -34,7 +34,9 @@ jobs:
           ad_patch = Path("scripts/apply-snapdragon-ads-smali-patches.py").read_text()
           ads = Path("ads/SnapDragonAds.java").read_text()
           assert "value.length > 4096" in proxy, "Worker must match Railway's 4096-character direct URL limit"
-          assert 'const RAILWAY_ORIGIN = "https://video-extractor-production-44dcb8cc.up.railway.app";' in proxy
+          assert "env.EXTRACTOR_URL?.trim()" in proxy, "Worker must read the configured Railway origin from its secret"
+          assert "https://video-extractor-2027-production.up.railway.app" in proxy, "Worker must target the approved extractor service"
+          assert "video-extractor-production-44dcb8cc.up.railway.app" not in proxy, "Worker must not retain the legacy Railway origin"
           assert 'new Headers({ "X-API-Key": env.EXTRACTOR_API_KEY })' in proxy, "Worker must attach the private Railway API key"
           assert 'CLOUDFLARE_WORKER_URL = "https://snapdragon.bbtt77290.workers.dev"' in extractor
           relay_method = extractor.split("public static String proxyDownloadUrlIfAvailable", 1)[1].split("private static int parseHeight", 1)[0]
