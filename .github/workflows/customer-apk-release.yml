@@ -77,6 +77,8 @@ jobs:
           assert extractor.rfind("*/", 0, method_index) > extractor.rfind("/**", 0, method_index)
           assert "getPlacementAlias()Ljava/lang/String;" in ad_patch
           assert "loadLegacyAdView(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/String;)V" in ad_patch
+          assert 'replace_in_method(\\n    explore_activity_path,\\n    ".method public final e2()V",' in ad_patch, "Start-download ad hook must preserve the original ExploreActivity.e2() body"
+          assert "iput-boolean v0, p0, Lcom/snaptube/premium/activity/ExploreActivity;->z:Z" in ad_patch, "Original start-download guard must remain intact"
           assert "invoke-static {v1, v0, p1}" not in ad_patch
           assert "AdOldListDelegate$AdViewHolder" not in ad_patch
           assert "CONNECT_TIMEOUT_MS = 5000" in ads and "READ_TIMEOUT_MS = 8000" in ads
