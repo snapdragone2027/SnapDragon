@@ -28,6 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
+          import json, re
           from pathlib import Path
           proxy = Path("cloudflare/platform/src/video-proxy.ts").read_text()
           extractor = Path("extractor/RailwayVideoExtractor.java").read_text()
@@ -36,6 +37,21 @@ jobs:
           ads = Path("ads/SnapDragonAds.java").read_text()
           patch_script = Path("patch.sh").read_text()
           manifest_patch = Path("scripts/disable-legacy-ad-manifest-components.py").read_text()
+          # Admin writes and customer reads must use the same production D1 database.
+          admin_worker = Path("cloudflare/platform/wrangler.toml").read_text()
+          customer_worker = Path("cloudflare/platform/wrangler.customer.toml").read_text()
+          admin_db = re.search(r'database_id\\s*=\\s*"([^"]+)"', admin_worker)
+          customer_db = re.search(r'database_id\\s*=\\s*"([^"]+)"', customer_worker)
+          if not admin_db or not customer_db or admin_db.group(1) != customer_db.group(1):
+              raise SystemExit("Admin and customer Workers must share the same production D1 database")
+          ads_config = json.loads(Path("ads/snapdragon_ads_config.json").read_text())
+          if ads_config.get("server_url") != "https://snapdragon.bbtt77290.workers.dev":
+              raise SystemExit("Customer ads client must use the production SnapDragon Worker")
+          admin_gradle = Path("admin-android/app/build.gradle.kts").read_text()
+          if "https://snapdragon-cloud-platform-2026.bbtt77290.workers.dev" not in admin_gradle:
+              raise SystemExit("Admin Android API must use the production control-plane Worker")
+          if "https://snapdragon.bbtt77290.workers.dev" not in admin_gradle:
+              raise SystemExit("Admin dashboard origin must match the customer Worker origin")
           assert "disable-legacy-ad-manifest-components.py" in patch_script, "Legacy ad manifest disablement must run in every APK build"
           assert "libdaemon_api20.so" in patch_script and "libdaemon_api21.so" in patch_script, "Legacy ad keeper native libraries must be removed"
           for legacy_dispatcher in ("o/cw6.smali", "o/pv6.smali", "o/r55.smali", "o/uv6.smali", "o/v55.smali", "o/y55.smali", "o/zv6.smali", "SnaptubeAdModel.smali"):
