@@ -96,6 +96,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           notifications: "/api/app/notifications",
           video_extract: "/api/app/video/extract",
           video_download: "/api/app/video/download",
+          video_download_url: "/api/app/video/download-url",
           audio_download: "/api/app/video/audio"
         },
         ads: appAds,
