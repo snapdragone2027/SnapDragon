@@ -22,7 +22,7 @@ if len(candidates) != 1:
 target = candidates[0]
 source = target.read_text(encoding="utf-8")
 pattern = re.compile(
-    r"(?m)^\.method public static x1\((L[^;]+VideoInfo;)(L[^;]+Format;Z\)Lcom/phoenix/download/DownloadRequest;\s*$"
+    r"(?m)^\.method public static x1\((L[^;]+VideoInfo;)(L[^;]+Format;)Z\)Lcom/phoenix/download/DownloadRequest;\s*$"
 )
 matches = list(pattern.finditer(source))
 if len(matches) != 1:
