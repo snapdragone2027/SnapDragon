@@ -33,7 +33,18 @@ const PLACEMENT_ALIASES: Record<string, string[]> = {
   NATIVE_YOUTUBE_DETAILS_TOP_BANNER: ["youtube_details_top_banner"],
   NATIVE_YOUTUBE_DETAILS_BANNER: ["youtube_details_banner"],
   SEARCH_VIDEO_RESULT: ["search_video_result"],
-  START_DOWNLOAD_INTERSTITIAL: ["start_download_interstitial", "download_start"]
+  START_DOWNLOAD_INTERSTITIAL: ["start_download_interstitial", "download_start"],
+  BANNER_VIDEO_INFO: ["banner_video_info"],
+  INTERSTITIAL_LAUNCH: ["interstitial_launch", "splash_launch"],
+  PHONE_BOOST_INTERSTITIAL: ["phone_boost_interstitial"],
+  CLEAN_INTERSTITIAL: ["clean_interstitial"],
+  BATTERY_SAVER_INTERSTITIAL: ["battery_saver_interstitial"],
+  NATIVE_YOUTUBE_FEEDSTREAM: ["youtube_feedstream"],
+  MY_FILE_TASK: ["my_file_task"],
+  DOWNLOAD_OUTSIDE_REWARD: ["download_outside_reward"],
+  AUDIO_PREVIEW: ["audio_preview"],
+  BATCH_DOWNLOAD_REWARD: ["batch_download_reward"],
+  HOT_SPLASH: ["hot_splash"]
 };
 
 function canonicalPlacement(value: string): string {
