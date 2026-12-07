@@ -37,7 +37,6 @@ jobs:
                      "VideoInfo;", "VideoInfo)", "VideoInfo,", "getDownloadUrl",
                      "setDownloadUrl", "extractVideo", "extractUrl", "UrlExtractor")
           report = []
-          seen = set()
           for path in paths:
               try:
                   lines = path.read_text(encoding="utf-8").splitlines()
@@ -52,11 +51,8 @@ jobs:
                   end = next((j for j in range(i+1, len(lines)) if lines[j].startswith(".end method")), min(len(lines)-1, i+220))
                   block = lines[start:end+1]
                   if any(n in line for line in block for n in needles):
-                      key = (str(path), start)
-                      if key not in seen:
-                          seen.add(key)
-                          report.append(f"### {path.relative_to(root)}:{start+1}\n" +
-                                         "\n".join(f"{k+1}: {v}" for k,v in enumerate(block,start)) + "\n")
+                      report.append(f"### {path.relative_to(root)}:{start+1}\n" +
+                                    "\n".join(f"{k+1}: {v}" for k,v in enumerate(block,start)) + "\n")
                   i = end + 1
           out = Path("native-extraction-call-sites.txt")
           out.write_text("\n\n".join(report), encoding="utf-8")
@@ -70,23 +66,28 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p focused-smali
-          for p in \
-            smali_classes4/com/snaptube/premium/extractor/BaseVideoUrlExtractor.smali \
-            smali_classes3/o/c57.smali \
-            smali_classes4/com/snaptube/plugin/extension/nonlifecycle/youtube/data/StartDownloadEvent.smali \
-            smali*/o/z47.smali smali*/o/a57.smali smali*/o/b57.smali; do
-            for f in decoded/$p; do
-              [ -f "$f" ] || continue
-              cp --parents "$f" focused-smali/
-            done
-          done
-          find decoded/smali* -type f \\
-            \( -name 'gk0.smali' -o -name 'ik0.smali' -o -name 'jk0.smali' -o -name 'hk0.smali' \\
-               -o -name 'wm7.smali' -o -name 'vg3.smali' -o -name 'ke0.smali' \\
-               -o -name 'VideoInfo.smali' -o -name 'Format.smali' -o -name 'ExtractResult.smali' \\
-               -o -name 'DownloadDialogWrapperActivity$a.smali' \) \\
-            -exec cp --parents {} focused-smali/ \\
-            \\;
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("decoded")
+          names = {
+              "BaseVideoUrlExtractor.smali", "c57.smali", "StartDownloadEvent.smali",
+              "z47.smali", "a57.smali", "b57.smali", "gk0.smali", "ik0.smali",
+              "jk0.smali", "hk0.smali", "wm7.smali", "vg3.smali", "ke0.smali",
+              "VideoInfo.smali", "Format.smali", "ExtractResult.smali",
+              "DownloadDialogWrapperActivity$a.smali",
+          }
+          out = Path("focused-smali")
+          copied = 0
+          for path in root.glob("smali*/**/*.smali"):
+              if path.name in names:
+                  target = out / path.relative_to(root)
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  target.write_bytes(path.read_bytes())
+                  copied += 1
+          print(f"Collected {copied} focused Smali files.")
+          if copied < 8:
+              raise SystemExit("Focused Smali collection unexpectedly incomplete.")
+          PY
           find focused-smali -type f -print
       - name: Upload focused extraction classes
         uses: actions/upload-artifact@v4
