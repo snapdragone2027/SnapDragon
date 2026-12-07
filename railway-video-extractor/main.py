@@ -106,13 +106,18 @@ def _wpc_provider_installed() -> bool:
 
 
 def _check_auth(x_api_key: str | None, authorization: str | None) -> None:
-    expected = os.getenv("EXTRACTOR_API_KEY")
-    if expected:
-        supplied = x_api_key or (
-            authorization.removeprefix("Bearer ").strip() if authorization else ""
-        )
-        if supplied != expected:
-            raise HTTPException(status_code=401, detail="Unauthorized")
+    # Never expose extraction or byte-relay routes when the service secret is
+    # missing. A missing deployment variable is a configuration failure, not
+    # permission to bypass authentication.
+    expected = (os.getenv("EXTRACTOR_API_KEY") or "").strip()
+    if not expected:
+        logger.error("Extractor authentication is unavailable: EXTRACTOR_API_KEY is not configured")
+        raise HTTPException(status_code=503, detail="Extractor authentication is not configured")
+    supplied = x_api_key or (
+        authorization.removeprefix("Bearer ").strip() if authorization else ""
+    )
+    if not supplied or not __import__("hmac").compare_digest(supplied, expected):
+        raise HTTPException(status_code=401, detail="Unauthorized")
 
 
 def _youtube_clients() -> tuple[str, ...]:
