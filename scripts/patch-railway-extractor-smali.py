@@ -169,7 +169,7 @@ if "NATIVE_RAILWAY_FALLBACK" not in ik:
     if u_start < 0 or u_end < 0:
         raise SystemExit("Could not locate BaseVideoUrlExtractor.u()")
     u_method = btxt[u_start:u_end]
-    u_method = re.sub(r"(?m)^    \.locals \\d+$", "    .locals 5", u_method, count=1)
+    u_method = re.sub(r"(?m)^    \.locals \d+$", "    .locals 5", u_method, count=1)
     request_match = re.search(r"\.method public final synthetic u\((L[^;]+;)", u_method)
     if not request_match:
         raise SystemExit("Could not resolve ExtractorRequest descriptor in u()")
