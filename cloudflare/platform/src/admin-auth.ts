@@ -102,7 +102,11 @@ async function currentAdmin(request: Request, env: Env): Promise<{ admin_id: str
        JOIN platform_admins a ON a.admin_id = s.admin_id
        WHERE s.token_hash = ?1 AND s.revoked_at IS NULL
          AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-         AND a.status = 'active'`
+         AND a.status = 'active'
+         AND NOT EXISTS (
+           SELECT 1 FROM platform_admin_mfa m
+           WHERE m.admin_id = a.admin_id AND m.totp_enabled_at IS NOT NULL
+         )`
     ).bind(tokenHash).first<{ admin_id: string; email: string }>();
     if (passwordSession) return passwordSession;
   }
@@ -535,6 +539,11 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
       ).bind(throttleKey).run();
       return json({ error: "invalid_credentials" }, 401);
     }
+
+    const mfa = await env.DB.prepare(
+      "SELECT totp_enabled_at FROM platform_admin_mfa WHERE admin_id = ?1 AND totp_enabled_at IS NOT NULL"
+    ).bind(admin.admin_id).first<{ totp_enabled_at: string }>();
+    if (mfa) return json({ error: "mfa_required" }, 403);
 
     const token = createOpaqueToken();
     const tokenHash = await sha256Hex(token);
