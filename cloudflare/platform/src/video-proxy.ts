@@ -59,7 +59,7 @@ function isYoutubePageUrl(value: string | null): boolean {
 }
 
 function validMediaUrl(value: string | null): value is string {
-  if (!value || value.length > 2048) return false;
+  if (!value || value.length > 4096) return false;
   try {
     const parsed = new URL(value);
     const host = parsed.hostname.toLowerCase().replace(/\.$/, "");

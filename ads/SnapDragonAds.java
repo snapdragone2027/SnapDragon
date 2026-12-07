@@ -51,8 +51,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class SnapDragonAds {
     private static final String ADS_CONFIG_ASSET = "snapdragon_ads_config.json";
     private static final String BANNER_TAG_PREFIX = "snapdragon_ads_banner:";
-    private static final int CONNECT_TIMEOUT_MS = 1800;
-    private static final int READ_TIMEOUT_MS = 2200;
+    private static final int CONNECT_TIMEOUT_MS = 5000;
+    private static final int READ_TIMEOUT_MS = 8000;
     private static final int MAX_JSON_BYTES = 256 * 1024;
     private static final int MAX_IMAGE_BYTES = 4 * 1024 * 1024;
     private static final ExecutorService IO = Executors.newFixedThreadPool(2);

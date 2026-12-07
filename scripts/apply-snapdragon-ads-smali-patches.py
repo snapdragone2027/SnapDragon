@@ -123,20 +123,8 @@ clean_activity = find_class_file("Lcom/snaptube/premium/activity/CleanSplashAdAc
 explore_activity = find_class_file("Lcom/snaptube/premium/activity/ExploreActivity;")
 listener = find_class_file("Lcom/snaptube/premium/files/downloaded/DownloadedTaskFragment$downloadingTaskListener$1;")
 switch_map = find_class_file("Lcom/snaptube/premium/files/downloaded/DownloadedTaskFragment$downloadingTaskListener$1$a;")
-myfiles_ad_holder = find_class_file("Lcom/snaptube/premium/ads/AdOldListDelegate$AdViewHolder;")
-
-# Preserve the legacy feed adapter's insertion/index logic. Its real native-ad
-# host is AdOldListDelegate$AdViewHolder.itemView (an AdView), not the Fragment root.
-# Keep the original holder layout/margins/placement alias, and replace only the
-# final legacy SDK load with the first-party renderer in that exact host.
-replace_in_method(
-    myfiles_ad_holder,
-    ".method public O(Lo/j75;)V",
-    "    invoke-virtual {v0}, Lcom/snaptube/ads/nativead/AdView;->n0()V",
-    """    invoke-virtual {v0}, Landroid/view/View;->getContext()Landroid/content/Context;
-    move-result-object v1
-    invoke-static {v1, v0, p1}, Lcom/snapdragon/customer/ads/SnapDragonAds;->loadLegacyAdView(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/String;)V""",
-)
+# My Files uses the shared AdView.n0() boundary patched above. Keep its original
+# O(Lo/j75;)V call intact: p1 is a j75 model object, not a placement String.
 
 # Keep the mf3 source snapshots tied to the exact classes being patched.
 repo_root = Path(__file__).resolve().parent.parent

@@ -28,6 +28,7 @@ public final class RailwayVideoExtractor {
      * primary customer download path: Phoenix's original on-device extractor
      * runs first, and x1() relays its selected direct Format URL via
      * proxyDownloadUrlIfAvailable().
+     */
     public static String extract(String pageUrl) {
         if (pageUrl == null || pageUrl.trim().length() == 0) {
             Log.w(TAG, "SKIP reason=EMPTY_PAGE_URL; native extractor remains enabled");
@@ -244,8 +245,8 @@ public final class RailwayVideoExtractor {
             stage = "OPEN_CONNECTION";
             connection = (HttpURLConnection) new URL(proxyUrl).openConnection();
             connection.setRequestMethod("GET");
-            connection.setConnectTimeout(8000);
-            connection.setReadTimeout(8000);
+            connection.setConnectTimeout(20000);
+            connection.setReadTimeout(20000);
             connection.setUseCaches(false);
             connection.setInstanceFollowRedirects(false);
             connection.setRequestProperty("Range", "bytes=0-0");
