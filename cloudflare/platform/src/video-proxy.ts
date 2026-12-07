@@ -96,7 +96,9 @@ async function callExtractor(path: string, env: Env, request?: Request): Promise
       method: "GET",
       headers,
       redirect: "manual",
-      signal: AbortSignal.timeout(path.startsWith("/extract") ? 35_000 : 600_000)
+      signal: AbortSignal.timeout(
+        path.startsWith("/extract") || path.startsWith("/download-url") ? 120_000 : 600_000
+      )
     });
   } catch {
     return json({ error: "extractor_unreachable" }, 502);
