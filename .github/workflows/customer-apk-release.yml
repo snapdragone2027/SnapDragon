@@ -48,6 +48,7 @@ jobs:
               "MY_FILE_TASK", "DOWNLOAD_OUTSIDE_REWARD", "AUDIO_PREVIEW",
               "BATCH_DOWNLOAD_REWARD", "HOT_SPLASH"
           ]
+          assert len(expected_placements) == 17
           placement_block = re.search(r"val supportedAdPlacements=listOf\((.*?)\n\s*\)", admin_screen, re.S)
           if not placement_block:
               raise SystemExit("Admin UI placement catalog was not found")
