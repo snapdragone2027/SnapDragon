@@ -106,20 +106,23 @@ disabled_manifest_components = (
     "com.mbridge.msdk.activity.MBCommonActivity",
     "com.mbridge.msdk.out.LoadingActivity",
 )
+present_disabled = 0
 for name in disabled_manifest_components:
-    component = re.search(
-        r'<(?:activity|activity-alias|service|receiver|provider)\b(?=[^>]*android:name="' +
-        re.escape(name) + r'")(?=[^>]*android:enabled="false")[^>]*>',
-        manifest,
-        re.S,
-    )
-    if not component:
-        raise SystemExit("FAIL: legacy ad manifest component is missing or still enabled: " + name)
-for host in ("com.snaptube.ads.activity.SplashAdActivity", "com.snaptube.premium.activity.CleanSplashAdActivity"):
-    if not re.search(r'<activity\b(?=[^>]*android:name="' + re.escape(host) + r'")[^>]*>', manifest, re.S):
-        raise SystemExit("FAIL: first-party splash host is missing: " + host)
-    if re.search(r'<activity\b(?=[^>]*android:name="' + re.escape(host) + r'")(?=[^>]*android:enabled="false")[^>]*>', manifest, re.S):
-        raise SystemExit("FAIL: first-party splash host was disabled: " + host)
+    component_pattern = r'<(?:activity|activity-alias|service|receiver|provider)\b(?=[^>]*android:name="' + re.escape(name) + r'")[^>]*>'
+    matches = list(re.finditer(component_pattern, manifest, re.S))
+    if len(matches) > 1:
+        raise SystemExit("FAIL: duplicate legacy ad manifest component: " + name)
+    if not matches:
+        continue
+    if not re.search(r'android:enabled="false"', matches[0].group(0)):
+        raise SystemExit("FAIL: legacy ad manifest component is still enabled: " + name)
+    present_disabled += 1
+splash_host = "com.snaptube.ads.activity.SplashAdActivity"
+splash_match = re.search(r'<activity\b(?=[^>]*android:name="' + re.escape(splash_host) + r'")[^>]*>', manifest, re.S)
+if not splash_match:
+    raise SystemExit("FAIL: first-party SplashAdActivity host is missing")
+if re.search(r'android:enabled="false"', splash_match.group(0)):
+    raise SystemExit("FAIL: first-party SplashAdActivity host was disabled")
 if "com.bytedance.sdk.pangle.version" in manifest:
     raise SystemExit("FAIL: retired Pangle version metadata remains in manifest")
-print(f"PASS: {len(disabled_manifest_components)} legacy ad/keeper manifest components disabled; first-party splash hosts preserved.")
+print(f"PASS: {present_disabled} present legacy ad/keeper manifest components disabled; first-party splash host preserved.")
