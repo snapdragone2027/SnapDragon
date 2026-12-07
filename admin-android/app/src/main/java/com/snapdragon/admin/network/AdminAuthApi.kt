@@ -168,6 +168,8 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
             pending.legacyToken
         )
         val deviceId = enrollment.getString("device_id")
+        context.applicationContext.getSharedPreferences("admin_secure_session", Context.MODE_PRIVATE).edit()
+            .putString("admin_email", pending.email).putString("admin_device_id", deviceId).apply()
         val challengeId = enrollment.getString("challenge_id")
         val nonce = enrollment.getString("nonce")
         val signature = DeviceKeyManager.signChallenge(challengeId, decodeBase64Url(nonce), "initial_enrollment")
@@ -189,7 +191,11 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
         )
         val uri = response.getString("provisioning_uri")
         val secret = android.net.Uri.parse(uri).getQueryParameter("secret") ?: throw IllegalStateException("Recovery TOTP secret is missing")
-        RecoveryPreparation(email.trim().lowercase(), response.getString("device_id"), response.getString("challenge_id"), response.getString("nonce"), uri, secret)
+        val normalizedEmail = email.trim().lowercase()
+        val deviceId = response.getString("device_id")
+        context.applicationContext.getSharedPreferences("admin_secure_session", Context.MODE_PRIVATE).edit()
+            .putString("admin_email", normalizedEmail).putString("admin_device_id", deviceId).apply()
+        RecoveryPreparation(normalizedEmail, deviceId, response.getString("challenge_id"), response.getString("nonce"), uri, secret)
     }
 
     suspend fun finishRecovery(pending: RecoveryPreparation, totpCode: String): Credentials = withContext(Dispatchers.IO) {
