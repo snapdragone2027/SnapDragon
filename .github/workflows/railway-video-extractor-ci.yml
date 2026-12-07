@@ -1,0 +1,55 @@
+name: SnapDragon Railway Extractor CI
+
+on:
+  pull_request:
+    paths:
+      - "railway-video-extractor/**"
+      - ".github/workflows/railway-video-extractor-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-extractor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: railway-video-extractor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: railway-video-extractor/requirements.txt
+      - name: Install extractor dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Compile Python module
+        run: python -m py_compile main.py
+      - name: Verify YouTube-only page validation and WPC provider
+        run: |
+          python - <<'PY'
+          from fastapi import HTTPException
+          import main
+
+          valid = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+          assert main._validate_youtube_page_url(valid) == valid
+          assert main._wpc_provider_installed(), "yt-dlp WPC PO Token provider is not installed"
+
+          invalid_urls = (
+              "http://www.youtube.com/watch?v=dQw4w9WgXcQ",
+              "https://youtubei.googleapis.com/youtubei/v1/player",
+              "https://r1.googlevideo.com/videoplayback",
+              "https://example.com/watch?v=dQw4w9WgXcQ",
+          )
+          for value in invalid_urls:
+              try:
+                  main._validate_youtube_page_url(value)
+              except HTTPException as exc:
+                  assert exc.status_code == 400, (value, exc.status_code)
+              else:
+                  raise AssertionError("Rejected URL was accepted: " + value)
+
+          print("YouTube page URL validation and WPC provider installation checks passed.")
+          PY
