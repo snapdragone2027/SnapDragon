@@ -52,6 +52,7 @@ jobs:
           print("Customer relay URL limits, cold-start timeouts, and Admin ad wiring verified.")
           PY
 
+      # Hard release gate: a failed Worker -> Railway -> media relay must stop APK publication.
       - name: Verify live SnapDragon APIs and direct media relay
         env:
           SNAPDRAGON_API_BASE_URL: https://snapdragon.bbtt77290.workers.dev
