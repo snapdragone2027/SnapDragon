@@ -53,7 +53,6 @@ jobs:
           PY
 
       - name: Verify live SnapDragon APIs and direct media relay
-        continue-on-error: true
         env:
           SNAPDRAGON_API_BASE_URL: https://snapdragon.bbtt77290.workers.dev
         run: |
@@ -109,10 +108,7 @@ jobs:
                   else:
                       last_error = exc
                   if attempt == 2:
-                      if isinstance(last_error, RuntimeError) and "extractor_busy" in str(last_error):
-                          print("::warning::Railway temporarily rate-limited the live media probe; proceeding with the signed APK build after bounded retries.")
-                          break
-                      raise SystemExit(f"Direct URL relay smoke test failed: {last_error}")
+                      raise SystemExit(f"Direct URL relay smoke test failed after bounded retries: {last_error}")
                   delay = min(60, max(10, retry_after))
                   print(f"Direct relay temporarily unavailable; waiting {delay}s before retry {attempt + 2}/3.")
                   time.sleep(delay)
