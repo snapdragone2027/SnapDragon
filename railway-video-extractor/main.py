@@ -1,4 +1,3 @@
-import atexit
 import http.client
 import socket
 import ssl
@@ -112,38 +111,11 @@ def _youtube_clients() -> tuple[str, ...]:
 
 
 YOUTUBE_CLIENTS = _youtube_clients()
-_COOKIE_FILE_CACHE: str | None = None
+def _youtube_auth_options(client: str) -> dict[str, Any]:
+    """Use the WPC provider's on-demand guest PO tokens; never require user cookies."""
+    return {}
 
 
-def _cookies_file() -> str | None:
-    """Resolve cookies from a mounted file or a sealed Railway variable."""
-    global _COOKIE_FILE_CACHE
-    configured_path = os.getenv("YTDLP_COOKIES_FILE", "").strip()
-    if configured_path:
-        path = Path(configured_path)
-        if path.is_file():
-            return str(path)
-        logger.warning("YTDLP_COOKIES_FILE is set but the file is not present")
-    cookie_content = os.getenv("YTDLP_COOKIES_CONTENT", "")
-    if not cookie_content.strip():
-        return None
-    if _COOKIE_FILE_CACHE and Path(_COOKIE_FILE_CACHE).is_file():
-        return _COOKIE_FILE_CACHE
-    fd, path = tempfile.mkstemp(prefix="snapdragon-ytdlp-", suffix=".cookies")
-    try:
-        os.fchmod(fd, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as cookie_file:
-            cookie_file.write(cookie_content)
-        _COOKIE_FILE_CACHE = path
-        atexit.register(lambda: Path(path).unlink(missing_ok=True))
-        return path
-    except Exception:
-        try:
-            os.close(fd)
-        except OSError:
-            pass
-        Path(path).unlink(missing_ok=True)
-        raise
 YOUTUBE_USER_AGENTS = {
     "mweb": (
         "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 "
