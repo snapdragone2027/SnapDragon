@@ -26,7 +26,7 @@ function json(body: unknown, status = 200): Response {
   return Response.json(body, { status });
 }
 
-const PLACEMENT_ALIASES: Record<string, string[]> = {
+// Keep legacy Admin labels mapped to the canonical placement IDs requested by the customer APK.\nconst PLACEMENT_ALIASES: Record<string, string[]> = {
   NATIVE_MYFILE_ALL_PLAY_LIST: ["myfile_all_play_list", "my_files_banner"],
   NATIVE_BROWSER_BANNER: ["browser_banner"],
   NATIVE_YOUTUBE_DETAILS_TOP_BANNER: ["youtube_details_top_banner"],
