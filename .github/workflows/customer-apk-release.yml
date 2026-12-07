@@ -33,6 +33,14 @@ jobs:
           extractor = Path("extractor/RailwayVideoExtractor.java").read_text()
           ad_patch = Path("scripts/apply-snapdragon-ads-smali-patches.py").read_text()
           ads = Path("ads/SnapDragonAds.java").read_text()
+          patch_script = Path("patch.sh").read_text()
+          manifest_patch = Path("scripts/disable-legacy-ad-manifest-components.py").read_text()
+          assert "disable-legacy-ad-manifest-components.py" in patch_script, "Legacy ad manifest disablement must run in every APK build"
+          assert "libdaemon_api20.so" in patch_script and "libdaemon_api21.so" in patch_script, "Legacy ad keeper native libraries must be removed"
+          for legacy_dispatcher in ("o/cw6.smali", "o/pv6.smali", "o/r55.smali", "o/uv6.smali", "o/v55.smali", "o/y55.smali", "o/zv6.smali", "SnaptubeAdModel.smali"):
+              assert legacy_dispatcher in ad_patch, "Missing legacy ad request disablement: " + legacy_dispatcher
+          for legacy_vendor in ("com.inmobi.", "com.vungle.", "com.bytedance.", "com.mbridge.", "com.snaptube.ads.keeper"):
+              assert legacy_vendor in manifest_patch, "Missing manifest disablement for " + legacy_vendor
           assert "value.length > 4096" in proxy, "Worker must match Railway's 4096-character direct URL limit"
           assert "env.EXTRACTOR_URL?.trim()" in proxy, "Worker must read the configured Railway origin from its secret"
           assert "https://video-extractor-2027-production.up.railway.app" in proxy, "Worker must target the approved extractor service"
