@@ -40,8 +40,8 @@ jobs:
           # Admin writes and customer reads must use the same production D1 database.
           admin_worker = Path("cloudflare/platform/wrangler.toml").read_text()
           customer_worker = Path("cloudflare/platform/wrangler.customer.toml").read_text()
-          admin_db = re.search(r'database_id\\s*=\\s*"([^"]+)"', admin_worker)
-          customer_db = re.search(r'database_id\\s*=\\s*"([^"]+)"', customer_worker)
+          admin_db = re.search(r'database_id\s*=\s*"([^"]+)"', admin_worker)
+          customer_db = re.search(r'database_id\s*=\s*"([^"]+)"', customer_worker)
           if not admin_db or not customer_db or admin_db.group(1) != customer_db.group(1):
               raise SystemExit("Admin and customer Workers must share the same production D1 database")
           ads_config = json.loads(Path("ads/snapdragon_ads_config.json").read_text())
