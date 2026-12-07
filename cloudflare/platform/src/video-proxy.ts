@@ -92,13 +92,13 @@ async function callExtractor(path: string, env: Env, request?: Request): Promise
   const range = request?.headers.get("Range");
   if (range) headers.set("Range", range);
   try {
+    const isMediaStream = path.startsWith("/download?") || path.startsWith("/audio?");
     return await fetch(`${extractorOrigin}${path}`, {
       method: "GET",
       headers,
       redirect: "manual",
-      signal: AbortSignal.timeout(
-        120_000
-      )
+      // Metadata calls are bounded; media streams live as long as the client remains connected.
+      ...(isMediaStream ? {} : { signal: AbortSignal.timeout(120_000) })
     });
   } catch {
     return json({ error: "extractor_unreachable" }, 502);
