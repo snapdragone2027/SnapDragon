@@ -95,10 +95,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           release: "/api/app/release",
           ads: "/api/app/ads",
           notifications: "/api/app/notifications",
-          video_extract: "/api/app/video/extract",
-          video_download: "/api/app/video/download",
-          video_download_url: "/api/app/video/download-url",
-          audio_download: "/api/app/video/audio"
+          video_download_url: "/api/app/video/download-url"
         },
         ads: appAds,
         settings: {
@@ -115,7 +112,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           push_notifications: false,
           remote_ads: true,
           notifications: true,
-          video_extraction: true,
+          video_extraction: false,
           video_stream_proxy: true,
           ad_impression_tracking: true,
           ad_click_tracking: true
