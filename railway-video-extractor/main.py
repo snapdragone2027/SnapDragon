@@ -379,6 +379,8 @@ def extract(
     except yt_dlp.utils.DownloadError as exc:
         raise HTTPException(status_code=422, detail="Media is unavailable or cannot be extracted") from exc
     except Exception as exc:
+        # Preserve a useful server-side traceback without exposing upstream details to clients.
+        logger.exception("YouTube metadata extraction failed with unexpected exception type=%s", type(exc).__name__)
         raise HTTPException(status_code=502, detail="Extraction failed") from exc
     if not result["formats"]:
         raise HTTPException(status_code=404, detail="No formats found")
