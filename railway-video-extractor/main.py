@@ -192,11 +192,20 @@ def _extract(media_url: str) -> dict[str, Any]:
             formats = candidate_formats
             logger.info("YouTube metadata succeeded with player client=%s", client)
             break
-        except yt_dlp.utils.DownloadError as exc:
+        except Exception as exc:
+            # yt-dlp can raise unexpected extractor exceptions for one player profile
+            # (including UnboundLocalError) when YouTube returns a profile-specific
+            # response. Treat that as a failed profile and continue the bounded
+            # client fallback instead of aborting the entire extraction request.
             last_error = exc
-            logger.warning("YouTube metadata attempt failed for client=%s; trying next profile", client)
+            logger.warning(
+                "YouTube metadata attempt failed for client=%s error_type=%s; trying next profile",
+                client, type(exc).__name__,
+            )
     else:
-        raise last_error or yt_dlp.utils.DownloadError("No YouTube player client succeeded")
+        raise yt_dlp.utils.DownloadError(
+            "No YouTube player client succeeded"
+        ) from last_error
 
     formats.sort(
         key=lambda item: int(item["quality"].replace("p", "")),
