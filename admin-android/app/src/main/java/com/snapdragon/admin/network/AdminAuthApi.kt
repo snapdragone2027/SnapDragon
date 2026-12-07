@@ -174,9 +174,9 @@ class AdminAuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
         val confirmed = post(
             "/api/admin/security/devices/confirm",
             JSONObject().put("device_id", deviceId).put("challenge_id", challengeId)
-                .put("nonce", nonce).put("signature", signature)
+                .put("nonce", nonce).put("signature", signature).put("totp_code", totpCode)
         )
-        credentials(confirmed, pending.email, deviceId, jsonStringList(enrollment, "recovery_codes"))
+        credentials(confirmed, pending.email, deviceId, jsonStringList(confirmed, "recovery_codes"))
     }
 
     suspend fun beginRecovery(email: String, password: String, recoveryCode: String, context: Context): RecoveryPreparation = withContext(Dispatchers.IO) {
