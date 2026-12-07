@@ -44,7 +44,7 @@ async function allowRequest(request: Request, env: Env): Promise<Response | null
 function isYoutubePageUrl(value: string | null): boolean {
   if (!value) return false;
   try {
-    const host = new URL(value).hostname.toLowerCase().replace(/\\.$/, "");
+    const host = new URL(value).hostname.toLowerCase().replace(/\.$/, "");
     return host === "youtube.com" || host.endsWith(".youtube.com")
       || host === "youtu.be" || host.endsWith(".youtu.be")
       || host === "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com");
@@ -103,7 +103,7 @@ async function callExtractor(path: string, env: Env, request?: Request): Promise
 }
 
 export async function handleVideoProxy(request: Request, env: Env, url: URL): Promise<Response | null> {
-  const route = url.pathname.replace(/\\/+$/, "");
+  const route = url.pathname.replace(/\/+$/, "");
   if (!route.startsWith("/api/app/video/")) return null;
   if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
 
