@@ -65,8 +65,10 @@ public final class RailwayVideoExtractor {
             stage = "CONNECT";
             connection = (HttpURLConnection) requestUrl.openConnection();
             connection.setRequestMethod("GET");
-            connection.setConnectTimeout(60000);
-            connection.setReadTimeout(60000);
+            connection.setConnectTimeout(15000);
+            // Worker allows 120s and Railway's extraction handler allows 110s.
+            // Leave a small response margin without timing out at 60s.
+            connection.setReadTimeout(115000);
             connection.setUseCaches(false);
             connection.setInstanceFollowRedirects(false);
             connection.setRequestProperty("Accept", "application/json");
