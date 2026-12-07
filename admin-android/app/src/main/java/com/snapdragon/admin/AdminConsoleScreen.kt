@@ -55,47 +55,49 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     var adId by remember{mutableStateOf<String?>(null)}
     var adTitle by remember{mutableStateOf("")}
     var adType by remember{mutableStateOf("banner")}
-    var adPlacement by remember{mutableStateOf("my_files_banner")}
+    var adPlacement by remember{mutableStateOf("NATIVE_MYFILE_ALL_PLAY_LIST")}
     var placementMenuExpanded by remember{mutableStateOf(false)}
     var adTypeMenuExpanded by remember{mutableStateOf(false)}
     var adStatusMenuExpanded by remember{mutableStateOf(false)}
     var showAdAdvanced by remember{mutableStateOf(false)}
+    // The Admin catalog is the exact 17 placement IDs defined by the customer APK.
+    // Six are verified active call sites; the remaining eleven stay configurable
+    // but return an empty placement until the app's call site is confirmed.
     val supportedAdPlacements=listOf(
-        "my_files_banner","browser_banner","download_start","download_complete","choose_format","splash_launch",
-        "youtube_details_top_banner","banner_video_info","interstitial_launch","phone_boost_interstitial",
-        "clean_interstitial","battery_saver_interstitial","play_list","search_video_result","youtube_feedstream",
-        "youtube_details_banner","my_file_task","download_outside_reward","audio_preview","batch_download_reward",
-        "start_download_interstitial","hot_splash"
+        "NATIVE_MYFILE_ALL_PLAY_LIST","NATIVE_BROWSER_BANNER",
+        "NATIVE_YOUTUBE_DETAILS_TOP_BANNER","NATIVE_YOUTUBE_DETAILS_BANNER",
+        "SEARCH_VIDEO_RESULT","START_DOWNLOAD_INTERSTITIAL",
+        "BANNER_VIDEO_INFO","INTERSTITIAL_LAUNCH","PHONE_BOOST_INTERSTITIAL",
+        "CLEAN_INTERSTITIAL","BATTERY_SAVER_INTERSTITIAL","NATIVE_YOUTUBE_FEEDSTREAM",
+        "MY_FILE_TASK","DOWNLOAD_OUTSIDE_REWARD","AUDIO_PREVIEW","BATCH_DOWNLOAD_REWARD","HOT_SPLASH"
     )
-    fun placementFormat(placement:String):String = when(placement) {
-        "interstitial_launch","phone_boost_interstitial","clean_interstitial","battery_saver_interstitial",
-        "start_download_interstitial","hot_splash","download_start","download_complete","splash_launch" -> "interstitial"
-        "download_outside_reward","audio_preview","batch_download_reward","choose_format" -> "video"
-        "banner_video_info","play_list","browser_banner","search_video_result","youtube_feedstream",
-        "youtube_details_top_banner","youtube_details_banner","my_file_task","my_files_banner" -> "native"
+    fun placementFormat(placement:String):String = when(placement.uppercase()) {
+        "NATIVE_MYFILE_ALL_PLAY_LIST","NATIVE_BROWSER_BANNER",
+        "NATIVE_YOUTUBE_DETAILS_TOP_BANNER","NATIVE_YOUTUBE_DETAILS_BANNER",
+        "SEARCH_VIDEO_RESULT","BANNER_VIDEO_INFO","NATIVE_YOUTUBE_FEEDSTREAM","MY_FILE_TASK" -> "native"
+        "START_DOWNLOAD_INTERSTITIAL","INTERSTITIAL_LAUNCH","PHONE_BOOST_INTERSTITIAL",
+        "CLEAN_INTERSTITIAL","BATTERY_SAVER_INTERSTITIAL","HOT_SPLASH" -> "interstitial"
+        "DOWNLOAD_OUTSIDE_REWARD","AUDIO_PREVIEW","BATCH_DOWNLOAD_REWARD" -> "video"
         else -> "banner"
     }
-    fun placementLabel(placement:String):String = when(placement) {
-        "my_files_banner" -> "بانر ملفاتي"
-        "browser_banner" -> "بانر المتصفح"
-        "download_start" -> "عند بدء التنزيل"
-        "download_complete" -> "بعد اكتمال التنزيل"
-        "choose_format" -> "فيديو مكافأة اختيار الجودة"
-        "splash_launch","hot_splash","interstitial_launch" -> "إعلان شاشة البداية"
-        "youtube_details_top_banner" -> "أعلى تفاصيل يوتيوب"
-        "banner_video_info" -> "بانر معلومات الفيديو"
-        "phone_boost_interstitial" -> "إعلان تسريع الهاتف"
-        "clean_interstitial" -> "إعلان التنظيف"
-        "battery_saver_interstitial" -> "إعلان توفير البطارية"
-        "play_list" -> "قائمة التشغيل"
-        "search_video_result" -> "نتائج البحث"
-        "youtube_feedstream" -> "موجز يوتيوب"
-        "youtube_details_banner" -> "إعلانات تفاصيل يوتيوب"
-        "my_file_task" -> "مهام ملفاتي"
-        "download_outside_reward" -> "مكافأة خارج التنزيل"
-        "audio_preview" -> "معاينة صوتية"
-        "batch_download_reward" -> "مكافأة التنزيل الجماعي"
-        "start_download_interstitial" -> "إعلان قبل بدء التنزيل"
+    fun placementLabel(placement:String):String = when(placement.uppercase()) {
+        "NATIVE_MYFILE_ALL_PLAY_LIST" -> "بانر قائمة ملفاتي"
+        "NATIVE_BROWSER_BANNER" -> "بانر المتصفح"
+        "NATIVE_YOUTUBE_DETAILS_TOP_BANNER" -> "أعلى تفاصيل يوتيوب"
+        "NATIVE_YOUTUBE_DETAILS_BANNER" -> "بانر تفاصيل يوتيوب"
+        "SEARCH_VIDEO_RESULT" -> "نتائج البحث"
+        "START_DOWNLOAD_INTERSTITIAL" -> "قبل بدء التنزيل"
+        "BANNER_VIDEO_INFO" -> "بانر معلومات الفيديو"
+        "INTERSTITIAL_LAUNCH" -> "إعلان شاشة البداية"
+        "PHONE_BOOST_INTERSTITIAL" -> "إعلان تسريع الهاتف"
+        "CLEAN_INTERSTITIAL" -> "إعلان التنظيف"
+        "BATTERY_SAVER_INTERSTITIAL" -> "إعلان توفير البطارية"
+        "NATIVE_YOUTUBE_FEEDSTREAM" -> "موجز يوتيوب"
+        "MY_FILE_TASK" -> "مهام ملفاتي"
+        "DOWNLOAD_OUTSIDE_REWARD" -> "مكافأة خارج التنزيل"
+        "AUDIO_PREVIEW" -> "معاينة صوتية"
+        "BATCH_DOWNLOAD_REWARD" -> "مكافأة التنزيل الجماعي"
+        "HOT_SPLASH" -> "شاشة البداية"
         else -> placement
     }
     var adWidthDp by remember{mutableStateOf("0")}
