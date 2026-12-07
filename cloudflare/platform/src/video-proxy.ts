@@ -92,7 +92,7 @@ async function callExtractor(path: string, env: Env, request?: Request): Promise
   const range = request?.headers.get("Range");
   if (range) headers.set("Range", range);
   try {
-    const isMediaStream = path.startsWith("/download?") || path.startsWith("/audio?");
+    const isMediaStream = path.startsWith("/download?") || path.startsWith("/audio?") || path.startsWith("/download-url?");
     return await fetch(`${extractorOrigin}${path}`, {
       method: "GET",
       headers,
