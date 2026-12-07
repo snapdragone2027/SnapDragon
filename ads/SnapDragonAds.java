@@ -161,7 +161,7 @@ public final class SnapDragonAds {
         if ("native_youtube_details_top_banner".equals(lower) || "youtube_details_top_banner".equals(lower)) return "NATIVE_YOUTUBE_DETAILS_TOP_BANNER";
         if ("native_youtube_details_banner".equals(lower) || "youtube_details_banner".equals(lower)) return "NATIVE_YOUTUBE_DETAILS_BANNER";
         if ("search_video_result".equals(lower)) return "SEARCH_VIDEO_RESULT";
-        if ("start_download_interstitial".equals(lower)) return "START_DOWNLOAD_INTERSTITIAL";
+        if ("start_download_interstitial".equals(lower) || "download_start".equals(lower)) return "START_DOWNLOAD_INTERSTITIAL";
         for (String allowed : PHASE_ONE_PLACEMENTS) if (allowed.equals(value)) return allowed;
         return value;
     }
