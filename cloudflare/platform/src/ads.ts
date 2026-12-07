@@ -32,7 +32,7 @@ const PLACEMENT_ALIASES: Record<string, string[]> = {
   NATIVE_YOUTUBE_DETAILS_TOP_BANNER: ["youtube_details_top_banner"],
   NATIVE_YOUTUBE_DETAILS_BANNER: ["youtube_details_banner"],
   SEARCH_VIDEO_RESULT: ["search_video_result"],
-  START_DOWNLOAD_INTERSTITIAL: ["start_download_interstitial"]
+  START_DOWNLOAD_INTERSTITIAL: ["start_download_interstitial", "download_start"]
 };
 
 function canonicalPlacement(value: string): string {
