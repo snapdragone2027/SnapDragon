@@ -15,7 +15,7 @@ import java.net.URLEncoder;
 
 public final class RailwayVideoExtractor {
     private static final String TAG = "SnapDragonRailway";
-    private static final String CLOUDFLARE_CLOUDFLARE_WORKER_URL_URL = "https://snapdragon.bbtt77290.workers.dev";
+    private static final String CLOUDFLARE_WORKER_URL = "https://snapdragon.bbtt77290.workers.dev";
     private static final String EXTRACT_PATH = "/api/app/video/extract?url=";
     private static final String DOWNLOAD_PREFIX = CLOUDFLARE_WORKER_URL + "/api/app/video/download?";
     private static final String AUDIO_PREFIX = CLOUDFLARE_WORKER_URL + "/api/app/video/audio?";
