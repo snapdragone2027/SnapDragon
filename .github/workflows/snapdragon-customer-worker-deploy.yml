@@ -64,7 +64,7 @@ jobs:
           }
           check "/health" "200"
           config="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/api/app/config")"
-          echo "$config" | jq -e '.endpoints.video_extract == "/api/app/video/extract" and .endpoints.video_download == "/api/app/video/download" and .endpoints.audio_download == "/api/app/video/audio" and .capabilities.video_extraction == true and .capabilities.video_stream_proxy == true' >/dev/null
+          echo "$config" | jq -e '.endpoints.video_extract == "/api/app/video/extract" and .endpoints.video_download == "/api/app/video/download" and .endpoints.video_download_url == "/api/app/video/download-url" and .endpoints.audio_download == "/api/app/video/audio" and .capabilities.video_extraction == true and .capabilities.video_stream_proxy == true' >/dev/null
           ads="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/api/app/ads")"
           echo "$ads" | jq -e '.status == "ok" and (.ads | type == "array") and all(.ads[]; .source_type == "first_party")' >/dev/null
           echo "Public ad feed contains only first-party SnapDragon campaigns."
@@ -82,10 +82,11 @@ jobs:
           config_ads="$(printf '%s' "$config" | jq -c '.ads')"
           printf '%s' "$config_ads" | jq -e 'type == "array" and all(.[]; .source_type == "first_party")' >/dev/null
           echo "Customer bootstrap contains only first-party SnapDragon campaigns."
-          echo "Customer config advertises all three Railway proxy endpoints."
+          echo "Customer config advertises the Railway extraction, selected-format relay, video download, and audio download endpoints."
           check "/api/app/video/extract?id=bad" "400"
           check "/api/app/video/download?id=bad&quality=720p" "400"
           check "/api/app/video/audio?id=bad" "400"
+          check "/api/app/video/download-url" "400"
           check "/api/app/video/download?id=jNQXAC9IVRw&quality=not-a-quality" "400"
           extract_body="$(mktemp)"
           extract_status="$(curl --connect-timeout 15 --max-time 45 -sS -o "$extract_body" -w '%{http_code}' "$BASE/api/app/video/extract?id=dQw4w9WgXcQ")"
