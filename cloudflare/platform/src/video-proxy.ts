@@ -67,6 +67,9 @@ function validMediaUrl(value: string | null): value is string {
     if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")
         || host.endsWith(".internal") || /^\d{1,3}(\.\d{1,3}){3}$/.test(host)
         || host.startsWith("[")) return false;
+    // Googlevideo URLs may be signed for the extracting device's source IP.
+    // They must stay on-device; Railway is only a relay for generic public media.
+    if (host === "googlevideo.com" || host.endsWith(".googlevideo.com") || parsed.searchParams.has("ip")) return false;
     return host.includes(".") && !host.startsWith(".") && !host.endsWith(".");
   } catch { return false; }
 }
@@ -106,106 +109,34 @@ async function callExtractor(path: string, env: Env, request?: Request): Promise
 }
 
 export async function handleVideoProxy(request: Request, env: Env, url: URL): Promise<Response | null> {
-  const route = url.pathname.replace(/\/+$/, "");
+  const route = url.pathname.replace(/\\/+$/, "");
   if (!route.startsWith("/api/app/video/")) return null;
   if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
 
   const limited = await allowRequest(request, env);
   if (limited) return limited;
 
-  const id = url.searchParams.get("id");
-  const mediaUrl = url.searchParams.get("url");
-  if (!validVideoId(id) && !validMediaUrl(mediaUrl)) {
-    return json({ error: "invalid_or_unsupported_media_url" }, 400);
+  // Server-side page extraction and yt-dlp downloads are retired. The Android
+  // app extracts on-device; only generic, non-IP-bound direct media URLs relay.
+  if (route !== "/api/app/video/download-url") {
+    return json({ error: "on_device_extraction_required" }, 410);
   }
-  // The direct relay accepts only a media CDN URL already resolved on-device.
-  // Never send a YouTube page URL (or a video ID) to Railway's /download-url.
-  if (route === "/api/app/video/download-url" && (validVideoId(id) || isYoutubePageUrl(mediaUrl))) {
+
+  const mediaUrl = url.searchParams.get("url");
+  if (!validMediaUrl(mediaUrl) || isYoutubePageUrl(mediaUrl)) {
     return json({ error: "direct_media_url_required" }, 400);
   }
-  // Keep legacy YouTube-ID requests working for the optional /extract fallback.
-  const mediaQuery = validVideoId(id)
-    ? `url=${encodeURIComponent("https://www.youtube.com/watch?v=" + id)}`
-    : `url=${encodeURIComponent(mediaUrl!)}`;
-  const mediaKey = validVideoId(id) ? id! : "media";
 
-  if (route === "/api/app/video/extract") {
-    const upstream = await callExtractor(`/extract?${mediaQuery}`, env);
-    if (!upstream.ok) return upstreamError(upstream.status);
-    let payload: unknown;
-    try { payload = await upstream.json(); } catch { return json({ error: "invalid_extractor_response" }, 502); }
-    if (!payload || typeof payload !== "object" || !Array.isArray((payload as { formats?: unknown }).formats)) {
-      return json({ error: "invalid_extractor_response" }, 502);
-    }
-    const data = payload as {
-      title?: unknown;
-      thumbnailUrl?: unknown;
-      duration?: unknown;
-      formats: Array<{ quality?: unknown; [key: string]: unknown }>;
-    };
-    const formats = data.formats.flatMap((format) => {
-      if (typeof format.quality !== "string" || !QUALITY_RE.test(format.quality)) return [];
-      return [{
-        ...format,
-        url: `${url.origin}/api/app/video/download?${mediaQuery}&quality=${encodeURIComponent(format.quality)}`,
-        ext: "mp4"
-      }];
-    });
-    if (!formats.length) return json({ error: "no_supported_formats" }, 404);
-    return json({
-      id: typeof (payload as { id?: unknown }).id === "string" ? (payload as { id: string }).id : mediaKey,
-      title: typeof data.title === "string" ? data.title : mediaKey,
-      thumbnailUrl: typeof data.thumbnailUrl === "string" ? data.thumbnailUrl : "",
-      duration: typeof data.duration === "number" && Number.isFinite(data.duration) ? data.duration : 0,
-      formats,
-      audio_url: `${url.origin}/api/app/video/audio?${mediaQuery}`
-    }, 200, { "Cache-Control": "private, max-age=30" });
+  const mediaQuery = `url=${encodeURIComponent(mediaUrl)}`;
+  const upstream = await callExtractor(`/download-url?${mediaQuery}`, env, request);
+  if (!upstream.ok) return upstreamError(upstream.status);
+
+  const headers = new Headers();
+  for (const name of ["Content-Type", "Content-Length", "Content-Disposition", "Accept-Ranges", "Content-Range"]) {
+    const value = upstream.headers.get(name);
+    if (value) headers.set(name, value);
   }
-
-  if (route === "/api/app/video/download") {
-    const quality = url.searchParams.get("quality") ?? "720p";
-    if (!QUALITY_RE.test(quality)) return json({ error: "invalid_quality" }, 400);
-    const upstream = await callExtractor(
-      `/download?${mediaQuery}&quality=${encodeURIComponent(quality)}`, env, request
-    );
-    if (!upstream.ok) return upstreamError(upstream.status);
-    const headers = new Headers();
-    for (const name of ["Content-Type", "Content-Length", "Content-Disposition", "Accept-Ranges", "Content-Range"]) {
-      const value = upstream.headers.get(name);
-      if (value) headers.set(name, value);
-    }
-    headers.set("Cache-Control", "private, no-store");
-    headers.set("X-Content-Type-Options", "nosniff");
-    return new Response(upstream.body, { status: upstream.status, headers });
-  }
-
-
-  if (route === "/api/app/video/download-url") {
-    const upstream = await callExtractor(`/download-url?${mediaQuery}`, env, request);
-    if (!upstream.ok) return upstreamError(upstream.status);
-    const headers = new Headers();
-    for (const name of ["Content-Type", "Content-Length", "Content-Disposition", "Accept-Ranges", "Content-Range"]) {
-      const value = upstream.headers.get(name);
-      if (value) headers.set(name, value);
-    }
-    headers.set("Cache-Control", "private, no-store");
-    headers.set("X-Content-Type-Options", "nosniff");
-    return new Response(upstream.body, { status: upstream.status, headers });
-  }
-
-  if (route === "/api/app/video/audio") {
-    const upstream = await callExtractor(`/audio?${mediaQuery}`, env, request);
-    if (!upstream.ok) return upstreamError(upstream.status);
-    const headers = new Headers();
-    for (const name of ["Content-Type", "Content-Length", "Content-Disposition", "Accept-Ranges", "Content-Range"]) {
-      const value = upstream.headers.get(name);
-      if (value) headers.set(name, value);
-    }
-    headers.set("Content-Type", "audio/mpeg");
-    headers.set("Cache-Control", "private, no-store");
-    headers.set("X-Content-Type-Options", "nosniff");
-    return new Response(upstream.body, { status: upstream.status, headers });
-  }
-
-  return json({ error: "not_found" }, 404);
+  headers.set("Cache-Control", "private, no-store");
+  headers.set("X-Content-Type-Options", "nosniff");
+  return new Response(upstream.body, { status: upstream.status, headers });
 }
