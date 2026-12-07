@@ -41,7 +41,7 @@ async function allowRequest(request: Request, env: Env): Promise<Response | null
   return null;
 }
 
-function isYoutubePageUrl(value: string | null): boolean {
+function isYoutubePageUrl(value: string | null): value is string {
   if (!value) return false;
   try {
     const host = new URL(value).hostname.toLowerCase().replace(/\.$/, "");
