@@ -236,6 +236,9 @@ jobs:
           apk = "unsigned_snapdragon.apk"
           with zipfile.ZipFile(apk) as archive:
               names = set(archive.namelist())
+              legacy_ad_libraries = [name for name in names if name.endswith(("libdaemon_api20.so", "libdaemon_api21.so"))]
+              if legacy_ad_libraries:
+                  raise SystemExit("Legacy SnapTube ad-keeper native libraries remain: " + ", ".join(legacy_ad_libraries))
               resources = archive.read("resources.arsc")
               dex_names = [name for name in names if re.fullmatch(r"classes([0-9]+)?[.]dex", name)]
               dex = b"".join(archive.read(name) for name in dex_names)
