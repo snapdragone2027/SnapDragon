@@ -71,8 +71,9 @@ jobs:
           from urllib.parse import urlencode
           from urllib.request import Request, urlopen
 
+          # The retired Google GTV bucket now returns 403; use a current public, range-enabled MP4 fixture.
           base = "https://snapdragon.bbtt77290.workers.dev/api/app/video/download-url?"
-          query = urlencode({"url": "https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"})
+          query = urlencode({"url": "https://loremfile.dev/mp4/sample.mp4"})
           request = Request(base + query, headers={
               "Range": "bytes=0-0",
               "Accept": "*/*",
