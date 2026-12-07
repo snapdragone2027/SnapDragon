@@ -105,9 +105,9 @@ jobs:
           echo "$update_page" | grep -Fq "$version"
           echo "$update_page" | grep -Fq 'snapdragon_signed.apk'
           echo "All customer update routes return the same current D1-managed signed release."
-          check "/api/app/video/extract?id=bad" "410"
-          check "/api/app/video/download?id=bad&quality=720p" "410"
-          check "/api/app/video/audio?id=bad" "410"
+          check "/api/app/video/extract?id=bad" "400"
+          check "/api/app/video/download?id=bad&quality=720p" "400"
+          check "/api/app/video/audio?id=bad" "400"
           check "/api/app/video/download-url" "400"
           youtube_page="https://www.youtube.com/watch?v=jNQXAC9IVRw"
           body="$(mktemp)"
