@@ -150,17 +150,6 @@ def _youtube_user_agent(client: str) -> str:
     return YOUTUBE_USER_AGENTS.get(client, YOUTUBE_USER_AGENTS["web"])
 
 
-def _youtube_auth_options(client: str) -> dict[str, Any]:
-    """Optional credentials for content the operator is authorized to access."""
-    options: dict[str, Any] = {}
-    cookies_file = _cookies_file()
-    if cookies_file:
-        options["cookiefile"] = cookies_file
-    # yt-dlp-getpot-wpc generates video/session-bound PO Tokens via headless
-    # Chromium when required. Avoid injecting a reusable static token.
-    return options
-
-
 def _extract(media_url: str) -> dict[str, Any]:
     last_error: Exception | None = None
     info: dict[str, Any] | None = None
