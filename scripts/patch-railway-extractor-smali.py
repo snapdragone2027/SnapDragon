@@ -71,6 +71,131 @@ method = method[:insert_at] + hook + method[insert_at:]
 source = source[:start] + method + source[end:]
 target.write_text(source, encoding="utf-8")
 
+
+# Wire Railway as a strict fallback at the native ExtractResult callback. The
+# callback receives the original page URL from BaseVideoUrlExtractor.u(); native
+# VideoInfo is forwarded unchanged whenever it is valid.
+ik_candidates = list(root.glob("smali*/o/ik0.smali"))
+base_candidates = [p for p in root.glob("smali*/**/BaseVideoUrlExtractor.smali")
+                   if ".class " in p.read_text(encoding="utf-8", errors="ignore")]
+if len(ik_candidates) != 1 or len(base_candidates) != 1:
+    raise SystemExit(
+        "Native fallback safety check failed: expected one o/ik0.smali and one "
+        f"BaseVideoUrlExtractor.smali; found {len(ik_candidates)} and {len(base_candidates)}"
+    )
+ik_path = ik_candidates[0]
+ik = ik_path.read_text(encoding="utf-8")
+base_text = base_candidates[0].read_text(encoding="utf-8")
+base_class_match = re.search(r"(?m)^\.class\s+[^\n]*?\s(L[^;]+BaseVideoUrlExtractor;)", base_text)
+if not base_class_match:
+    raise SystemExit("Could not resolve renamed BaseVideoUrlExtractor class descriptor")
+base_descriptor = base_class_match.group(1)
+
+if "NATIVE_RAILWAY_FALLBACK" not in ik:
+    # Add the page URL captured from the original ExtractorRequest.
+    if ".field public final synthetic b:Ljava/lang/String;" not in ik:
+        ik = ik.replace("# direct methods", ".field public final synthetic b:Ljava/lang/String;\n\n# direct methods", 1)
+    old_ctor = """.method public synthetic constructor <init>(Lo/dma;)V
+    .locals 0
+
+    .line 1
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    iput-object p1, p0, Lo/ik0;->a:Lo/dma;
+
+    return-void
+.end method"""
+    new_ctor = """.method public synthetic constructor <init>(Lo/dma;Ljava/lang/String;)V
+    .locals 0
+
+    .line 1
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    iput-object p1, p0, Lo/ik0;->a:Lo/dma;
+    iput-object p2, p0, Lo/ik0;->b:Ljava/lang/String;
+
+    return-void
+.end method"""
+    if old_ctor not in ik:
+        raise SystemExit("Unexpected o/ik0 constructor; refusing unsafe native fallback patch")
+    ik = ik.replace(old_ctor, new_ctor, 1)
+    old_callback = """.method public final a(Lcom/snaptube/extractor/pluginlib/models/ExtractResult;)V
+    .locals 1
+
+    .line 1
+    iget-object v0, p0, Lo/ik0;->a:Lo/dma;
+
+    invoke-static {v0, p1}, Lcom/snaptube/premium/extractor/BaseVideoUrlExtractor;->c(Lo/dma;Lcom/snaptube/extractor/pluginlib/models/ExtractResult;)V
+
+    return-void
+.end method"""
+    new_callback = f""".method public final a(Lcom/snaptube/extractor/pluginlib/models/ExtractResult;)V
+    .locals 4
+
+    # NATIVE_RAILWAY_FALLBACK: preserve a successful native result as-is.
+    iget-object v0, p0, Lo/ik0;->a:Lo/dma;
+    iget-object v1, p0, Lo/ik0;->b:Ljava/lang/String;
+
+    invoke-static {{p1}}, Lo/dza;->c(Lcom/snaptube/extractor/pluginlib/models/ExtractResult;)Lcom/snaptube/extractor/pluginlib/common/ExtractException;
+    move-result-object v2
+    if-nez v2, :try_railway_fallback
+
+    invoke-virtual {{p1}}, Lcom/snaptube/extractor/pluginlib/models/ExtractResult;->j()Lcom/snaptube/extractor/pluginlib/models/VideoInfo;
+    move-result-object v2
+    invoke-static {{v2}}, Lcom/snaptube/extractor/pluginlib/models/VideoInfo;->isVideoInfoValid(Lcom/snaptube/extractor/pluginlib/models/VideoInfo;)Z
+    move-result v3
+    if-nez v3, :forward_native_result
+
+    :try_railway_fallback
+    invoke-static {{v1}}, Lcom/snapdragon/extractor/RailwayVideoExtractor;->extractVideoInfo(Ljava/lang/String;)Lcom/snaptube/extractor/pluginlib/models/VideoInfo;
+    move-result-object v2
+    invoke-static {{v2}}, Lcom/snaptube/extractor/pluginlib/models/VideoInfo;->isVideoInfoValid(Lcom/snaptube/extractor/pluginlib/models/VideoInfo;)Z
+    move-result v3
+    if-eqz v3, :forward_native_result
+
+    invoke-interface {{v0, v2}}, Lo/wm7;->onNext(Ljava/lang/Object;)V
+    invoke-interface {{v0}}, Lo/wm7;->onCompleted()V
+    return-void
+
+    :forward_native_result
+    invoke-static {{v0, p1}}, {base_descriptor}->c(Lo/dma;Lcom/snaptube/extractor/pluginlib/models/ExtractResult;)V
+    return-void
+.end method"""
+    if old_callback not in ik:
+        raise SystemExit("Unexpected o/ik0 callback body; refusing unsafe native fallback patch")
+    ik = ik.replace(old_callback, new_callback, 1)
+    ik_path.write_text(ik, encoding="utf-8")
+
+    # Pass the original page URL to ik0 without changing the native extractor request.
+    base = base_candidates[0]
+    btxt = base.read_text(encoding="utf-8")
+    u_start = btxt.find(".method public final synthetic u(")
+    u_end = btxt.find("\n.end method", u_start)
+    if u_start < 0 or u_end < 0:
+        raise SystemExit("Could not locate BaseVideoUrlExtractor.u()")
+    u_method = btxt[u_start:u_end]
+    request_match = re.search(r"\.method public final synthetic u\\((L[^;]+;)", u_method)
+    if not request_match:
+        raise SystemExit("Could not resolve ExtractorRequest descriptor in u()")
+    request_descriptor = request_match.group(1)
+    old_make_callback = """    new-instance v0, Lo/ik0;
+
+    .line 7
+    .line 8
+    invoke-direct {v0, p3}, Lo/ik0;-><init>(Lo/dma;)V"""
+    new_make_callback = f"""    invoke-virtual {{p1}}, {request_descriptor}->n()Ljava/lang/String;
+    move-result-object v1
+
+    new-instance v0, Lo/ik0;
+    invoke-direct {{v0, p3, v1}}, Lo/ik0;-><init>(Lo/dma;Ljava/lang/String;)V"""
+    if old_make_callback not in u_method:
+        raise SystemExit("Unexpected ik0 creation in BaseVideoUrlExtractor.u(); refusing unsafe patch")
+    u_method = u_method.replace(old_make_callback, new_make_callback, 1)
+    btxt = btxt[:u_start] + u_method + btxt[u_end:]
+    base.write_text(btxt, encoding="utf-8")
+else:
+    print("Native ExtractResult -> Railway fallback hook already present; leaving it unchanged.")
+
 print(f"Patched {target.relative_to(root)} at x1(VideoInfo, Format, boolean).")
 print("Verified Format.getDownloadUrl()/setDownloadUrl() call sites.")
 print("Original on-device extraction remains first; Railway relay failure preserves the direct URL for local download.")
