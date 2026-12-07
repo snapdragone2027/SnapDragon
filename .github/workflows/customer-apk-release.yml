@@ -38,6 +38,27 @@ jobs:
           patch_script = Path("patch.sh").read_text()
           worker_ads = Path("cloudflare/platform/src/ads.ts").read_text()
           manifest_patch = Path("scripts/disable-legacy-ad-manifest-components.py").read_text()
+          admin_screen = Path("admin-android/app/src/main/java/com/snapdragon/admin/AdminConsoleScreen.kt").read_text()
+          expected_placements = [
+              "NATIVE_MYFILE_ALL_PLAY_LIST", "NATIVE_BROWSER_BANNER",
+              "NATIVE_YOUTUBE_DETAILS_TOP_BANNER", "NATIVE_YOUTUBE_DETAILS_BANNER",
+              "SEARCH_VIDEO_RESULT", "START_DOWNLOAD_INTERSTITIAL",
+              "BANNER_VIDEO_INFO", "INTERSTITIAL_LAUNCH", "PHONE_BOOST_INTERSTITIAL",
+              "CLEAN_INTERSTITIAL", "BATTERY_SAVER_INTERSTITIAL", "NATIVE_YOUTUBE_FEEDSTREAM",
+              "MY_FILE_TASK", "DOWNLOAD_OUTSIDE_REWARD", "AUDIO_PREVIEW",
+              "BATCH_DOWNLOAD_REWARD", "HOT_SPLASH"
+          ]
+          placement_block = re.search(r"val supportedAdPlacements=listOf\\((.*?)\\n\\s*\\)", admin_screen, re.S)
+          if not placement_block:
+              raise SystemExit("Admin UI placement catalog was not found")
+          admin_placements = re.findall(r'"([A-Z0-9_]+)"', placement_block.group(1))
+          if admin_placements != expected_placements:
+              raise SystemExit(f"Admin UI must expose the exact 17 canonical placements; got {admin_placements}")
+          for placement in expected_placements:
+              if f"{placement}:" not in worker_ads:
+                  raise SystemExit("Worker is missing canonical ad placement " + placement)
+              if f'return "{placement}"' not in ads:
+                  raise SystemExit("Customer app is missing canonical ad placement " + placement)
           # Admin writes and customer reads must use the same production D1 database.
           admin_worker = Path("cloudflare/platform/wrangler.toml").read_text()
           customer_worker = Path("cloudflare/platform/wrangler.customer.toml").read_text()
@@ -100,7 +121,7 @@ jobs:
           curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "https://video-extractor-2027-production.up.railway.app/health" | jq -e '.status == "ok" and .wpc_pot_provider_installed == true and .chromium_available == true and .javascript_runtime == true' >/dev/null
           curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/config" | jq -e --arg base "$SNAPDRAGON_API_BASE_URL" '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and .api_base_url == $base and .endpoints.video_download_url == "/api/app/video/download-url" and .capabilities.video_stream_proxy == true' >/dev/null
           curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/release" | jq -e '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and (.version | test("^v[0-9]+$")) and (.apk_url | startswith("https://github.com/xo6000/SnapDragon-Releases/releases/download/"))' >/dev/null
-          for placement in NATIVE_MYFILE_ALL_PLAY_LIST NATIVE_BROWSER_BANNER NATIVE_YOUTUBE_DETAILS_TOP_BANNER NATIVE_YOUTUBE_DETAILS_BANNER SEARCH_VIDEO_RESULT START_DOWNLOAD_INTERSTITIAL my_files_banner browser_banner download_start download_complete choose_format splash_launch youtube_details_top_banner banner_video_info interstitial_launch phone_boost_interstitial clean_interstitial battery_saver_interstitial play_list youtube_feedstream youtube_details_banner my_file_task download_outside_reward audio_preview batch_download_reward hot_splash; do
+          for placement in NATIVE_MYFILE_ALL_PLAY_LIST NATIVE_BROWSER_BANNER NATIVE_YOUTUBE_DETAILS_TOP_BANNER NATIVE_YOUTUBE_DETAILS_BANNER SEARCH_VIDEO_RESULT START_DOWNLOAD_INTERSTITIAL BANNER_VIDEO_INFO INTERSTITIAL_LAUNCH PHONE_BOOST_INTERSTITIAL CLEAN_INTERSTITIAL BATTERY_SAVER_INTERSTITIAL NATIVE_YOUTUBE_FEEDSTREAM MY_FILE_TASK DOWNLOAD_OUTSIDE_REWARD AUDIO_PREVIEW BATCH_DOWNLOAD_REWARD HOT_SPLASH my_files_banner browser_banner youtube_details_top_banner youtube_details_banner search_video_result start_download_interstitial download_start; do
             expected_placement="$placement"
             case "$placement" in
               my_files_banner) expected_placement="NATIVE_MYFILE_ALL_PLAY_LIST" ;;
