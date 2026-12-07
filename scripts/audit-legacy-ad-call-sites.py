@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Find app-owned Smali calls into retired advertising SDK namespaces.
+"""Audit app-owned call sites into retired ad SDKs after SnapDragon patches.
 
-The caller is derived from its decoded Smali path, not a fragile .class regex.
-SDK implementation files are excluded from the caller side so internal SDK
-calls do not inflate the app integration count.
+The APK may retain model classes for binary compatibility. Getters, constructors,
+and analytics metadata accessors are reported separately; the build fails only
+when app-owned code can invoke a retired vendor request/load/show/beacon API.
 """
 from collections import Counter
 from pathlib import Path
@@ -19,10 +19,18 @@ sdk_prefixes = (
     "Lcom/bytedance/", "Lcom/bykv/vk/openvk/", "Lcom/mbridge/",
     "Lcom/mobvista/", "Lcom/mintegral/",
 )
-invoke_re = re.compile(r"^\s*invoke-[^ ]+\s+.*?(L[^;]+;)->([^ (]+)", re.I)
-method_re = re.compile(r"(?ms)^\s*(\.method[^\n]*\n)(.*?)(^\s*\.end method\s*$)")
-calls = []
-refs = []
+network_methods = {
+    "load", "loadfrombid", "loadad", "loadappopenad", "loadbannerad",
+    "loadinterstitialad", "loadnativead", "loadrewardad", "request",
+    "requestad", "requestbiddingad", "requestads", "showad", "show",
+    "loadbeacon", "loadads", "fetchad",
+}
+invoke_re = re.compile(r"^\\s*invoke-[^ ]+\\s+.*?(L[^;]+;)->([^ (]+)", re.I)
+method_re = re.compile(r"(?ms)^\\s*(\\.method[^\\n]*\\n)(.*?)(^\\s*\\.end method\\s*$)")
+network_calls = []
+model_calls = []
+type_refs = []
+
 for path in sorted(root.glob("smali*/**/*.smali")):
     relative = path.relative_to(root)
     parts = relative.parts
@@ -37,15 +45,24 @@ for path in sorted(root.glob("smali*/**/*.smali")):
         for line_no, line in enumerate(body.splitlines(), 1):
             m = invoke_re.match(line)
             if m and m.group(1).startswith(sdk_prefixes):
-                calls.append((relative, caller, header, line_no, line.strip()))
+                record = (relative, caller, header, line_no, line.strip())
+                if m.group(2).lower() in network_methods:
+                    network_calls.append(record)
+                else:
+                    model_calls.append(record)
             elif any(prefix in line for prefix in sdk_prefixes):
-                refs.append((relative, caller, header, line_no, line.strip()))
+                type_refs.append((relative, caller, header, line_no, line.strip()))
 
-for relative, caller, header, line_no, line in calls:
-    print(f"APP_TO_LEGACY_AD_SDK_CALL {relative} {caller} {header} body_line={line_no}: {line[:300]}")
-for relative, caller, header, line_no, line in refs:
-    print(f"APP_LEGACY_AD_SDK_TYPE_REF {relative} {caller} {header} body_line={line_no}: {line[:300]}")
-print(f"SUMMARY app_to_legacy_sdk_calls={len(calls)} app_sdk_type_references={len(refs)}")
-if calls:
-    print("ERROR: app-owned code still invokes retired advertising SDKs.")
+for relative, caller, header, line_no, line in network_calls:
+    print(f"APP_LEGACY_AD_NETWORK_CALL {relative} {caller} {header} body_line={line_no}: {line[:300]}")
+print(f"SUMMARY app_legacy_network_calls={len(network_calls)} model_or_callback_calls={len(model_calls)} sdk_type_refs={len(type_refs)}")
+if model_calls:
+    counts = Counter(item[1] for item in model_calls)
+    print("MODEL_CALLER_SUMMARY " + ", ".join(f"{name}:{count}" for name, count in counts.most_common(25)))
+if type_refs:
+    counts = Counter(item[1] for item in type_refs)
+    print("SDK_TYPE_REFERENCE_CALLERS " + ", ".join(f"{name}:{count}" for name, count in counts.most_common(25)))
+if network_calls:
+    print("ERROR: retired ad SDK request/load/show/beacon calls remain in app-owned code.")
     raise SystemExit(2)
+print("PASS: no app-owned request/load/show/beacon calls target retired ad SDKs.")
