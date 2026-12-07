@@ -82,7 +82,7 @@ jobs:
           for attempt in range(3):
               retry_after = 30
               try:
-                  response = urlopen(request, timeout=35)
+                  response = urlopen(request, timeout=120)
                   status = response.status
                   content_type = response.headers.get("Content-Type", "").lower()
                   response.read(1)
