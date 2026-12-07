@@ -64,7 +64,7 @@ jobs:
           }
           check "/health" "200"
           config="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/api/app/config")"
-          echo "$config" | jq -e '.endpoints.video_extract == "/api/app/video/extract" and .endpoints.video_download == "/api/app/video/download" and .endpoints.video_download_url == "/api/app/video/download-url" and .endpoints.audio_download == "/api/app/video/audio" and .capabilities.video_extraction == true and .capabilities.video_stream_proxy == true' >/dev/null
+          echo "$config" | jq -e '.endpoints.video_download_url == "/api/app/video/download-url" and .capabilities.video_extraction == false and .capabilities.video_stream_proxy == true' >/dev/null
           ads="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/api/app/ads")"
           echo "$ads" | jq -e '.status == "ok" and (.ads | type == "array") and all(.ads[]; .source_type == "first_party")' >/dev/null
           echo "Public ad feed contains only first-party SnapDragon campaigns."
@@ -85,12 +85,11 @@ jobs:
           config_ads="$(printf '%s' "$config" | jq -c '.ads')"
           printf '%s' "$config_ads" | jq -e 'type == "array" and all(.[]; .source_type == "first_party")' >/dev/null
           echo "Customer bootstrap contains only first-party SnapDragon campaigns."
-          echo "Customer config advertises the Railway extraction, selected-format relay, video download, and audio download endpoints."
-          check "/api/app/video/extract?id=bad" "400"
-          check "/api/app/video/download?id=bad&quality=720p" "400"
-          check "/api/app/video/audio?id=bad" "400"
+          echo "Customer config advertises on-device extraction and the non-IP-bound direct-media relay only."
+          check "/api/app/video/extract?id=bad" "410"
+          check "/api/app/video/download?id=bad&quality=720p" "410"
+          check "/api/app/video/audio?id=bad" "410"
           check "/api/app/video/download-url" "400"
-          check "/api/app/video/download?id=jNQXAC9IVRw&quality=not-a-quality" "400"
           youtube_page="https://www.youtube.com/watch?v=jNQXAC9IVRw"
           body="$(mktemp)"
           status="$(curl --connect-timeout 15 --max-time 30 -sS -o "$body" -w '%{http_code}' --get --data-urlencode "url=$youtube_page" "$BASE/api/app/video/download-url")"
@@ -98,26 +97,10 @@ jobs:
           jq -e '.error == "direct_media_url_required"' "$body" >/dev/null
           rm -f "$body"
           echo "Direct URL relay rejects YouTube page URLs; only the app's resolved media URL is accepted."
-          extract_body="$(mktemp)"
-          extract_status="$(curl --connect-timeout 15 --max-time 120 -sS -o "$extract_body" -w '%{http_code}' "$BASE/api/app/video/extract?id=dQw4w9WgXcQ")"
-          case "$extract_status" in
-            200)
-              jq -e --arg base "$BASE" '.id == "dQw4w9WgXcQ" and (.formats | length > 0) and all(.formats[]; (.url | startswith($base + "/api/app/video/download?")))' "$extract_body" >/dev/null
-              echo "Railway extraction succeeded and returned Worker-only download URLs."
-              ;;
-            404|422)
-              jq -e '.error == "video_not_found_or_no_formats" or .error == "video_unavailable"' "$extract_body" >/dev/null
-              echo "Optional extraction fallback reached Railway; this video is unavailable."
-              ;;
-            503)
-              jq -e '.error == "extractor_busy" or .error == "extractor_unavailable" or .error == "extraction_timeout"' "$extract_body" >/dev/null
-              echo "Optional /extract fallback is temporarily busy; this does not affect the primary direct-URL relay."
-              ;;
-            *)
-              cat "$extract_body"
-              rm -f "$extract_body"
-              echo "::error::Unexpected extraction proxy status: $extract_status"
-              exit 1
-              ;;
-          esac
-          rm -f "$extract_body"
+          client_bound_url="https://rr1---sn-q4fl6n7e.googlevideo.com/videoplayback?ip=203.0.113.1"
+          body="$(mktemp)"
+          status="$(curl --connect-timeout 15 --max-time 30 -sS -o "$body" -w '%{http_code}' --get --data-urlencode "url=$client_bound_url" "$BASE/api/app/video/download-url")"
+          test "$status" = "400"
+          jq -e '.error == "direct_media_url_required"' "$body" >/dev/null
+          rm -f "$body"
+          echo "Worker rejects IP-bound Googlevideo media URLs before any Railway request."
