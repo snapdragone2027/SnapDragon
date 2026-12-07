@@ -19,7 +19,7 @@ public final class RailwayVideoExtractor {
     private static final String EXTRACT_PATH = "/api/app/video/extract?url=";
     private static final String DOWNLOAD_PREFIX = WORKER + "/api/app/video/download?";
     private static final String AUDIO_PREFIX = WORKER + "/api/app/video/audio?";
-    private static final String DIRECT_DOWNLOAD_PREFIX = "https://video-extractor-production-44dcb8cc.up.railway.app/download-url?url=";
+    private static final String DIRECT_DOWNLOAD_PREFIX = WORKER + "/api/app/video/download-url?url=";
 
     private RailwayVideoExtractor() {}
 
