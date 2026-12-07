@@ -290,6 +290,15 @@ jobs:
                   raise SystemExit("Missing selected-format relay hook: " + token)
           if "NATIVE_RAILWAY_FALLBACK" not in callback:
               raise SystemExit("Native ExtractResult failure callback is not wired to Railway")
+          callback_start = callback.find(".method public final a(")
+          callback_end = callback.find("\\n.end method", callback_start)
+          if callback_start < 0 or callback_end < 0:
+              raise SystemExit("Native ExtractResult callback method could not be isolated")
+          native_callback = callback[callback_start:callback_end]
+          if "if-eqz v2, :forward_native_result" not in native_callback:
+              raise SystemExit("Native success must be forwarded unchanged; Railway fallback must be gated on a non-null native exception")
+          if "if-nez v2, :forward_native_result" in native_callback:
+              raise SystemExit("Regression: native errors are being forwarded before the Railway fallback can run")
           for token in ("extractVideoInfoJson(Ljava/lang/String;)", "VideoInfo;->fromJson(Lorg/json/JSONObject;)", "onNext(Ljava/lang/Object;)V", "onCompleted()V"):
               if token not in callback:
                   raise SystemExit("Missing native-failure fallback callback component: " + token)
