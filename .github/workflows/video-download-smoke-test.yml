@@ -23,6 +23,8 @@ permissions:
 
 jobs:
   smoke-test:
+    # Live end-to-end checks run after merge/deploy, not against production during PR review.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -68,9 +70,23 @@ jobs:
               assert response.status == 200
 
           print("2. Requesting video metadata through Cloudflare -> Railway...")
-          with get(worker + "/api/app/video/extract?url=" + quote(media_url, safe=""), timeout=90) as response:
-              payload = json.loads(response.read().decode("utf-8"))
-              assert response.status == 200
+          payload = None
+          last_error = None
+          for attempt in range(8):
+              try:
+                  with get(worker + "/api/app/video/extract?url=" + quote(media_url, safe=""), timeout=150) as response:
+                      payload = json.loads(response.read().decode("utf-8"))
+                      assert response.status == 200
+                  break
+              except Exception as error:
+                  last_error = error
+                  if attempt == 7:
+                      raise
+                  print(f"Extractor route not ready yet (attempt {attempt + 1}/8): {error}")
+                  import time
+                  time.sleep(30)
+          if payload is None:
+              raise SystemExit(f"Cloudflare -> Railway extraction did not become ready: {last_error}")
           formats = payload.get("formats") or []
           assert formats, "Extractor returned no supported video formats"
           assert payload.get("audio_url", "").startswith(worker + "/api/app/video/audio?")
