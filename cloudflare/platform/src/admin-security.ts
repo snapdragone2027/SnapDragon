@@ -387,13 +387,9 @@ export async function handleAdminSecurity(request: Request, env: Env, pathname: 
     const throttleKey = await sha256Hex(email + "|" + ip);
     const throttle = await env.DB.prepare("SELECT blocked_until FROM platform_login_throttles WHERE throttle_key=?1").bind(throttleKey).first<{ blocked_until: string | null }>();
     if (throttle?.blocked_until && Date.parse(throttle.blocked_until) > Date.now()) return json({ error: "login_temporarily_blocked" }, 429, { "Retry-After": "900" });
-    const admin = await env.DB.prepare("SELECT admin_id,email,password_hash,pin_hash FROM platform_admins WHERE email=?1 COLLATE NOCASE AND status='active'").bind(email).first<Admin & { password_hash: string; pin_hash: string | null }>();
+    const admin = await env.DB.prepare("SELECT admin_id,email,password_hash FROM platform_admins WHERE email=?1 COLLATE NOCASE AND status='active'").bind(email).first<Admin & { password_hash: string }>();
     const passOk = admin ? await verifyPassword(body.password, admin.password_hash) : await verifyPassword(body.password, DUMMY_PASSWORD_HASH);
-    const pinPepper = env.ADMIN_MFA_ENCRYPTION_KEY ?? "";
-    const pinOk = admin?.pin_hash && pinPepper.length >= 32
-      ? await verifyPassword(body.pin + pinPepper, admin.pin_hash)
-      : await verifyPassword(body.pin + (pinPepper || "missing-server-pepper"), DUMMY_PASSWORD_HASH);
-    if (!admin || !passOk || !pinOk) {
+    if (!admin || !passOk) {
       await recordLoginFailure(env, throttleKey);
       return json({ error: "recovery_rejected" }, 401);
     }
@@ -478,9 +474,13 @@ export async function handleAdminSecurity(request: Request, env: Env, pathname: 
     const throttleKey = await sha256Hex(email + "|" + ip);
     const throttle = await env.DB.prepare("SELECT failure_count,blocked_until FROM platform_login_throttles WHERE throttle_key=?1").bind(throttleKey).first<{ failure_count: number; blocked_until: string | null }>();
     if (throttle?.blocked_until && Date.parse(throttle.blocked_until) > Date.now()) return json({ error: "login_temporarily_blocked" }, 429, { "Retry-After": "900" });
-    const admin = await env.DB.prepare("SELECT admin_id,email,password_hash FROM platform_admins WHERE email=?1 COLLATE NOCASE AND status='active'").bind(email).first<Admin & { password_hash: string }>();
+    const admin = await env.DB.prepare("SELECT admin_id,email,password_hash,pin_hash FROM platform_admins WHERE email=?1 COLLATE NOCASE AND status='active'").bind(email).first<Admin & { password_hash: string; pin_hash: string | null }>();
     const passOk = admin ? await verifyPassword(body.password, admin.password_hash) : await verifyPassword(body.password, DUMMY_PASSWORD_HASH);
-    if (!admin || !passOk) {
+    const pinPepper = env.ADMIN_MFA_ENCRYPTION_KEY ?? "";
+    const pinOk = admin?.pin_hash && pinPepper.length >= 32
+      ? await verifyPassword(body.pin + pinPepper, admin.pin_hash)
+      : await verifyPassword(body.pin + (pinPepper || "missing-server-pepper"), DUMMY_PASSWORD_HASH);
+    if (!admin || !passOk || !pinOk) {
       await env.DB.prepare("INSERT INTO platform_login_throttles (throttle_key,failure_count,window_started_at,blocked_until) VALUES (?1,1,strftime('%Y-%m-%dT%H:%M:%fZ','now'),NULL) ON CONFLICT(throttle_key) DO UPDATE SET failure_count=CASE WHEN window_started_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now','-15 minutes') THEN 1 ELSE failure_count+1 END,window_started_at=CASE WHEN window_started_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now','-15 minutes') THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE window_started_at END,blocked_until=CASE WHEN failure_count>=4 THEN strftime('%Y-%m-%dT%H:%M:%fZ','now','+15 minutes') ELSE blocked_until END").bind(throttleKey).run();
       return json({ error: "invalid_credentials" }, 401);
     }
