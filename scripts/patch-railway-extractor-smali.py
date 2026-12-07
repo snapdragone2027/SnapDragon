@@ -135,13 +135,7 @@ if "NATIVE_RAILWAY_FALLBACK" not in ik:
 
     invoke-static {{p1}}, Lo/dza;->c(Lcom/snaptube/extractor/pluginlib/models/ExtractResult;)Lcom/snaptube/extractor/pluginlib/common/ExtractException;
     move-result-object v2
-    if-nez v2, :try_railway_fallback
-
-    invoke-virtual {{p1}}, Lcom/snaptube/extractor/pluginlib/models/ExtractResult;->j()Lcom/snaptube/extractor/pluginlib/models/VideoInfo;
-    move-result-object v2
-    invoke-static {{v2}}, Lcom/snaptube/extractor/pluginlib/models/VideoInfo;->isVideoInfoValid(Lcom/snaptube/extractor/pluginlib/models/VideoInfo;)Z
-    move-result v3
-    if-nez v3, :forward_native_result
+    if-nez v2, :forward_native_result
 
     :try_railway_fallback
     invoke-static {{v1}}, Lcom/snapdragon/extractor/RailwayVideoExtractor;->extractVideoInfoJson(Ljava/lang/String;)Ljava/lang/String;
@@ -175,6 +169,7 @@ if "NATIVE_RAILWAY_FALLBACK" not in ik:
     if u_start < 0 or u_end < 0:
         raise SystemExit("Could not locate BaseVideoUrlExtractor.u()")
     u_method = btxt[u_start:u_end]
+    u_method = re.sub(r"(?m)^    \.locals \\d+$", "    .locals 5", u_method, count=1)
     request_match = re.search(r"\.method public final synthetic u\((L[^;]+;)", u_method)
     if not request_match:
         raise SystemExit("Could not resolve ExtractorRequest descriptor in u()")
@@ -192,6 +187,36 @@ if "NATIVE_RAILWAY_FALLBACK" not in ik:
     if old_make_callback not in u_method:
         raise SystemExit("Unexpected ik0 creation in BaseVideoUrlExtractor.u(); refusing unsafe patch")
     u_method = u_method.replace(old_make_callback, new_make_callback, 1)
+
+    # If the native pipeline returns null/invalid without an ExtractResult callback,
+    # run the same Railway fallback here before delivering the terminal error.
+    invalid_branch = "    if-nez v0, :cond_2"
+    if u_method.count(invalid_branch) != 1:
+        raise SystemExit("Unexpected invalid-VideoInfo branch in BaseVideoUrlExtractor.u()")
+    fallback_before_error = f"""    if-nez v0, :cond_2
+
+    # NATIVE_RAILWAY_FALLBACK: handle null/invalid native return values too.
+    if-eqz p1, :snapdragon_u_fallback_skip
+    invoke-virtual {{p1}}, {request_descriptor}->n()Ljava/lang/String;
+    move-result-object v1
+    invoke-static {{v1}}, Lcom/snapdragon/extractor/RailwayVideoExtractor;->extractVideoInfoJson(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v1
+    if-eqz v1, :snapdragon_u_fallback_skip
+
+    new-instance v2, Lorg/json/JSONObject;
+    invoke-direct {{v2, v1}}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
+    invoke-static {{v2}}, Lcom/snaptube/extractor/pluginlib/models/VideoInfo;->fromJson(Lorg/json/JSONObject;)Lcom/snaptube/extractor/pluginlib/models/VideoInfo;
+    move-result-object v1
+    invoke-static {{v1}}, Lcom/snaptube/extractor/pluginlib/models/VideoInfo;->isVideoInfoValid(Lcom/snaptube/extractor/pluginlib/models/VideoInfo;)Z
+    move-result v2
+    if-eqz v2, :snapdragon_u_fallback_skip
+
+    invoke-interface {{p3, v1}}, Lo/wm7;->onNext(Ljava/lang/Object;)V
+    invoke-interface {{p3}}, Lo/wm7;->onCompleted()V
+    return-void
+
+    :snapdragon_u_fallback_skip"""
+    u_method = u_method.replace(invalid_branch, fallback_before_error, 1)
     btxt = btxt[:u_start] + u_method + btxt[u_end:]
     base.write_text(btxt, encoding="utf-8")
 else:
