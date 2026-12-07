@@ -168,7 +168,7 @@ def _extract(media_url: str) -> dict[str, Any]:
         user_agent = _youtube_user_agent(client)
         ydl_opts: dict[str, Any] = {
             "quiet": True, "no_warnings": True, "skip_download": True,
-            "noplaylist": True, "socket_timeout": 20,
+            "noplaylist": True, "socket_timeout": 60,
             "youtube_include_dash_manifest": False,
             "format": "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
             "extractor_args": {
@@ -246,7 +246,7 @@ def _download_once(media_url: str, quality: str | None, audio_only: bool, output
     outtmpl = str(output_path / "%(id)s.%(ext)s")
     opts: dict[str, Any] = {
         "quiet": True, "no_warnings": True, "noplaylist": True,
-        "socket_timeout": 30, "retries": 3, "fragment_retries": 3,
+        "socket_timeout": 60, "retries": 3, "fragment_retries": 3,
         "outtmpl": outtmpl, "overwrites": True,
         "ffmpeg_location": ffmpeg_path,
         "extractor_args": {
@@ -370,7 +370,7 @@ def extract(
     media_url = _validate_media_url(url)
     future = executor.submit(_extract, media_url)
     try:
-        result = future.result(timeout=90)
+        result = future.result(timeout=110)
     except FutureTimeout:
         future.cancel()
         raise HTTPException(status_code=504, detail="Media extraction timed out")
