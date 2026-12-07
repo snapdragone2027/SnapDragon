@@ -473,7 +473,7 @@ export async function handleAdminSecurity(request: Request, env: Env, pathname: 
     const body = await readBody(request);
     if (!body || typeof body.email !== "string" || typeof body.password !== "string" || typeof body.pin !== "string" || typeof body.totp_code !== "string" ||
         typeof body.device_id !== "string" || typeof body.challenge_id !== "string" || typeof body.challenge_nonce !== "string" || typeof body.device_signature !== "string") return json({ error: "invalid_request" }, 400);
-    if (body.password.length < 1 || body.password.length > 1024 || !/^\\d{6}$/.test(body.pin)) return json({ error: "invalid_request" }, 400);
+    if (body.password.length < 1 || body.password.length > 1024 || !/^\d{6}$/.test(body.pin)) return json({ error: "invalid_request" }, 400);
     const email = body.email.trim().toLowerCase(), ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
     const throttleKey = await sha256Hex(email + "|" + ip);
     const throttle = await env.DB.prepare("SELECT failure_count,blocked_until FROM platform_login_throttles WHERE throttle_key=?1").bind(throttleKey).first<{ failure_count: number; blocked_until: string | null }>();
