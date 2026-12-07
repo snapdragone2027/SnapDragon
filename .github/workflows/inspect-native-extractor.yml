@@ -80,6 +80,13 @@ jobs:
               cp --parents "$f" focused-smali/
             done
           done
+          find decoded/smali* -type f \\
+            \( -name 'gk0.smali' -o -name 'ik0.smali' -o -name 'jk0.smali' -o -name 'hk0.smali' \\
+               -o -name 'wm7.smali' -o -name 'vg3.smali' -o -name 'ke0.smali' \\
+               -o -name 'VideoInfo.smali' -o -name 'Format.smali' -o -name 'ExtractResult.smali' \\
+               -o -name 'DownloadDialogWrapperActivity$a.smali' \) \\
+            -exec cp --parents {} focused-smali/ \\
+            \\;
           find focused-smali -type f -print
       - name: Upload focused extraction classes
         uses: actions/upload-artifact@v4
