@@ -173,6 +173,9 @@ jobs:
           SNAPDRAGON_VERSION_NAME: ${{ steps.release_version.outputs.release_tag }}
         run: bash patch.sh
 
+      - name: Hard-gate retired ad SDK network calls
+        run: python3 scripts/audit-legacy-ad-call-sites.py apk_work
+
       - name: Verify native extraction and direct-URL relay hook
         shell: bash
         run: |
