@@ -69,16 +69,16 @@ jobs:
           echo "$ads" | jq -e '.status == "ok" and (.ads | type == "array") and all(.ads[]; .source_type == "first_party")' >/dev/null
           echo "Public ad feed contains only first-party SnapDragon campaigns."
           for placement in \
-            NATIVE_MYFILE_ALL_PLAY_LIST \
-            NATIVE_BROWSER_BANNER \
-            NATIVE_YOUTUBE_DETAILS_TOP_BANNER \
-            NATIVE_YOUTUBE_DETAILS_BANNER \
-            SEARCH_VIDEO_RESULT \
-            START_DOWNLOAD_INTERSTITIAL; do
+            NATIVE_MYFILE_ALL_PLAY_LIST NATIVE_BROWSER_BANNER NATIVE_YOUTUBE_DETAILS_TOP_BANNER NATIVE_YOUTUBE_DETAILS_BANNER SEARCH_VIDEO_RESULT START_DOWNLOAD_INTERSTITIAL \
+            my_files_banner browser_banner download_start download_complete choose_format splash_launch youtube_details_top_banner banner_video_info interstitial_launch phone_boost_interstitial clean_interstitial battery_saver_interstitial play_list youtube_feedstream youtube_details_banner my_file_task download_outside_reward audio_preview batch_download_reward hot_splash; do
             placement_ads="$(curl --connect-timeout 15 --max-time 30 -fsS --get --data-urlencode "placement=$placement" "$BASE/api/app/ads")"
             echo "$placement_ads" | jq -e --arg placement "$placement" '.status == "ok" and (.ads | type == "array") and all(.ads[]; .placement == $placement and .source_type == "first_party")' >/dev/null
             echo "Placement filter passed: $placement"
           done
+          canonical_download_ads="$(curl --connect-timeout 15 --max-time 30 -fsS --get --data-urlencode "placement=START_DOWNLOAD_INTERSTITIAL" "$BASE/api/app/ads" | jq -S '.ads')"
+          legacy_download_ads="$(curl --connect-timeout 15 --max-time 30 -fsS --get --data-urlencode "placement=download_start" "$BASE/api/app/ads" | jq -S '.ads')"
+          test "$canonical_download_ads" = "$legacy_download_ads"
+          echo "Legacy download_start alias resolves to START_DOWNLOAD_INTERSTITIAL."
           myfiles_ads="$(curl --connect-timeout 15 --max-time 30 -fsS --get --data-urlencode "placement=NATIVE_MYFILE_ALL_PLAY_LIST" "$BASE/api/app/ads")"
           echo "$myfiles_ads" | jq -e '.status == "ok" and (.ads | length > 0) and all(.ads[]; .placement == "NATIVE_MYFILE_ALL_PLAY_LIST" and .source_type == "first_party")' >/dev/null
           echo "Legacy my_files_banner Admin campaigns are returned under the canonical app placement."
