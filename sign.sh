@@ -12,16 +12,8 @@ if [[ -n "${KEYSTORE_B64:-}" && -n "${KEYSTORE_PASS:-}" && -n "${KEY_ALIAS:-}" &
   KS_PASS="$KEYSTORE_PASS"
   SIGN_ALIAS="$KEY_ALIAS"
   SIGN_KEY_PASS="$KEY_PASS"
-elif [[ -z "${KEYSTORE_B64:-}" && -z "${KEYSTORE_PASS:-}" && -z "${KEY_ALIAS:-}" && -z "${KEY_PASS:-}" ]]; then
-  echo "::warning::Legacy customer signing secrets are unavailable. Generating a one-time replacement signing key for this APK."
-  KS_PASS="$(openssl rand -hex 24)"
-  SIGN_ALIAS="snapdragon-customer"
-  SIGN_KEY_PASS="$KS_PASS"
-  keytool -genkeypair -noprompt -keystore release.jks -storepass "$KS_PASS" \
-    -keypass "$SIGN_KEY_PASS" -alias "$SIGN_ALIAS" -keyalg RSA -keysize 2048 \
-    -validity 10000 -dname "CN=SnapDragon Customer,O=SnapDragon"
 else
-  echo "::error::Customer signing secrets are only partially configured. Refusing to sign with an unknown key."
+  echo "::error::All four persistent customer APK signing secrets are required. Refusing to generate a replacement key that would break in-place updates."
   exit 1
 fi
 
