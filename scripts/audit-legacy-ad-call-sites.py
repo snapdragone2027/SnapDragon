@@ -25,8 +25,8 @@ network_methods = {
     "requestad", "requestbiddingad", "requestads", "showad", "show",
     "loadbeacon", "loadads", "fetchad",
 }
-invoke_re = re.compile(r"^\\s*invoke-[^ ]+\\s+.*?(L[^;]+;)->([^ (]+)", re.I)
-method_re = re.compile(r"(?ms)^\\s*(\\.method[^\\n]*\\n)(.*?)(^\\s*\\.end method\\s*$)")
+invoke_re = re.compile(r"^\s*invoke-[^ ]+\s+.*?(L[^;]+;)->([^ (]+)", re.I)
+method_re = re.compile(r"(?ms)^\s*(\.method[^\n]*\n)(.*?)(^\s*\.end method\s*$)")
 network_calls = []
 model_calls = []
 type_refs = []
@@ -108,7 +108,7 @@ disabled_manifest_components = (
 )
 for name in disabled_manifest_components:
     component = re.search(
-        r'<(?:activity|activity-alias|service|receiver|provider)\\b(?=[^>]*android:name="' +
+        r'<(?:activity|activity-alias|service|receiver|provider)\b(?=[^>]*android:name="' +
         re.escape(name) + r'")(?=[^>]*android:enabled="false")[^>]*>',
         manifest,
         re.S,
@@ -116,9 +116,9 @@ for name in disabled_manifest_components:
     if not component:
         raise SystemExit("FAIL: legacy ad manifest component is missing or still enabled: " + name)
 for host in ("com.snaptube.ads.activity.SplashAdActivity", "com.snaptube.premium.activity.CleanSplashAdActivity"):
-    if not re.search(r'<activity\\b(?=[^>]*android:name="' + re.escape(host) + r'")[^>]*>', manifest, re.S):
+    if not re.search(r'<activity\b(?=[^>]*android:name="' + re.escape(host) + r'")[^>]*>', manifest, re.S):
         raise SystemExit("FAIL: first-party splash host is missing: " + host)
-    if re.search(r'<activity\\b(?=[^>]*android:name="' + re.escape(host) + r'")(?=[^>]*android:enabled="false")[^>]*>', manifest, re.S):
+    if re.search(r'<activity\b(?=[^>]*android:name="' + re.escape(host) + r'")(?=[^>]*android:enabled="false")[^>]*>', manifest, re.S):
         raise SystemExit("FAIL: first-party splash host was disabled: " + host)
 if "com.bytedance.sdk.pangle.version" in manifest:
     raise SystemExit("FAIL: retired Pangle version metadata remains in manifest")
