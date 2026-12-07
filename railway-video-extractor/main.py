@@ -443,19 +443,32 @@ def _public_https_target(value: str):
         records = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
     except OSError as exc:
         raise HTTPException(status_code=502, detail="Could not resolve media host") from exc
-    addresses = list(dict.fromkeys(record[4][0] for record in records))
-    if not addresses:
-        raise HTTPException(status_code=502, detail="Media host has no address")
-    parsed_ips = []
-    for address in addresses:
+    # Railway's current production service has IPv6 egress disabled. DNS commonly
+    # returns AAAA records before A records, so selecting records[0] can choose an
+    # unreachable IPv6 route even when a working public IPv4 address is available.
+    candidates = []
+    seen = set()
+    for family, _socktype, _proto, _canonname, sockaddr in records:
+        address = sockaddr[0]
+        if (family, address) in seen:
+            continue
+        seen.add((family, address))
         try:
             ip = ipaddress.ip_address(address)
         except ValueError as exc:
             raise HTTPException(status_code=502, detail="Invalid media host address") from exc
         if not ip.is_global:
             raise HTTPException(status_code=400, detail="Private or reserved network URLs are not allowed")
-        parsed_ips.append(address)
-    return parsed, host, parsed_ips[0]
+        candidates.append((family, address))
+    if not candidates:
+        raise HTTPException(status_code=502, detail="Media host has no address")
+    ipv4 = [item for item in candidates if item[0] == socket.AF_INET]
+    ipv6 = [item for item in candidates if item[0] == socket.AF_INET6]
+    # Prefer IPv4 on this Railway service; retain IPv6 only for IPv6-only hosts.
+    family, pinned_ip = (ipv4 or ipv6)[0]
+    logger.info("Direct media DNS selected host=%s family=%s", host,
+                "IPv4" if family == socket.AF_INET else "IPv6")
+    return parsed, host, pinned_ip
 
 
 class _PinnedMediaHTTPSConnection(http.client.HTTPSConnection):
@@ -489,7 +502,15 @@ def _open_direct_media(url: str, incoming_headers: dict[str, str]):
         try:
             connection.request("GET", target, headers=headers)
             response = connection.getresponse()
-        except Exception:
+            logger.info(
+                "Direct media upstream response host=%s status=%s content_type=%s",
+                host, response.status, response.getheader("Content-Type", "<missing>").split(";", 1)[0],
+            )
+        except Exception as exc:
+            logger.warning(
+                "Direct media connection failed host=%s family=%s error_type=%s",
+                host, "IPv6" if ":" in pinned_ip else "IPv4", type(exc).__name__,
+            )
             connection.close()
             raise HTTPException(status_code=502, detail="Could not open direct media URL")
         if response.status in (301, 302, 303, 307, 308):
