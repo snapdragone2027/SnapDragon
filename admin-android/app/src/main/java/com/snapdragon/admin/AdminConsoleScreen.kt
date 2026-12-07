@@ -215,11 +215,11 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                 "ads"->{
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("إدارة الإعلانات",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Button(onClick={editAd(null)}){Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Icon(painter=painterResource(R.drawable.ic_nav_add),contentDescription=null);Text("إعلان")}}}
                     Text("إحصائيات المشاهدات والنقرات لكل حملة.")
-                    Panel("دليل مواضع الإعلانات — استخدم مفتاح الموضع كما هو",
-                        "المواضع المدعومة في إصدار التطبيق الحالي:\\nmy_files_banner — بانر في صفحة ملفاتي.\\nbrowser_banner — بانر المتصفح.\\ndownload_start — إعلان عند بدء التنزيل.\\ndownload_complete — إعلان بعد اكتمال التنزيل.\\nchoose_format — فيديو مكافأة عند اختيار الجودة/الصيغة.\\nsplash_launch — إعلان شاشة البداية.\\n\\nاختَر الموضع من القائمة عند إنشاء الإعلان؛ لا تستخدم home_top أو أسماء قديمة. مواضع التنزيل تستخدم نوع interstitial، وموضع choose_format يستخدم video مع media_type=video. مواضع البانر تستخدم banner مع media_type=image. الوسائط تُضاف برابط HTTPS مباشر؛ التطبيق لا يرفع ملفات من الهاتف.")
+                    Panel("كتالوج مواضع SnapDragon — 17 موضعًا",
+                        "المواضع الستة النشطة: NATIVE_MYFILE_ALL_PLAY_LIST، NATIVE_BROWSER_BANNER، NATIVE_YOUTUBE_DETAILS_TOP_BANNER، NATIVE_YOUTUBE_DETAILS_BANNER، SEARCH_VIDEO_RESULT، START_DOWNLOAD_INTERSTITIAL.\\n\\nوتوجد 11 موضعًا معرفة ومحجوزة: BANNER_VIDEO_INFO، INTERSTITIAL_LAUNCH، PHONE_BOOST_INTERSTITIAL، CLEAN_INTERSTITIAL، BATTERY_SAVER_INTERSTITIAL، NATIVE_YOUTUBE_FEEDSTREAM، MY_FILE_TASK، DOWNLOAD_OUTSIDE_REWARD، AUDIO_PREVIEW، BATCH_DOWNLOAD_REWARD، HOT_SPLASH. المواضع المحجوزة تظل فارغة إذا لم يستدعها التطبيق؛ لا يوجد fallback خارجي. نوع الإعلان والوسيط يتحددان تلقائيًا حسب الموضع. أضف الوسائط برابط HTTPS مباشر.")
                     ads.forEach{a->Card(Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){Column(Modifier.padding(14.dp)){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(a.title,fontWeight=FontWeight.Bold);Status(a.status)}
-                        Text(a.type+" • "+when(a.placement){"my_files_banner"->"بانر صفحة ملفاتي";"browser_banner"->"بانر المتصفح";"download_start"->"عند بدء التنزيل";"download_complete"->"بعد اكتمال التنزيل";"choose_format"->"فيديو مكافأة عند اختيار الجودة";"splash_launch"->"شاشة البداية";"youtube_details_top_banner"->"بانر تفاصيل يوتيوب";else->a.placement}+" • أولوية "+a.priority,style=MaterialTheme.typography.bodySmall)
+                        Text(a.type+" • "+placementLabel(a.placement)+" • أولوية "+a.priority,style=MaterialTheme.typography.bodySmall)
                         Text("مشاهدات "+a.impressions+" • نقرات "+a.clicks,style=MaterialTheme.typography.bodySmall)
                         Text("المعلن: "+(a.advertiserName?:"غير محدد")+" • المصدر: "+a.sourceType+" • الشبكة: "+(a.providerName?:"—"),style=MaterialTheme.typography.bodySmall)
                         if(a.startsAt!=null||a.endsAt!=null)Text("فترة العرض: "+(a.startsAt?:"بدون بداية")+" — "+(a.endsAt?:"بدون نهاية"),style=MaterialTheme.typography.bodySmall)
@@ -382,7 +382,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                     listOf("banner" to "بانر","native" to "إعلان أصلي","interstitial" to "إعلان بيني","video" to "فيديو مكافأة").forEach { item ->
                         AdChoiceOption(item.second,adType==item.first) {
                             adType=item.first
-                            adPlacement=when(item.first){"banner","native"->"my_files_banner";"interstitial"->"download_start";else->"choose_format"}
+                            adPlacement=when(item.first){"banner","native"->"NATIVE_MYFILE_ALL_PLAY_LIST";"interstitial"->"START_DOWNLOAD_INTERSTITIAL";else->"DOWNLOAD_OUTSIDE_REWARD"}
                             adMediaType=if(item.first=="video")"video" else "image"
                             adTypeMenuExpanded=false
                         }
