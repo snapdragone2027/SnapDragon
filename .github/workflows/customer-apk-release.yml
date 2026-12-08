@@ -296,10 +296,13 @@ jobs:
           download = download_classes[0].read_text(encoding="utf-8")
           callback = callback_classes[0].read_text(encoding="utf-8")
           base = extractor_classes[0].read_text(encoding="utf-8")
-          start = download.find(".method public static x1(")
-          end = download.find("\\n.end method", start)
+          hook_at = download.find("proxyDownloadUrlIfAvailable")
+          if hook_at < 0:
+              raise SystemExit("Selected-format Railway relay hook was not found in o/fvb.smali")
+          start = download.rfind(".method ", 0, hook_at)
+          end = download.find("\\n.end method", hook_at)
           if start < 0 or end < 0:
-              raise SystemExit("Phoenix x1(VideoInfo, Format, boolean) was not found")
+              raise SystemExit("Could not isolate the selected-format relay method in o/fvb.smali")
           method = download[start:end]
           for token in ("getDownloadUrl()Ljava/lang/String;", "proxyDownloadUrlIfAvailable", "setDownloadUrl(Ljava/lang/String;)V"):
               if token not in method:
@@ -394,7 +397,7 @@ jobs:
           set -euo pipefail
           gh release create "$RELEASE_TAG" snapdragon_signed.apk --repo xo6000/SnapDragon-Releases \
             --title "SnapDragon $RELEASE_TAG" \
-            --notes "SnapDragon customer APK. Native on-device extraction remains primary; Railway yt-dlp fallback runs only after native extraction failure and streams media through the SnapDragon Worker. Ads are served from SnapDragon Admin. Built from private repository workflow run $GITHUB_RUN_NUMBER."
+            --notes "SnapDragon customer APK. Native on-device extraction selects the direct media URL; Railway relays that selected URL through the SnapDragon Worker. Ads are served from SnapDragon Admin. Built from private repository workflow run $GITHUB_RUN_NUMBER."
           gh release view "$RELEASE_TAG" --repo xo6000/SnapDragon-Releases --json assets --jq '.assets[] | select(.name == "snapdragon_signed.apk") | .name' | grep -qx "snapdragon_signed.apk"
 
       - name: Publish release metadata to SnapDragon D1
