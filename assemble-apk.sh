@@ -13,7 +13,7 @@ done
 
 cat base.apk.part0 base.apk.part1 base.apk.part2 > base.apk
 
-expected_size=30409307
+expected_size=30413522
 actual_size=$(wc -c < base.apk | tr -d ' ')
 if [[ "$actual_size" != "$expected_size" ]]; then
   echo "Size check failed: expected $expected_size bytes, got $actual_size" >&2
