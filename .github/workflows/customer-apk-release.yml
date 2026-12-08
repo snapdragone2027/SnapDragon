@@ -281,13 +281,12 @@ jobs:
       - name: Hard-gate retired ad SDK network calls
         run: python3 scripts/audit-legacy-ad-call-sites.py apk_work
 
-      - name: Verify native-first Railway fallback and selected-format relay
+      - name: Verify original extraction and Railway selected-format relay
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          import re
           root = Path("apk_work")
           download_classes = list(root.glob("smali*/o/fvb.smali"))
           callback_classes = list(root.glob("smali*/o/ik0.smali"))
@@ -298,36 +297,24 @@ jobs:
           callback = callback_classes[0].read_text(encoding="utf-8")
           base = extractor_classes[0].read_text(encoding="utf-8")
           start = download.find(".method public static x1(")
-          end = download.find("\n.end method", start)
+          end = download.find("\\n.end method", start)
           if start < 0 or end < 0:
               raise SystemExit("Phoenix x1(VideoInfo, Format, boolean) was not found")
           method = download[start:end]
           for token in ("getDownloadUrl()Ljava/lang/String;", "proxyDownloadUrlIfAvailable", "setDownloadUrl(Ljava/lang/String;)V"):
               if token not in method:
-                  raise SystemExit("Missing selected-format relay hook: " + token)
-          if "NATIVE_RAILWAY_FALLBACK" not in callback:
-              raise SystemExit("Native ExtractResult failure callback is not wired to Railway")
-          callback_start = callback.find(".method public final a(")
-          callback_end = callback.find("\n.end method", callback_start)
-          if callback_start < 0 or callback_end < 0:
-              raise SystemExit("Native ExtractResult callback method could not be isolated")
-          native_callback = callback[callback_start:callback_end]
-          if "if-eqz v2, :forward_native_result" not in native_callback:
-              raise SystemExit("Native success must be forwarded unchanged; Railway fallback must be gated on a non-null native exception")
-          if "if-nez v2, :forward_native_result" in native_callback:
-              raise SystemExit("Regression: native errors are being forwarded before the Railway fallback can run")
-          for token in ("extractVideoInfoJson(Ljava/lang/String;)", "VideoInfo;->fromJson(Lorg/json/JSONObject;)", "onNext(Ljava/lang/Object;)V", "onCompleted()V"):
-              if token not in callback:
-                  raise SystemExit("Missing native-failure fallback callback component: " + token)
-          if "Lo/ik0;-><init>(Lo/dma;Ljava/lang/String;)V" not in base:
-              raise SystemExit("Native ExtractorRequest URL is not passed to fallback callback")
-          if "extractVideoInfoJson" not in base or "NATIVE_RAILWAY_FALLBACK" not in base:
-              raise SystemExit("Null/invalid native VideoInfo path is not wired to Railway fallback")
+                  raise SystemExit("Missing selected-format Railway relay hook: " + token)
+          if "NATIVE_RAILWAY_FALLBACK" in callback or "extractVideoInfoJson" in callback:
+              raise SystemExit("The original native ExtractResult callback must remain untouched")
+          if "NATIVE_RAILWAY_FALLBACK" in base or "extractVideoInfoJson" in base:
+              raise SystemExit("BaseVideoUrlExtractor must remain the original on-device implementation")
+          if "Lo/ik0;-><init>(Lo/dma;Ljava/lang/String;)V" in base:
+              raise SystemExit("Unexpected URL-injection constructor: native extractor callback was modified")
           for path in root.glob("smali*/**/*.smali"):
               text = path.read_text(encoding="utf-8", errors="replace")
-              if "Lcom/snapdragon/extractor/RailwayVideoExtractor;->extract(" in text:
-                  raise SystemExit("Fallback must use the validated extractVideoInfo bridge, not direct unchecked calls")
-          print("Verified: Phoenix native extraction first; Railway is invoked only for native failure; selected-format relay remains separate.")
+              if "Lcom/snapdragon/extractor/RailwayVideoExtractor;->extractVideoInfoJson" in text:
+                  raise SystemExit("Railway page extraction must not be injected into the customer app")
+          print("Verified: original Phoenix extraction is unchanged; selected format URL alone is relayed through Railway/Worker.")
           PY
 
       - name: Verify customer identity, Admin ads client, and injected DEX
