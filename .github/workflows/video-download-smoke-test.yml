@@ -39,7 +39,7 @@ jobs:
           import os
           import urllib.request
           import urllib.error
-          from urllib.parse import quote
+          from urllib.parse import quote, urlencode
 
           worker = os.environ["WORKER"].rstrip("/")
           media_url = os.environ["MEDIA_URL"].strip()
