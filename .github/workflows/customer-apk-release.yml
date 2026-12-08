@@ -91,7 +91,15 @@ jobs:
           relay_method = extractor.split("public static String proxyDownloadUrlIfAvailable", 1)[1].split("private static int parseHeight", 1)[0]
           assert "preflight=SKIPPED" in relay_method, "Client must not reject a valid relay URL based on a fragile preflight request"
           assert "openConnection()" not in relay_method, "Direct relay selection must not make a separate network probe"
-          assert 'host.endsWith(".googlevideo.com")' not in extractor, "YouTube googlevideo media URLs must be eligible for the Railway relay"
+          assert 'host.equals("googlevideo.com") || host.endsWith(".googlevideo.com")' in extractor, "IP-bound Googlevideo URLs must stay on-device"
+          assert 'mediaUri.getQueryParameter("ip") != null' in extractor, "IP-bound media URLs must stay on-device"
+          assert 'parsed.searchParams.has("ip")' in proxy, "Worker must reject IP-bound media URLs before Railway"
+          assert "const RATE_LIMIT = 120;" in proxy, "Video relay request limit must tolerate normal multi-range downloads"
+          admin_session = Path("admin-android/app/src/main/java/com/snapdragon/admin/network/AdminSessionApi.kt").read_text()
+          refresh_store = Path("admin-android/app/src/main/java/com/snapdragon/admin/security/RefreshTokenStore.kt").read_text()
+          assert '"/api/admin/device/refresh"' in admin_session and 'DeviceKeyManager.signChallenge' in admin_session, "Admin device refresh must use a signed one-time challenge"
+          assert '"/api/admin/device/logout"' in admin_session, "Device sessions must revoke through the device logout endpoint"
+          assert '"^sd_rt_[A-Za-z0-9_-]{64}$"' in refresh_store, "Secure refresh-token storage must accept the server's prefixed device refresh token"
           for youtube_api_host in ("youtubei.googleapis.com", "youtube.googleapis.com"):
               assert youtube_api_host in extractor, "Android client must keep YouTube API URLs on-device: " + youtube_api_host
               assert youtube_api_host in proxy, "Worker must reject YouTube API URLs: " + youtube_api_host
@@ -202,7 +210,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           smoke = Path(".github/workflows/video-download-smoke-test.yml").read_text()
-          for route in ("/api/app/video/extract", "/api/app/video/download", "/api/app/video/audio"):
+          for route in ("/api/app/video/extract", "/api/app/video/download", "/api/app/video/audio", "/api/app/video/download-url"):
               if route not in smoke:
                   raise SystemExit(f"Dedicated video smoke workflow is missing {route}")
           print("Dedicated YouTube fallback, MP4, and MP3 smoke-test coverage is present.")
