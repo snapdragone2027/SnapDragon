@@ -33,6 +33,19 @@ else
   run_apktool d "$APK" -o "$WORK_DIR" -f
 fi
 
+# Replace only the JavaScriptEnvironment class with the source extracted from the
+# newer APK. Keep its original multidex location and fully-qualified descriptor.
+JS_ENV_OVERLAY="$(dirname "$0")/overlays/smali_classes5/com/snaptubeapp/videoextractor/jsbridge/JavaScriptEnvironment.smali"
+JS_ENV_TARGET="$WORK_DIR/smali_classes5/com/snaptubeapp/videoextractor/jsbridge/JavaScriptEnvironment.smali"
+test -s "$JS_ENV_OVERLAY" || { echo "Missing JavaScriptEnvironment overlay: $JS_ENV_OVERLAY" >&2; exit 1; }
+test -d "$WORK_DIR/smali_classes5" || { echo "Expected smali_classes5 in decoded APK" >&2; exit 1; }
+mkdir -p "$(dirname "$JS_ENV_TARGET")"
+cp "$JS_ENV_OVERLAY" "$JS_ENV_TARGET"
+grep -q '^.class public Lcom/snaptubeapp/videoextractor/jsbridge/JavaScriptEnvironment;' "$JS_ENV_TARGET"
+grep -q '^.method public static compileOrThrow(Ljava/lang/String;)V' "$JS_ENV_TARGET"
+grep -q '^.method public static varargs run(Ljava/lang/String;Ljava/lang/String;\[Ljava/lang/String;)Ljava/lang/String;' "$JS_ENV_TARGET"
+echo "Updated JavaScriptEnvironment overlay installed in smali_classes5."
+
 # Count Smali files containing known ad-network / ad-display markers before the integrated patch.
 count_ad_smali_files() {
   local count
