@@ -25,7 +25,7 @@ class RefreshTokenStore(context: Context) {
 
     @Synchronized
     fun save(token: String, email: String, deviceId: String) {
-        require(token.matches(Regex("^[A-Za-z0-9_-]{40,64}$"))) {
+        require(isSupportedRefreshToken(token)) {
             "Invalid refresh credential"
         }
         val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -53,9 +53,7 @@ class RefreshTokenStore(context: Context) {
                 GCMParameterSpec(128, Base64.decode(ivText, Base64.NO_WRAP)),
             )
             val plaintext = cipher.doFinal(Base64.decode(ciphertextText, Base64.NO_WRAP))
-            String(plaintext, Charsets.UTF_8).takeIf {
-                it.matches(Regex("^[A-Za-z0-9_-]{40,64}$"))
-            }
+            String(plaintext, Charsets.UTF_8).takeIf(::isSupportedRefreshToken)
         } catch (_: Exception) {
             clear()
             null
@@ -70,6 +68,10 @@ class RefreshTokenStore(context: Context) {
     fun clear() {
         preferences.edit().remove(KEY_IV).remove(KEY_CIPHERTEXT).commit()
     }
+
+    private fun isSupportedRefreshToken(token: String): Boolean =
+        token.matches(Regex("^[A-Za-z0-9_-]{40,64}$")) ||
+            token.matches(Regex("^sd_rt_[A-Za-z0-9_-]{64}$"))
 
     private fun getOrCreateKey(): SecretKey {
         val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
