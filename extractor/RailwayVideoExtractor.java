@@ -274,6 +274,14 @@ public final class RailwayVideoExtractor {
             return null;
         }
         host = host.toLowerCase();
+        // Googlevideo media URLs may be signed to the extracting device's public IP.
+        // Keep them on-device; the Worker intentionally rejects IP-bound URLs.
+        if (host.equals("googlevideo.com") || host.endsWith(".googlevideo.com")
+                || mediaUri.getQueryParameter("ip") != null) {
+            Log.i(TAG, "PROXY_CHECK_RETURN_NULL reason=IP_BOUND_MEDIA_URL_MUST_STAY_ON_DEVICE"
+                    + " host=" + host + " directUrlOmitted=true");
+            return null;
+        }
         if (host.equals("youtube.com") || host.endsWith(".youtube.com")
                 || host.equals("youtu.be") || host.endsWith(".youtu.be")
                 || host.equals("youtube-nocookie.com") || host.endsWith(".youtube-nocookie.com")
