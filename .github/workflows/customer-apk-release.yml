@@ -14,6 +14,7 @@ concurrency:
 jobs:
   release:
     # Exactly one signed customer build is made for an explicitly marked publish commit.
+    # Source APK access uses SOURCE_APK_TOKEN; legacy signing and Releases use the original release credentials.
     if: ${{ contains(github.event.head_commit.message, '[publish]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
