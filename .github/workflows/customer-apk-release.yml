@@ -97,7 +97,7 @@ jobs:
               assert youtube_api_host in railway, "Railway must reject YouTube API URLs: " + youtube_api_host
           assert "CLIENT_IP_BOUND_MEDIA_URL" in extractor, "Client must log why YouTube direct URLs bypass the server relay"
           assert "DIRECT_DOWNLOAD_PREFIX" in extractor, "Direct download URLs already served by the Worker must not be double-relayed"
-          assert "workerHost != null && host.equals(workerHost.toLowerCase())" in extractor, "Worker-host fallback URLs must bypass direct-media wrapping"
+          assert 'DIRECT_DOWNLOAD_PREFIX = CLOUDFLARE_WORKER_URL + "/api/app/video/download-url?url="' in extractor, "Direct media relay must use the canonical Worker download-url endpoint"
           method_index = extractor.index("public static String extract")
           assert extractor.rfind("*/", 0, method_index) > extractor.rfind("/**", 0, method_index)
           assert "getPlacementAlias()Ljava/lang/String;" in ad_patch
