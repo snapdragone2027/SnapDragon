@@ -29,14 +29,15 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Validate signing secrets
+      - name: Validate signing and release secrets
         env:
           ADMIN_KEYSTORE_BASE64: ${{ secrets.ADMIN_KEYSTORE_BASE64 }}
           ADMIN_KEYSTORE_PASSWORD: ${{ secrets.ADMIN_KEYSTORE_PASSWORD }}
           ADMIN_KEY_ALIAS: ${{ secrets.ADMIN_KEY_ALIAS }}
           ADMIN_KEY_PASSWORD: ${{ secrets.ADMIN_KEY_PASSWORD }}
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: |
-          for name in ADMIN_KEYSTORE_BASE64 ADMIN_KEYSTORE_PASSWORD ADMIN_KEY_ALIAS ADMIN_KEY_PASSWORD; do
+          for name in ADMIN_KEYSTORE_BASE64 ADMIN_KEYSTORE_PASSWORD ADMIN_KEY_ALIAS ADMIN_KEY_PASSWORD RELEASES_TOKEN; do
             if [ -z "${!name}" ]; then
               echo "::error::Missing required GitHub Actions secret: $name"
               exit 1
@@ -78,20 +79,32 @@ jobs:
           "$APKSIGNER" verify --verbose "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           test -x "$AAPT"
-          ACTUAL_CODE="$("$AAPT" dump badging "$APK" | sed -n "s/.*versionCode=\x27\([0-9]*\)\x27.*/\1/p" | head -n 1)"
-          ACTUAL_NAME="$("$AAPT" dump badging "$APK" | sed -n "s/.*versionName=\x27\([^\x27]*\)\x27.*/\1/p" | head -n 1)"
+          ACTUAL_CODE="$("$AAPT" dump badging "$APK" | sed -n "s/.*versionCode=\\x27\\([0-9]*\\)\\x27.*/\\1/p" | head -n 1)"
+          ACTUAL_NAME="$("$AAPT" dump badging "$APK" | sed -n "s/.*versionName=\\x27\\([^\\x27]*\\)\\x27.*/\\1/p" | head -n 1)"
           test "$ACTUAL_CODE" = "$GITHUB_RUN_NUMBER"
           test "$ACTUAL_NAME" = "0.1.$GITHUB_RUN_NUMBER"
           echo "Verified Admin APK version $ACTUAL_NAME ($ACTUAL_CODE)"
-          sha256sum "$APK" | tee app/build/outputs/apk/release/SHA256SUMS.txt
+          cp "$APK" ../snapdragon_admin_signed.apk
+          cd ..
+          sha256sum snapdragon_admin_signed.apk > snapdragon_admin_SHA256SUMS.txt
 
-      - name: Publish Admin APK release
+      - name: Publish Admin APK to public Releases repository
         uses: softprops/action-gh-release@v2
         with:
+          token: ${{ secrets.RELEASES_TOKEN }}
+          repository: xo6000/SnapDragon-Releases
           name: SnapDragon Admin ${{ github.ref_type == 'tag' && github.ref_name || format('admin-v{0}', github.run_number) }}
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('admin-v{0}', github.run_number) }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           files: |
-            admin-android/app/build/outputs/apk/release/app-release.apk
-            admin-android/app/build/outputs/apk/release/SHA256SUMS.txt
+            snapdragon_admin_signed.apk
+            snapdragon_admin_SHA256SUMS.txt
+
+      - name: Verify public Admin release asset
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          ADMIN_TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('admin-v{0}', github.run_number) }}
+        run: |
+          gh release view "$ADMIN_TAG" --repo xo6000/SnapDragon-Releases --json assets --jq '.assets[].name' | grep -Fx 'snapdragon_admin_signed.apk'
+          gh release view "$ADMIN_TAG" --repo xo6000/SnapDragon-Releases --json assets --jq '.assets[].name' | grep -Fx 'snapdragon_admin_SHA256SUMS.txt'
