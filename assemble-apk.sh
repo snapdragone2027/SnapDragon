@@ -21,7 +21,7 @@ if [[ "$actual_size" != "$expected_size" ]]; then
   exit 1
 fi
 
-expected_sha256="006e19f4362a488a801ae782548bcb3716da37ca644c3e218764a90a59bad251"
+expected_sha256="4b21af96d5d33ba856b3cc127ed9ee07e782cae67d8b6e5d0cc670da1ba6d7fb"
 actual_sha256=$(sha256sum base.apk | awk '{print $1}')
 if [[ "$actual_sha256" != "$expected_sha256" ]]; then
   echo "SHA-256 check failed: $actual_sha256" >&2
