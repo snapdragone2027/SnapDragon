@@ -300,7 +300,8 @@ jobs:
           if hook_at < 0:
               raise SystemExit("Selected-format Railway relay hook was not found in o/fvb.smali")
           start = download.rfind(".method ", 0, hook_at)
-          end = download.find("\\n.end method", hook_at)
+          end_match = re.search(r"\\.end method", download[hook_at:])
+          end = hook_at + end_match.start() if end_match else -1
           if start < 0 or end < 0:
               raise SystemExit("Could not isolate the selected-format relay method in o/fvb.smali")
           method = download[start:end]
