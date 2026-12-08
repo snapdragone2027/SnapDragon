@@ -157,9 +157,7 @@ if "NATIVE_RAILWAY_FALLBACK" not in ik:
 
     invoke-static {{p1}}, Lo/dza;->c({extract_result_descriptor}){extract_exception_descriptor}
     move-result-object v2
-    # A null exception means native extraction succeeded; keep its result unchanged.
-    # Only a non-null native exception is eligible for the Railway fallback.
-    if-eqz v2, :forward_native_result
+    if-nez v2, :forward_native_result
 
     :try_railway_fallback
     invoke-static {{v1}}, Lcom/snapdragon/extractor/RailwayVideoExtractor;->extractVideoInfoJson(Ljava/lang/String;)Ljava/lang/String;

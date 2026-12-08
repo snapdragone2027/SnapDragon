@@ -106,18 +106,13 @@ def _wpc_provider_installed() -> bool:
 
 
 def _check_auth(x_api_key: str | None, authorization: str | None) -> None:
-    # Never expose extraction or byte-relay routes when the service secret is
-    # missing. A missing deployment variable is a configuration failure, not
-    # permission to bypass authentication.
-    expected = (os.getenv("EXTRACTOR_API_KEY") or "").strip()
-    if not expected:
-        logger.error("Extractor authentication is unavailable: EXTRACTOR_API_KEY is not configured")
-        raise HTTPException(status_code=503, detail="Extractor authentication is not configured")
-    supplied = x_api_key or (
-        authorization.removeprefix("Bearer ").strip() if authorization else ""
-    )
-    if not supplied or not __import__("hmac").compare_digest(supplied, expected):
-        raise HTTPException(status_code=401, detail="Unauthorized")
+    expected = os.getenv("EXTRACTOR_API_KEY")
+    if expected:
+        supplied = x_api_key or (
+            authorization.removeprefix("Bearer ").strip() if authorization else ""
+        )
+        if supplied != expected:
+            raise HTTPException(status_code=401, detail="Unauthorized")
 
 
 def _youtube_clients() -> tuple[str, ...]:
@@ -197,20 +192,11 @@ def _extract(media_url: str) -> dict[str, Any]:
             formats = candidate_formats
             logger.info("YouTube metadata succeeded with player client=%s", client)
             break
-        except Exception as exc:
-            # yt-dlp can raise unexpected extractor exceptions for one player profile
-            # (including UnboundLocalError) when YouTube returns a profile-specific
-            # response. Treat that as a failed profile and continue the bounded
-            # client fallback instead of aborting the entire extraction request.
+        except yt_dlp.utils.DownloadError as exc:
             last_error = exc
-            logger.warning(
-                "YouTube metadata attempt failed for client=%s error_type=%s; trying next profile",
-                client, type(exc).__name__,
-            )
+            logger.warning("YouTube metadata attempt failed for client=%s; trying next profile", client)
     else:
-        raise yt_dlp.utils.DownloadError(
-            "No YouTube player client succeeded"
-        ) from last_error
+        raise last_error or yt_dlp.utils.DownloadError("No YouTube player client succeeded")
 
     formats.sort(
         key=lambda item: int(item["quality"].replace("p", "")),

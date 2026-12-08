@@ -274,14 +274,6 @@ public final class RailwayVideoExtractor {
             return null;
         }
         host = host.toLowerCase();
-        // Railway fallback formats already point at this Worker. Re-wrapping that
-        // URL as /download-url would send a Worker page URL to the direct-media
-        // validator and can turn a valid fallback format into HTTP 422.
-        String workerHost = Uri.parse(CLOUDFLARE_WORKER_URL).getHost();
-        if (workerHost != null && host.equals(workerHost.toLowerCase())) {
-            Log.i(TAG, "PROXY_CHECK_RETURN_NULL reason=ALREADY_WORKER_PROXY_URL host=" + host);
-            return null;
-        }
         if (host.equals("youtube.com") || host.endsWith(".youtube.com")
                 || host.equals("youtu.be") || host.endsWith(".youtu.be")
                 || host.equals("youtube-nocookie.com") || host.endsWith(".youtube-nocookie.com")
