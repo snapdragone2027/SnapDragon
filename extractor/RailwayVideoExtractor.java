@@ -283,17 +283,6 @@ public final class RailwayVideoExtractor {
             return null;
         }
 
-        // YouTube googlevideo URLs can be signed for the extracting device's IP
-        // and may depend on the device's request identity. A Railway request has
-        // a different source IP, so preserve these URLs for Phoenix's on-device
-        // downloader instead of turning them into server-relay URLs.
-        if (host.equals("googlevideo.com") || host.endsWith(".googlevideo.com")
-                || mediaUri.getQueryParameter("ip") != null) {
-            Log.i(TAG, "PROXY_CHECK_RETURN_NULL reason=CLIENT_IP_BOUND_MEDIA_URL"
-                    + " host=" + host + " directUrlOmitted=true; native download stays on-device");
-            return null;
-        }
-
         try {
             String proxyUrl = DIRECT_DOWNLOAD_PREFIX + URLEncoder.encode(directUrl, "UTF-8");
             // Do not probe the stream here. A preflight request can be rate-limited,
