@@ -236,7 +236,7 @@ jobs:
         with:
           repository: snapdragone2027/SnapDragon-APK-Analysis
           ref: main
-          token: ${{ secrets.RELEASES_TOKEN }}
+          token: ${{ secrets.SOURCE_APK_TOKEN }}
           path: source-apk
 
       - name: Install verified source APK parts
