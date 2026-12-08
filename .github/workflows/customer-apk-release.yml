@@ -286,6 +286,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
+          import re
           from pathlib import Path
           root = Path("apk_work")
           download_classes = list(root.glob("smali*/o/fvb.smali"))
