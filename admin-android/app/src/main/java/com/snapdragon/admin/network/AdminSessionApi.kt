@@ -56,9 +56,11 @@ class AdminSessionApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
             // Compatibility for password+PIN sessions created before device enrollment.
             val response = post("/api/admin/session/validate", JSONObject(), refreshToken)
             RotatedCredentials(
-                refreshToken, refreshToken,
+                response.getString("access_token"),
+                response.getString("refresh_token"),
                 response.optString("session_id").ifBlank { "password-session" },
-                response.optString("expires_at"), response.optString("expires_at"),
+                response.getString("expires_at"),
+                response.getString("expires_at"),
             )
         }
     }
