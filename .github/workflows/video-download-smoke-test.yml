@@ -116,5 +116,15 @@ jobs:
               assert content_type.startswith("audio/mpeg"), "MP3 endpoint returned wrong Content-Type"
               assert len(chunk) > 0, "MP3 endpoint returned an empty body"
 
-          print("PASS: Cloudflare -> Railway extraction, MP4 download, and MP3 conversion all worked.")
+          print("5. Testing direct media URL relay through Cloudflare -> Railway...")
+          direct_url = worker + "/api/app/video/download-url?" + urlencode({
+              "url": "https://loremfile.dev/mp4/sample.mp4"
+          })
+          with get(direct_url, headers={"Range": "bytes=0-2047"}, timeout=180) as response:
+              chunk = response.read(2048)
+              content_type = response.headers.get("Content-Type", "").lower()
+              assert response.status in (200, 206), "Direct media relay returned an unexpected status"
+              assert content_type.startswith("video/"), f"Direct media relay returned {content_type}"
+              assert chunk, "Direct media relay returned an empty body"
+          print("PASS: Cloudflare -> Railway extraction, MP4, MP3, and direct-media relay all worked.")
           PY
