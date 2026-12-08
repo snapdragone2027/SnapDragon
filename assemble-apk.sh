@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Run from the repository root:
+# Run from the repository root with the current verified APK parts:
 #   bash assemble-apk.sh
 
 for part in base.apk.part0 base.apk.part1 base.apk.part2; do
