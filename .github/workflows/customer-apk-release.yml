@@ -91,7 +91,7 @@ jobs:
           relay_method = extractor.split("public static String proxyDownloadUrlIfAvailable", 1)[1].split("private static int parseHeight", 1)[0]
           assert "preflight=SKIPPED" in relay_method, "Client must not reject a valid relay URL based on a fragile preflight request"
           assert "openConnection()" not in relay_method, "Direct relay selection must not make a separate network probe"
-          assert 'host.endsWith(".googlevideo.com")' in extractor, "IP-bound YouTube media URLs must stay on-device"
+          assert 'host.endsWith(".googlevideo.com")' not in extractor, "YouTube googlevideo media URLs must be eligible for the Railway relay"
           for youtube_api_host in ("youtubei.googleapis.com", "youtube.googleapis.com"):
               assert youtube_api_host in extractor, "Android client must keep YouTube API URLs on-device: " + youtube_api_host
               assert youtube_api_host in proxy, "Worker must reject YouTube API URLs: " + youtube_api_host
