@@ -562,13 +562,35 @@ export async function handleAdminAuth(request: Request, env: Env, pathname: stri
     const admin = await currentAdmin(request, env);
     if (!admin) return json({ error: "unauthorized" }, 401);
     const authorization = request.headers.get("Authorization") ?? "";
-    const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+    const bearer = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+    const token = bearer || readSessionCookie(request) || "";
+    if (!token) return json({ error: "unauthorized" }, 401);
     const tokenHash = await sha256Hex(token);
     const session = await env.DB.prepare(
-      "SELECT session_id, expires_at FROM platform_sessions WHERE token_hash = ?1 AND revoked_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
-    ).bind(tokenHash).first<{ session_id: string; expires_at: string }>();
+      "SELECT session_id FROM platform_sessions WHERE token_hash = ?1 AND admin_id = ?2 AND revoked_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
+    ).bind(tokenHash, admin.admin_id).first<{ session_id: string }>();
     if (!session) return json({ error: "unauthorized" }, 401);
-    return json({ status: "ok", session_id: session.session_id, expires_at: session.expires_at });
+
+    // Rotate the legacy password+PIN session token on every successful refresh.
+    // This prevents indefinite reuse of one bearer token and extends only active sessions.
+    const rotatedToken = createOpaqueToken();
+    const rotatedHash = await sha256Hex(rotatedToken);
+    const expiresAt = new Date(Date.now() + SESSION_SECONDS * 1000).toISOString();
+    const updated = await env.DB.prepare(
+      "UPDATE platform_sessions SET token_hash = ?1, expires_at = ?2 WHERE session_id = ?3 AND admin_id = ?4 AND token_hash = ?5 AND revoked_at IS NULL"
+    ).bind(rotatedHash, expiresAt, session.session_id, admin.admin_id, tokenHash).run();
+    if ((updated.meta?.changes ?? 0) !== 1) return json({ error: "session_rotation_conflict" }, 409);
+    return json(
+      {
+        status: "ok",
+        session_id: session.session_id,
+        access_token: rotatedToken,
+        refresh_token: rotatedToken,
+        expires_at: expiresAt
+      },
+      200,
+      { "Set-Cookie": sessionCookie(rotatedToken, SESSION_SECONDS) }
+    );
   }
 
   if (pathname === "/api/admin/me" && request.method === "GET") {
