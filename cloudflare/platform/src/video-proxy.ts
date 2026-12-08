@@ -2,7 +2,7 @@ import type { Env } from "./index";
 import { sha256Hex } from "./auth-crypto";
 
 // The Railway credential is only attached by this Worker; never forward client-supplied credentials.
-const RATE_LIMIT = 30;
+const RATE_LIMIT = 120;
 const RATE_WINDOW_SECONDS = 60;
 
 function json(body: unknown, status = 200, headers?: HeadersInit): Response {
