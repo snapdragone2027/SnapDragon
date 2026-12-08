@@ -1,16 +1,18 @@
 name: SnapDragon Ultimate APK Forensic Audit
 
 on:
-  push:
+  workflow_run:
+    workflows: ["SnapDragon Customer APK Signed Release"]
+    types: [completed]
     branches: [main]
-    paths:
-      - ".github/workflows/snapdragon-ultimate-apk-audit.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   forensic-audit:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -19,9 +21,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p audit/input audit/output
-          curl -fL --retry 4 --retry-all-errors \
-            "https://github.com/xo6000/SnapDragon-Releases/releases/download/v76571536/snapdragon_signed.apk" \
-            -o audit/input/snapdragon_signed.apk
+          release_json="$(curl -fsSL -H 'Accept: application/vnd.github+json' \
+            https://api.github.com/repos/xo6000/SnapDragon-Releases/releases/latest)"
+          release_tag="$(printf '%s' "$release_json" | jq -er '.tag_name')"
+          apk_url="$(printf '%s' "$release_json" | jq -er '.assets[] | select(.name == "snapdragon_signed.apk") | .browser_download_url')"
+          test -n "$release_tag" && test -n "$apk_url"
+          printf 'APK_RELEASE_TAG=%s\n' "$release_tag" >> "$GITHUB_ENV"
+          echo "Auditing latest signed release: $release_tag"
+          curl -fL --retry 4 --retry-all-errors "$apk_url" -o audit/input/snapdragon_signed.apk
           sha256sum audit/input/snapdragon_signed.apk | tee audit/output/apk-sha256.txt
           stat audit/input/snapdragon_signed.apk > audit/output/apk-file-stat.txt
           file audit/input/snapdragon_signed.apk > audit/output/apk-file-type.txt
@@ -85,9 +92,10 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          import re, json, zipfile, collections
+          import re, json, zipfile, collections, os
 
           base = Path("audit/output")
+          release_tag = os.environ.get("APK_RELEASE_TAG", "unknown")
           roots = [base / "apktool", base / "jadx", base / "raw"]
           patterns = [
             ("SnapTube branding / packages", r"snaptube|snap[ _-]?tube|com[./]snaptube|wandoujia"),
@@ -140,7 +148,7 @@ jobs:
           images=[f"{p.relative_to(base/'apktool')} ({p.stat().st_size} bytes)" for p in (base/"apktool").rglob("*") if p.is_file() and p.suffix.lower() in image_ext]
 
           report=["# SnapDragon Ultimate APK Forensic Audit","",
-          "Target: exact signed public release v76571536 / snapdragon_signed.apk.",
+          f"Target: exact latest signed public release {release_tag} / snapdragon_signed.apk.",
           "Method: APK integrity/signature, binary Android manifest, Apktool resources, JADX DEX decompilation, raw ASCII/UTF-16 strings, URL extraction, native-library inventory, and rule-based classification.",
           "Static-only limitation: strings/classes do not prove reachability or runtime execution. This does not replace dynamic testing on a device/emulator. Image inventory is not visual OCR.",
           f"Scanned text lines: {scanned}", ""]
@@ -159,7 +167,7 @@ jobs:
           add("All packaged resources and assets",resources)
           (base/"ultimate-audit-report.md").write_text("\\n".join(report)+"\\n")
           (base/"ultimate-audit-findings.json").write_text(json.dumps({
-            "target":"v76571536","scanned_text_lines":scanned,
+            "target":release_tag,"scanned_text_lines":scanned,
             "pattern_counts":{k:len(set(v)) for k,v in hits.items()},
             "url_count":len(urls),"dex_files":dex,"native_libraries":native,
             "manifest_component_count":len(components),"provider_authorities":authorities,
@@ -172,7 +180,7 @@ jobs:
       - name: Upload full forensic evidence bundle
         uses: actions/upload-artifact@v4
         with:
-          name: snapdragon-ultimate-forensic-audit-v76571536
+          name: snapdragon-ultimate-forensic-audit-latest
           path: |
             audit/output/ultimate-audit-report.md
             audit/output/ultimate-audit-findings.json
