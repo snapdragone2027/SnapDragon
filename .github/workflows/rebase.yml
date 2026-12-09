@@ -69,6 +69,11 @@ jobs:
         working-directory: snapdragon
         run: apktool d -f base.apk -o apk_work
 
+      - name: Apply identity layer only
+        shell: bash
+        working-directory: snapdragon
+        run: bash scripts/patch-identity.sh apk_work
+
       - name: Run verification gates and publish full output to step summary
         shell: bash
         working-directory: snapdragon
