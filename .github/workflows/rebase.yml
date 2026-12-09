@@ -244,22 +244,22 @@ jobs:
         shell: bash
         working-directory: snapdragon
         env:
-          APK_SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
-          APK_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          for name in APK_SIGNING_KEYSTORE APK_KEY_ALIAS KEYSTORE_PASSWORD KEY_PASSWORD; do
+          for name in SIGNING_KEYSTORE KEY_ALIAS KEYSTORE_PASSWORD KEY_PASSWORD; do
             if [[ -z "${!name}" ]]; then
-              echo "::error::Missing GitHub Actions secret: $name"
+              echo "::error::Missing configured repository secret: $name"
               exit 1
             fi
           done
-          printf '%s' "$APK_SIGNING_KEYSTORE" | base64 --decode > signing.keystore
+          printf '%s' "$SIGNING_KEYSTORE" | base64 --decode > signing.keystore
           apksigner sign \
             --ks signing.keystore \
-            --ks-key-alias "$APK_KEY_ALIAS" \
+            --ks-key-alias "$KEY_ALIAS" \
             --ks-pass env:KEYSTORE_PASSWORD \
             --key-pass env:KEY_PASSWORD \
             --out snapdragon_signed.apk \
