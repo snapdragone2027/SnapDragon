@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   rebase-gates:
@@ -101,3 +101,28 @@ jobs:
             echo "**Exit code:** ${gate_status}"
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$gate_status"
+
+      - name: Inspect force-upgrade traces in decoded APK
+        if: success()
+        shell: bash
+        working-directory: snapdragon
+        run: |
+          grep -rn "force_upgrade\\|forceUpgrade\\|no longer supported" apk_work --include="*.smali" > force_upgrade_context.txt || echo "none found" > force_upgrade_context.txt
+          cat force_upgrade_context.txt
+          {
+            echo "## Force-upgrade code context"
+            echo
+            echo '~~~text'
+            cat force_upgrade_context.txt
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create and push known-good tag
+        if: success()
+        shell: bash
+        working-directory: snapdragon
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git tag good-20261209-identity-redirect-ads
+          git push origin good-20261209-identity-redirect-ads
