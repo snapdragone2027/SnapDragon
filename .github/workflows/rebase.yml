@@ -64,6 +64,15 @@ jobs:
           fi
           echo "APK assembly size check passed."
 
+      - name: Inspect base APK resource entries before decode
+        shell: bash
+        working-directory: snapdragon
+        run: |
+          set -euo pipefail
+          echo "## Base APK resource entries" >> "$GITHUB_STEP_SUMMARY"
+          unzip -Z1 base.apk | grep -E '(^|/)res navigation(/|$)|(^|/)res/' | head -n 80 | tee /tmp/base-resource-entries.txt || true
+          cat /tmp/base-resource-entries.txt >> "$GITHUB_STEP_SUMMARY"
+
       - name: Decode base APK
         shell: bash
         working-directory: snapdragon
