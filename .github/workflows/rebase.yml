@@ -244,8 +244,8 @@ jobs:
         shell: bash
         working-directory: snapdragon
         env:
-          APK_SIGNING_KEYSTORE: ${{ secrets.APK_SIGNING_KEYSTORE }}
-          APK_KEY_ALIAS: ${{ secrets.APK_KEY_ALIAS }}
+          APK_SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+          APK_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
