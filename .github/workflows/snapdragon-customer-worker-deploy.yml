@@ -78,7 +78,8 @@ jobs:
               youtube_details_top_banner) expected_placement="NATIVE_YOUTUBE_DETAILS_TOP_BANNER" ;;
               youtube_details_banner) expected_placement="NATIVE_YOUTUBE_DETAILS_BANNER" ;;
               search_video_result) expected_placement="SEARCH_VIDEO_RESULT" ;;
-              start_download_interstitial|download_start) expected_placement="START_DOWNLOAD_INTERSTITIAL" ;;\n              play_list) expected_placement="NATIVE_MYFILE_ALL_PLAY_LIST" ;;
+              start_download_interstitial|download_start) expected_placement="START_DOWNLOAD_INTERSTITIAL" ;;
+              play_list) expected_placement="NATIVE_MYFILE_ALL_PLAY_LIST" ;;
             esac
             placement_ads="$(curl --connect-timeout 15 --max-time 30 -fsS --get --data-urlencode "placement=$placement" "$BASE/api/app/ads")"
             echo "$placement_ads" | jq -e --arg expected "$expected_placement" '.status == "ok" and (.ads | type == "array") and all(.ads[]; .placement == $expected and .source_type == "first_party")' >/dev/null
