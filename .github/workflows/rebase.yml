@@ -246,11 +246,11 @@ jobs:
         env:
           APK_SIGNING_KEYSTORE: ${{ secrets.APK_SIGNING_KEYSTORE }}
           APK_KEY_ALIAS: ${{ secrets.APK_KEY_ALIAS }}
-          APK_KEYSTORE_PASSWORD: ${{ secrets.APK_KEYSTORE_PASSWORD }}
-          APK_KEY_PASSWORD: ${{ secrets.APK_KEY_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          for name in APK_SIGNING_KEYSTORE APK_KEY_ALIAS APK_KEYSTORE_PASSWORD APK_KEY_PASSWORD; do
+          for name in APK_SIGNING_KEYSTORE APK_KEY_ALIAS KEYSTORE_PASSWORD KEY_PASSWORD; do
             if [[ -z "${!name}" ]]; then
               echo "::error::Missing GitHub Actions secret: $name"
               exit 1
@@ -260,8 +260,8 @@ jobs:
           apksigner sign \
             --ks signing.keystore \
             --ks-key-alias "$APK_KEY_ALIAS" \
-            --ks-pass env:APK_KEYSTORE_PASSWORD \
-            --key-pass env:APK_KEY_PASSWORD \
+            --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEY_PASSWORD \
             --out snapdragon_signed.apk \
             snapdragon-aligned.apk
           apksigner verify --verbose --print-certs snapdragon_signed.apk
