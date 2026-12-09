@@ -189,6 +189,20 @@ export async function handleVideoProxy(request: Request, env: Env, url: URL): Pr
   }
 
   const upstream = await callExtractor(`/download-url?url=${encodeURIComponent(mediaUrl)}`, env, request);
+  // If the optional relay is unavailable, preserve the original direct-media
+  // path. A 307 keeps GET semantics and lets the Android downloader continue
+  // with the same Range/If-Range request against the media origin.
+  if (upstream.status === 502 || upstream.status === 503 || upstream.status === 504) {
+    return new Response(null, {
+      status: 307,
+      headers: {
+        Location: mediaUrl,
+        "Cache-Control": "private, no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff"
+      }
+    });
+  }
   // Do not collapse HTTP 416 into a generic 502; it is part of resumable
   // download negotiation and carries the authoritative remote length.
   if (!upstream.ok && upstream.status !== 416) return upstreamError(upstream.status);
