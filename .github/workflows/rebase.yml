@@ -1,0 +1,86 @@
+name: Rebase APK verification
+
+on:
+  push:
+    branches:
+      - rebase-new-base
+    paths:
+      - .github/workflows/rebase.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rebase-gates:
+    name: Assemble, decode, and run verification gates
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout SnapDragon
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          path: snapdragon
+
+      - name: Verify private source-repository token
+        shell: bash
+        env:
+          APK_ANALYSIS_TOKEN: ${{ secrets.APK_ANALYSIS_TOKEN }}
+        run: |
+          if [[ -z "$APK_ANALYSIS_TOKEN" ]]; then
+            echo "::error::Missing repository secret APK_ANALYSIS_TOKEN. Add a fine-grained token with Contents: Read access to snapdragone2027/SnapDragon-APK-Analysis."
+            exit 1
+          fi
+
+      - name: Checkout APK analysis source
+        uses: actions/checkout@v4
+        with:
+          repository: snapdragone2027/SnapDragon-APK-Analysis
+          ref: main
+          token: ${{ secrets.APK_ANALYSIS_TOKEN }}
+          path: apk-analysis
+          persist-credentials: false
+
+      - name: Install apktool
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apktool
+
+      - name: Assemble and verify exact APK size
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat apk-analysis/base.apk.part0 apk-analysis/base.apk.part1 apk-analysis/base.apk.part2 > snapdragon/base.apk
+          actual_size="$(stat -c '%s' snapdragon/base.apk)"
+          expected_size="30409307"
+          echo "Expected size: ${expected_size} bytes"
+          echo "Actual size:   ${actual_size} bytes"
+          if [[ "$actual_size" != "$expected_size" ]]; then
+            echo "::error::Assembled base.apk size mismatch: expected ${expected_size}, got ${actual_size}."
+            exit 1
+          fi
+          echo "APK assembly size check passed."
+
+      - name: Decode base APK
+        shell: bash
+        working-directory: snapdragon
+        run: apktool d -f base.apk -o apk_work
+
+      - name: Run verification gates and publish full output to step summary
+        shell: bash
+        working-directory: snapdragon
+        run: |
+          set +e
+          bash scripts/verify-gates.sh apk_work 2>&1 | tee /tmp/verify-gates-output.txt
+          gate_status=${PIPESTATUS[0]}
+          {
+            echo "## Verification gate output"
+            echo
+            echo '~~~text'
+            cat /tmp/verify-gates-output.txt
+            echo '~~~'
+            echo
+            echo "**Exit code:** ${gate_status}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$gate_status"
