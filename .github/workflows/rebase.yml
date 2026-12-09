@@ -131,6 +131,19 @@ jobs:
           sdkmanager "build-tools;35.0.0"
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
 
+      - name: Normalize decoded navigation resources
+        if: success()
+        shell: bash
+        working-directory: snapdragon
+        run: |
+          set -euo pipefail
+          if [[ -d "apk_work/res navigation" ]]; then
+            mkdir -p apk_work/res/navigation
+            find "apk_work/res navigation" -mindepth 1 -maxdepth 1 -exec mv -t apk_work/res/navigation/ -- {} +
+            rmdir "apk_work/res navigation"
+          fi
+          find apk_work -maxdepth 3 -type d -name '* *' -print
+
       - name: Compile decoded APK
         if: success()
         shell: bash
