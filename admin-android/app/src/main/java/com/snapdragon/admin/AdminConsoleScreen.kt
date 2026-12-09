@@ -61,8 +61,8 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
     var adStatusMenuExpanded by remember{mutableStateOf(false)}
     var showAdAdvanced by remember{mutableStateOf(false)}
     // The Admin catalog is the exact 17 placement IDs defined by the customer APK.
-    // Six are verified active call sites; the remaining eleven stay configurable
-    // but return an empty placement until the app's call site is confirmed.
+    // All 17 canonical placements remain configurable. Dynamic card annotations
+    // can supply runtime placements that are not visible as static call sites.
     val supportedAdPlacements=listOf(
         "NATIVE_MYFILE_ALL_PLAY_LIST","NATIVE_BROWSER_BANNER",
         "NATIVE_YOUTUBE_DETAILS_TOP_BANNER","NATIVE_YOUTUBE_DETAILS_BANNER",
@@ -455,7 +455,7 @@ fun AdminConsoleScreen(sessionId:String,accessToken:String,recoveryCodes:List<St
                 OutlinedTextField(adEndsAt,{adEndsAt=it},label={Text("نهاية العرض ISO-8601 (اختياري)")},modifier=Modifier.fillMaxWidth())
             }
         }},
-        confirmButton={Button(enabled=adTitle.isNotBlank()&&adPlacement.matches(Regex("[a-z0-9_-]{1,40}"))&&adMedia.startsWith("https://")&&(adTarget.isBlank()||adTarget.startsWith("https://"))&&(((adType=="banner"||adType=="native")&&adMediaType=="image")||(adType=="interstitial"&&adMediaType=="image")||(adType=="video"&&adMediaType=="video")),onClick={scope.launch{try{api.saveAd(accessToken,adId,adTitle,adType,adPlacement,adPriority.toIntOrNull()?:0,adStatus,adMedia,adMediaType,adTarget.ifBlank{null},adAdvertiser.ifBlank{null},"first_party",null,adCampaignRef.ifBlank{null},adStartsAt.ifBlank{null},adEndsAt.ifBlank{null},adWidthDp.toIntOrNull()?:0,adHeightDp.toIntOrNull()?:0,if(adType=="interstitial")adCloseDelay.toIntOrNull()?:0 else 0);showAd=false;load("ads");info=if(adStatus=="active")"تم حفظ الإعلان وتفعيله." else "تم حفظ الإعلان."}catch(e:Exception){error=e.message}}}){Text("حفظ الإعلان")}},
+        confirmButton={Button(enabled=adTitle.isNotBlank()&&adPlacement.matches(Regex("[A-Za-z0-9_-]{1,40}"))&&adMedia.startsWith("https://")&&(adTarget.isBlank()||adTarget.startsWith("https://"))&&(((adType=="banner"||adType=="native")&&adMediaType=="image")||(adType=="interstitial"&&adMediaType=="image")||(adType=="video"&&adMediaType=="video")),onClick={scope.launch{try{api.saveAd(accessToken,adId,adTitle,adType,adPlacement,adPriority.toIntOrNull()?:0,adStatus,adMedia,adMediaType,adTarget.ifBlank{null},adAdvertiser.ifBlank{null},"first_party",null,adCampaignRef.ifBlank{null},adStartsAt.ifBlank{null},adEndsAt.ifBlank{null},adWidthDp.toIntOrNull()?:0,adHeightDp.toIntOrNull()?:0,if(adType=="interstitial")adCloseDelay.toIntOrNull()?:0 else 0);showAd=false;load("ads");info=if(adStatus=="active")"تم حفظ الإعلان وتفعيله." else "تم حفظ الإعلان."}catch(e:Exception){error=e.message}}}){Text("حفظ الإعلان")}},
         dismissButton={TextButton(onClick={showAd=false}){Text("إلغاء")}}
     )
     if(showNotice)AlertDialog(onDismissRequest={showNotice=false},title={Text("رسالة جديدة")},
