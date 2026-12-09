@@ -90,7 +90,11 @@ async function callExtractor(path: string, env: Env, request?: Request): Promise
   }
   const headers = new Headers({ "X-API-Key": env.EXTRACTOR_API_KEY });
   const range = request?.headers.get("Range");
+  const ifRange = request?.headers.get("If-Range");
   if (range) headers.set("Range", range);
+  // Preserve the validator paired with Range so a resumed transfer cannot
+  // append bytes from a different upstream representation.
+  if (ifRange) headers.set("If-Range", ifRange);
   try {
     const isMediaStream = path.startsWith("/download?") || path.startsWith("/audio?") || path.startsWith("/download-url?");
     return await fetch(`${extractorOrigin}${path}`, {
@@ -107,7 +111,10 @@ async function callExtractor(path: string, env: Env, request?: Request): Promise
 
 function mediaResponse(upstream: Response): Response {
   const headers = new Headers();
-  for (const name of ["Content-Type", "Content-Length", "Content-Disposition", "Accept-Ranges", "Content-Range"]) {
+  for (const name of [
+    "Content-Type", "Content-Length", "Content-Disposition", "Accept-Ranges",
+    "Content-Range", "ETag", "Last-Modified"
+  ]) {
     const value = upstream.headers.get(name);
     if (value) headers.set(name, value);
   }
@@ -166,7 +173,9 @@ export async function handleVideoProxy(request: Request, env: Env, url: URL): Pr
       path = `/audio?url=${encodeURIComponent(pageUrl)}`;
     }
     const upstream = await callExtractor(path, env, request);
-    if (!upstream.ok) return upstreamError(upstream.status);
+    // 416 is a meaningful range response: preserve its status and
+    // Content-Range: bytes */length so the client can reconcile its partial file.
+    if (!upstream.ok && upstream.status !== 416) return upstreamError(upstream.status);
     return mediaResponse(upstream);
   }
 
@@ -180,6 +189,22 @@ export async function handleVideoProxy(request: Request, env: Env, url: URL): Pr
   }
 
   const upstream = await callExtractor(`/download-url?url=${encodeURIComponent(mediaUrl)}`, env, request);
-  if (!upstream.ok) return upstreamError(upstream.status);
+  // If the optional relay is unavailable, preserve the original direct-media
+  // path. A 307 keeps GET semantics and lets the Android downloader continue
+  // with the same Range/If-Range request against the media origin.
+  if (upstream.status === 502 || upstream.status === 503 || upstream.status === 504) {
+    return new Response(null, {
+      status: 307,
+      headers: {
+        Location: mediaUrl,
+        "Cache-Control": "private, no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff"
+      }
+    });
+  }
+  // Do not collapse HTTP 416 into a generic 502; it is part of resumable
+  // download negotiation and carries the authoritative remote length.
+  if (!upstream.ok && upstream.status !== 416) return upstreamError(upstream.status);
   return mediaResponse(upstream);
 }
