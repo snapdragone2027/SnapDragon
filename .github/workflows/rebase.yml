@@ -157,34 +157,25 @@ jobs:
           sdkmanager "build-tools;35.0.0"
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
 
-      - name: Normalize decoded navigation resources
+      - name: Verify Android navigation resource layout
         if: success()
         shell: bash
         working-directory: snapdragon
         run: |
           set -euo pipefail
-          # apktool decoded this resource directory beside res/, not inside it.
-          if [[ -d "apk_work/res navigation" ]]; then
-            mkdir -p apk_work/res/navigation
-            find "apk_work/res navigation" -mindepth 1 -maxdepth 1 -exec mv -t apk_work/res/navigation/ -- {} +
-            rmdir "apk_work/res navigation"
-          fi
-          # Also handle the nested form if it appears in a future base.
-          if [[ -d "apk_work/res/res navigation" ]]; then
-            mkdir -p apk_work/res/navigation
-            find "apk_work/res/res navigation" -mindepth 1 -maxdepth 1 -exec mv -t apk_work/res/navigation/ -- {} +
-            rmdir "apk_work/res/res navigation"
-          fi
-          # Fail early and show any remaining resource directory with spaces.
-          remaining="$(find apk_work/res -mindepth 1 -maxdepth 1 -type d -name '* *' -print)"
-          if [[ -n "$remaining" ]]; then
-            printf 'Invalid resource directory names remain:\n%s\n' "$remaining"
+          # The base APK contains standard res/navigation resources. Do not rename
+          # them: AAPT1 misreports the resource type as "res navigation".
+          test -d apk_work/res/navigation
+          test -s apk_work/res/navigation/search_tab_navigation.xml
+          test -s apk_work/res/navigation/setting_tab_navigation.xml
+          test -s apk_work/res/navigation/files_tab_navigation.xml
+          if find apk_work/res -mindepth 1 -maxdepth 1 -type d -name '* *' -print -quit | grep -q .; then
+            echo "::error::A literal resource directory containing spaces exists under apk_work/res."
+            find apk_work/res -mindepth 1 -maxdepth 1 -type d -name '* *' -print
             exit 1
           fi
-          if [[ -d "apk_work/res navigation" ]]; then
-            echo "::error::Invalid resource directory remains at apk_work/res navigation"
-            exit 1
-          fi
+          echo "Navigation resources are in the canonical res/navigation directory."
+
 
       - name: Compile decoded APK
         if: success()
@@ -192,7 +183,10 @@ jobs:
         working-directory: snapdragon
         run: |
           set -euo pipefail
-          apktool b apk_work -o snapdragon-unsigned.apk
+          # AAPT1 (the default selected by Apktool 2.7) rejects the valid
+          # Android resource type res/navigation. Force AAPT2 from build-tools.
+          command -v aapt2
+          apktool b --use-aapt2 apk_work -o snapdragon-unsigned.apk
           test -s snapdragon-unsigned.apk
           aapt dump badging snapdragon-unsigned.apk | grep -F "package: name='com.snapdragon.customer'"
           zipalign -p -f 4 snapdragon-unsigned.apk snapdragon-aligned.apk
