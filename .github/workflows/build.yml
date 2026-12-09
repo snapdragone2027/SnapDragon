@@ -1,30 +1,10 @@
 name: Build SnapDragon APK
 # Legacy build workflow is validation-only on the work branch; signed customer releases use customer-apk-release.yml.
 
+# Paused: automatic release, push, and pull-request runs are disabled.
+# Manual dispatch is retained for validation-only runs; this workflow cannot publish.
 on:
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: 'Release tag to attach the APK to (for example v76571511)'
-        required: false
-        default: ''
-  release:
-    types: [published]
-  push:
-    branches: [work/snapdragon-completion]
-    paths-ignore:
-      - "cloudflare/platform/**"
-      - "admin-android/**"
-      - ".github/workflows/cloudflare-platform-ci.yml"
-      - ".github/workflows/snapdragon-cloudflare-safe-deploy.yml"
-      - ".github/workflows/snapdragon-customer-worker-deploy.yml"
-      - ".github/workflows/build.yml"
-  pull_request:
-    branches: [main]
-    paths-ignore:
-      - "cloudflare/platform/**"
-      - ".github/workflows/cloudflare-platform-ci.yml"
-      - ".github/workflows/snapdragon-cloudflare-safe-deploy.yml"
 
 permissions:
   actions: write
@@ -93,7 +73,7 @@ jobs:
           set -euo pipefail
           PUBLISH=false
           # Only main may publish a public release. Work-branch builds are validation artifacts.
-          if [ "$GITHUB_REF" = "refs/heads/main" ] && { [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || { [ "$GITHUB_EVENT_NAME" = "push" ] && [[ "$EVENT_COMMIT_MESSAGE" == *"[publish]"* ]]; }; }; then
+          if [ "$GITHUB_REF" = "refs/heads/main" ] && [ "$GITHUB_EVENT_NAME" = "push" ] && [[ "$EVENT_COMMIT_MESSAGE" == *"[publish]"* ]]; then
             PUBLISH=true
           fi
           if [ "$PUBLISH" = true ]; then
