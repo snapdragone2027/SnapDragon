@@ -1,4 +1,5 @@
 # Triggered on the workflow commit to run the clean-base gates.
+# Re-trigger after configuring APK_ANALYSIS_TOKEN.
 name: Rebase APK verification
 
 on:
