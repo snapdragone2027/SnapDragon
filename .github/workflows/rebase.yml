@@ -177,6 +177,53 @@ jobs:
           echo "Navigation resources are in the canonical res/navigation directory."
 
 
+      - name: Normalize Apktool-generated dollar-prefixed resource names
+        if: success()
+        shell: bash
+        working-directory: snapdragon
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          root = Path("apk_work/res")
+          public_xml = root / "values" / "public.xml"
+          if not public_xml.is_file():
+              raise SystemExit("Missing res/values/public.xml")
+
+          names = set(re.findall(r'name="(\\$[A-Za-z0-9_]+)"', public_xml.read_text(encoding="utf-8")))
+          for path in root.rglob("*"):
+              if path.is_file() and path.name.startswith("$"):
+                  names.add(path.stem)
+          mapping = {name: "dollar_" + name[1:] for name in sorted(names)}
+          if not mapping:
+              print("No dollar-prefixed resource names found.")
+          else:
+              for path in sorted(root.rglob("*")):
+                  if not path.is_file():
+                      continue
+                  try:
+                      text = path.read_text(encoding="utf-8")
+                  except (UnicodeDecodeError, OSError):
+                      continue
+                  updated = text
+                  for old, new in mapping.items():
+                      updated = updated.replace(old, new)
+                  if updated != text:
+                      path.write_text(updated, encoding="utf-8")
+              renamed = 0
+              for path in sorted(root.rglob("*"), key=lambda p: len(p.parts), reverse=True):
+                  if path.is_file() and path.name.startswith("$"):
+                      new_name = "dollar_" + path.name[1:]
+                      path.rename(path.with_name(new_name))
+                      renamed += 1
+              remaining = re.findall(r'name="(\\$[A-Za-z0-9_]+)"', public_xml.read_text(encoding="utf-8"))
+              if remaining:
+                  raise SystemExit("Unnormalized dollar-prefixed public resource names: " + ", ".join(remaining))
+              print(f"Normalized {len(mapping)} resource symbols and renamed {renamed} resource files; resource IDs remain unchanged.")
+          PY
+
       - name: Compile decoded APK
         if: success()
         shell: bash
