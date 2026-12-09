@@ -1,4 +1,5 @@
 name: SnapDragon Customer APK Signed Release
+# [publish] release trigger: build, verify, sign, and publish the customer APK.
 
 on:
   push:
