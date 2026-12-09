@@ -79,6 +79,11 @@ jobs:
         working-directory: snapdragon
         run: bash scripts/patch-server-redirect.sh apk_work
 
+      - name: Apply ads layer only
+        shell: bash
+        working-directory: snapdragon
+        run: bash scripts/patch-ads.sh apk_work
+
       - name: Run verification gates and publish full output to step summary
         shell: bash
         working-directory: snapdragon
