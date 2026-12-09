@@ -117,12 +117,66 @@ jobs:
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Create and push known-good tag
+      - name: Install Android build tools
+        if: success()
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK build-tools
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "build-tools;35.0.0"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+
+      - name: Compile decoded APK
         if: success()
         shell: bash
         working-directory: snapdragon
         run: |
-          git config user.name "github-actions"
-          git config user.email "actions@github.com"
-          git tag good-20261209-identity-redirect-ads
-          git push origin good-20261209-identity-redirect-ads
+          set -euo pipefail
+          apktool b apk_work -o snapdragon-unsigned.apk
+          test -s snapdragon-unsigned.apk
+          aapt dump badging snapdragon-unsigned.apk | grep -F "package: name='com.snapdragon.customer'"
+          zipalign -p -f 4 snapdragon-unsigned.apk snapdragon-aligned.apk
+          test -s snapdragon-aligned.apk
+
+      - name: Sign and verify APK
+        if: success()
+        shell: bash
+        working-directory: snapdragon
+        env:
+          APK_SIGNING_KEYSTORE: ${{ secrets.APK_SIGNING_KEYSTORE }}
+          APK_KEY_ALIAS: ${{ secrets.APK_KEY_ALIAS }}
+          APK_KEYSTORE_PASSWORD: ${{ secrets.APK_KEYSTORE_PASSWORD }}
+          APK_KEY_PASSWORD: ${{ secrets.APK_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in APK_SIGNING_KEYSTORE APK_KEY_ALIAS APK_KEYSTORE_PASSWORD APK_KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+          printf '%s' "$APK_SIGNING_KEYSTORE" | base64 --decode > signing.keystore
+          apksigner sign \
+            --ks signing.keystore \
+            --ks-key-alias "$APK_KEY_ALIAS" \
+            --ks-pass env:APK_KEYSTORE_PASSWORD \
+            --key-pass env:APK_KEY_PASSWORD \
+            --out snapdragon_signed.apk \
+            snapdragon-aligned.apk
+          apksigner verify --verbose --print-certs snapdragon_signed.apk
+          aapt dump badging snapdragon_signed.apk | grep -F "package: name='com.snapdragon.customer'"
+          test -s snapdragon_signed.apk
+
+      - name: Upload APK build artifacts
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-identity-redirect-ads-apk
+          path: |
+            snapdragon/snapdragon_signed.apk
+            snapdragon/snapdragon-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
