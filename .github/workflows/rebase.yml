@@ -137,12 +137,18 @@ jobs:
         working-directory: snapdragon
         run: |
           set -euo pipefail
-          if [[ -d "apk_work/res navigation" ]]; then
+          # The malformed directory is inside res/, where aapt scans resource types.
+          if [[ -d "apk_work/res/res navigation" ]]; then
             mkdir -p apk_work/res/navigation
-            find "apk_work/res navigation" -mindepth 1 -maxdepth 1 -exec mv -t apk_work/res/navigation/ -- {} +
-            rmdir "apk_work/res navigation"
+            find "apk_work/res/res navigation" -mindepth 1 -maxdepth 1 -exec mv -t apk_work/res/navigation/ -- {} +
+            rmdir "apk_work/res/res navigation"
           fi
-          find apk_work -maxdepth 3 -type d -name '* *' -print
+          # Fail early and show any remaining resource directory with spaces.
+          remaining="$(find apk_work/res -mindepth 1 -maxdepth 1 -type d -name '* *' -print)"
+          if [[ -n "$remaining" ]]; then
+            printf 'Invalid resource directory names remain:\n%s\n' "$remaining"
+            exit 1
+          fi
 
       - name: Compile decoded APK
         if: success()
