@@ -120,6 +120,8 @@ jobs:
       - name: Install Android build tools
         if: success()
         uses: android-actions/setup-android@v3
+        with:
+          packages: ""
 
       - name: Install Android SDK build-tools
         if: success()
