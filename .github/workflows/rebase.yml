@@ -202,7 +202,7 @@ jobs:
           unzip -Z1 base.apk | grep -n -E '(^|/)res navigation(/|$)|(^|/)navigation(/|$)' | tee /tmp/navigation-zip-entries.txt || true
           cat /tmp/navigation-zip-entries.txt >> "$GITHUB_STEP_SUMMARY"
           echo "## Decoded navigation filesystem entries" >> "$GITHUB_STEP_SUMMARY"
-          find apk_work -maxdepth 4 \( -iname '*navigation*' -o -name 'res navigation' \) -printf '%y %p -> %l\n' | tee /tmp/navigation-fs-entries.txt || true
+          find apk_work -maxdepth 4 \( -iname '*navigation*' -o -name 'res navigation' \) -printf '%y %p -> %l\\n' | tee /tmp/navigation-fs-entries.txt || true
           cat /tmp/navigation-fs-entries.txt >> "$GITHUB_STEP_SUMMARY"
           if [[ -e "apk_work/res navigation" || -L "apk_work/res navigation" ]]; then
             ls -lad "apk_work/res navigation"
