@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-sign-artifact:
@@ -190,19 +190,18 @@ jobs:
           sha256sum snapdragon-diagnostic-signed.apk | tee diagnostic-apk.sha256
           stat -c 'APK size: %s bytes' snapdragon-diagnostic-signed.apk
 
-      - name: Upload signed APK as GitHub Actions artifact (not a Release)
+      - name: Create draft test release and upload signed APK
         if: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: snapdragon-diagnostic-signed-apk-${{ github.run_number }}
-          path: |
-            snapdragon/snapdragon-diagnostic-signed.apk
-            snapdragon/diagnostic-apk.sha256
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Confirm no public release or deployment steps
+        working-directory: snapdragon
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          echo "Build and signing completed for CI artifact only."
-          echo "This workflow contains no Release creation, tag creation, public APK upload, deployment, or push to xo6000/SnapDragon-Releases."
+          set -euo pipefail
+          cp snapdragon-diagnostic-signed.apk snapdragon_signed.apk
+          test -s snapdragon_signed.apk
+          gh release create test-build-3 snapdragon_signed.apk diagnostic-apk.sha256 \
+            --draft \
+            --title "SnapDragon test build 3" \
+            --notes "Signed diagnostic APK for private testing. This is a draft release, not a public release." \
+            --target "$GITHUB_SHA"
