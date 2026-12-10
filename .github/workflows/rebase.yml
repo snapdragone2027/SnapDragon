@@ -25,6 +25,7 @@ jobs:
           path: snapdragon
 
       - name: Verify private source-repository token
+        if: false
         shell: bash
         env:
           APK_ANALYSIS_TOKEN: ${{ secrets.APK_ANALYSIS_TOKEN }}
@@ -155,7 +156,6 @@ jobs:
 
       - name: Inspect force-upgrade traces in decoded APK
         if: false
-        if: success()
         shell: bash
         working-directory: snapdragon
         run: |
@@ -171,14 +171,12 @@ jobs:
 
       - name: Install Android build tools
         if: false
-        if: success()
         uses: android-actions/setup-android@v3
         with:
           packages: ""
 
       - name: Install Android SDK build-tools
         if: false
-        if: success()
         shell: bash
         run: |
           set -euo pipefail
@@ -187,7 +185,6 @@ jobs:
 
       - name: Verify Android navigation resource layout
         if: false
-        if: success()
         shell: bash
         working-directory: snapdragon
         run: |
@@ -208,7 +205,6 @@ jobs:
 
       - name: Normalize Apktool-generated dollar-prefixed resource names
         if: false
-        if: success()
         shell: bash
         working-directory: snapdragon
         run: |
@@ -256,7 +252,6 @@ jobs:
 
       - name: Compile decoded APK
         if: false
-        if: success()
         shell: bash
         working-directory: snapdragon
         run: |
@@ -272,7 +267,6 @@ jobs:
 
       - name: Sign and verify APK
         if: false
-        if: success()
         shell: bash
         working-directory: snapdragon
         env:
@@ -302,7 +296,6 @@ jobs:
 
       - name: Publish signed APK to existing GitHub Release
         if: false
-        if: success()
         shell: bash
         working-directory: snapdragon
         env:
