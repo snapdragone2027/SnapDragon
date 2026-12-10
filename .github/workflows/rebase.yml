@@ -184,7 +184,13 @@ jobs:
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
 
+          echo "=== TD5 REFLECTION TRACE (LOG OUTPUT) ==="
+          cat /tmp/extractor-deep-trace/td5-reflection.txt
+          echo "=== NATIVE VIDEO ENGINE TRACE (LOG OUTPUT) ==="
+          cat /tmp/extractor-deep-trace/native-video-engine.txt
+
       - name: Upload deep extractor trace artifact
+        if: false
         uses: actions/upload-artifact@v4
         with:
           name: extractor-deep-trace-${{ github.run_id }}
