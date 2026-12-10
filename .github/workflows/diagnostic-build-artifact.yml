@@ -1,0 +1,156 @@
+name: SnapDragon diagnostic signed APK artifact
+
+on:
+  push:
+    branches:
+      - rebase-new-base
+    paths:
+      - .github/workflows/diagnostic-build-artifact.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-sign-artifact:
+    name: Build and sign diagnostic APK (no release)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout SnapDragon
+        uses: actions/checkout@v4
+        with:
+          ref: rebase-new-base
+          path: snapdragon
+
+      - name: Verify private source-repository token
+        shell: bash
+        env:
+          APK_ANALYSIS_TOKEN: ${{ secrets.APK_ANALYSIS_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$APK_ANALYSIS_TOKEN" ]]; then
+            echo "::error::Missing repository secret APK_ANALYSIS_TOKEN."
+            exit 1
+          fi
+
+      - name: Checkout approved base APK parts
+        uses: actions/checkout@v4
+        with:
+          repository: snapdragone2027/SnapDragon-APK-Analysis
+          ref: main
+          token: ${{ secrets.APK_ANALYSIS_TOKEN }}
+          path: apk-analysis
+          persist-credentials: false
+
+      - name: Assemble and verify exact base APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat apk-analysis/base.apk.part0 apk-analysis/base.apk.part1 apk-analysis/base.apk.part2 > snapdragon/base.apk
+          actual_size="$(stat -c '%s' snapdragon/base.apk)"
+          expected_size="30409307"
+          actual_sha="$(sha256sum snapdragon/base.apk | awk '{print $1}')"
+          expected_sha="4b21af96d5d33ba856b3cc127ed9ee07e782cae67d8b6e5d0cc670da1ba6d7fb"
+          test "$actual_size" = "$expected_size" || { echo "::error::Base APK size mismatch: $actual_size"; exit 1; }
+          test "$actual_sha" = "$expected_sha" || { echo "::error::Base APK SHA-256 mismatch: $actual_sha"; exit 1; }
+          echo "Base APK verified: $actual_size bytes / $actual_sha"
+
+      - name: Install apktool
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apktool
+
+      - name: Decode approved base APK fresh
+        working-directory: snapdragon
+        shell: bash
+        run: apktool d -f base.apk -o apk_work
+
+      - name: Apply identity layer
+        working-directory: snapdragon
+        shell: bash
+        run: bash scripts/patch-identity.sh apk_work
+
+      - name: Apply server redirect layer
+        working-directory: snapdragon
+        shell: bash
+        run: bash scripts/patch-server-redirect.sh apk_work
+
+      - name: Apply ads layer
+        working-directory: snapdragon
+        shell: bash
+        run: bash scripts/patch-ads.sh apk_work
+
+      - name: Run project verification gates
+        working-directory: snapdragon
+        shell: bash
+        run: bash scripts/verify-gates.sh apk_work
+
+      - name: Install Android SDK and build-tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools build-tools;35.0.0'
+
+      - name: Compile diagnostic APK
+        if: true
+        working-directory: snapdragon
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          command -v aapt2
+          apktool b --use-aapt2 apk_work -o snapdragon-unsigned.apk
+          test -s snapdragon-unsigned.apk
+          aapt dump badging snapdragon-unsigned.apk | grep -F "package: name='com.snapdragon.customer'"
+          zipalign -p -f 4 snapdragon-unsigned.apk snapdragon-aligned.apk
+          test -s snapdragon-aligned.apk
+
+      - name: Sign and verify diagnostic APK
+        if: true
+        working-directory: snapdragon
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.KEYSTORE_B64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          for name in SIGNING_KEYSTORE KEY_ALIAS KEYSTORE_PASSWORD KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing configured signing secret: $name"
+              exit 1
+            fi
+          done
+          printf '%s' "$SIGNING_KEYSTORE" | base64 --decode > signing.keystore
+          apksigner sign \
+            --ks signing.keystore \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEY_PASSWORD \
+            --out snapdragon-diagnostic-signed.apk \
+            snapdragon-aligned.apk
+          apksigner verify --verbose --print-certs snapdragon-diagnostic-signed.apk
+          aapt dump badging snapdragon-diagnostic-signed.apk | grep -F "package: name='com.snapdragon.customer'"
+          test -s snapdragon-diagnostic-signed.apk
+          sha256sum snapdragon-diagnostic-signed.apk | tee diagnostic-apk.sha256
+          stat -c 'APK size: %s bytes' snapdragon-diagnostic-signed.apk
+
+      - name: Upload signed APK as GitHub Actions artifact (not a Release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-diagnostic-signed-apk-${{ github.run_number }}
+          path: |
+            snapdragon/snapdragon-diagnostic-signed.apk
+            snapdragon/diagnostic-apk.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Confirm no public release or deployment steps
+        shell: bash
+        run: |
+          echo "Build and signing completed for CI artifact only."
+          echo "This workflow contains no Release creation, tag creation, public APK upload, deployment, or push to xo6000/SnapDragon-Releases."
