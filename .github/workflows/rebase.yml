@@ -135,6 +135,7 @@ jobs:
                   i = end
               i += 1
 
+          class_desc = next((line.split()[-1] for line in lines if line.startswith(".class ")), None)
           signatures = []
           for start, end, body in methods:
               header = body[0].strip()
@@ -151,8 +152,11 @@ jobs:
                   report.append(f"Could not parse method signature: {sig}")
                   continue
               method_name = match.group(1)
-              descriptor = f"{target.stem};->{method_name}("
-              short = f"{target.stem};->{method_name}("
+              short = f"{class_desc}->" if class_desc else ""
+              if not short:
+                  report.append(f"Could not determine class descriptor for {target}")
+                  continue
+              short += f"{method_name}("
               found = 0
               for smali in root.rglob("*.smali"):
                   try:
