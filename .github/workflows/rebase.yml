@@ -118,7 +118,7 @@ jobs:
           candidates = list(root.rglob("td5.smali"))
           out = Path("/tmp/extractor-deep-trace/td5-reflection.txt")
           if not candidates:
-              out.write_text("td5.smali not found in decoded APK.\\n", encoding="utf-8")
+              out.write_text("td5.smali not found in decoded APK.\n", encoding="utf-8")
               raise SystemExit(0)
 
           target = next((p for p in candidates if "smali_classes4" in str(p)), candidates[0])
@@ -142,11 +142,11 @@ jobs:
           for start in starts:
               end = next((j for j in range(start+1, len(lines)) if lines[j].strip()==".end method"), len(lines)-1)
               body = lines[start:end+1]
-              joined = "\\n".join(body)
+              joined = "\n".join(body)
               if ("Method;->invoke" in joined or "getDeclaredMethod" in joined or "getMethod(" in joined) and ("JavaScript" in joined or "javascript" in joined.lower()):
                   report += ["", f"--- lines {start+1}-{end+1} ---", *[f"{i+start+1}: {line}" for i,line in enumerate(body)]]
 
-          out.write_text("\\n".join(report) + "\\n", encoding="utf-8")
+          out.write_text("\n".join(report) + "\n", encoding="utf-8")
           print(f"Analyzed {target}; wrote {len(report)} report lines.")
           PY
 
@@ -158,6 +158,7 @@ jobs:
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
 
+          : > /tmp/extractor-deep-trace/native-video-engine.txt
           find apk_work -type f -path '*/lib/*' -name '*.so' -print0 | while IFS= read -r -d '' so; do
             base="$(basename "$so")"
             {
@@ -201,7 +202,7 @@ jobs:
           unzip -Z1 base.apk | grep -n -E '(^|/)res navigation(/|$)|(^|/)navigation(/|$)' | tee /tmp/navigation-zip-entries.txt || true
           cat /tmp/navigation-zip-entries.txt >> "$GITHUB_STEP_SUMMARY"
           echo "## Decoded navigation filesystem entries" >> "$GITHUB_STEP_SUMMARY"
-          find apk_work -maxdepth 4 \( -iname '*navigation*' -o -name 'res navigation' \) -printf '%y %p -> %l\\n' | tee /tmp/navigation-fs-entries.txt || true
+          find apk_work -maxdepth 4 \( -iname '*navigation*' -o -name 'res navigation' \) -printf '%y %p -> %l\n' | tee /tmp/navigation-fs-entries.txt || true
           cat /tmp/navigation-fs-entries.txt >> "$GITHUB_STEP_SUMMARY"
           if [[ -e "apk_work/res navigation" || -L "apk_work/res navigation" ]]; then
             ls -lad "apk_work/res navigation"
