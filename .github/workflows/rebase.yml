@@ -244,10 +244,10 @@ jobs:
         shell: bash
         working-directory: snapdragon
         env:
-          SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+          SIGNING_KEYSTORE: ${{ secrets.KEYSTORE_B64 }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASS }}
         run: |
           set -euo pipefail
           for name in SIGNING_KEYSTORE KEY_ALIAS KEYSTORE_PASSWORD KEY_PASSWORD; do
