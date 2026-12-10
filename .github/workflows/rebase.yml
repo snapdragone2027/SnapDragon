@@ -676,3 +676,20 @@ jobs:
             echo "- Download: $DOWNLOAD_URL"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "Verified release asset: $DOWNLOAD_URL"
+
+      - name: Typecheck Worker observation routes
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Worker dependencies and typecheck
+        shell: bash
+        working-directory: snapdragon/cloudflare/platform
+        run: |
+          set -euo pipefail
+          npm install --no-audit --no-fund
+          npm run typecheck
+          grep -q 'url.pathname === "/config/"' src/index.ts
+          grep -q 'url.pathname === "/sa"' src/index.ts
+          grep -q 'status: 204' src/index.ts
+          grep -q 'legacy_gdfsnt_request' src/index.ts
