@@ -9,10 +9,14 @@ crons = ["* * * * *"]
 DASHBOARD_ORIGIN = "https://snapdragon.bbtt77290.workers.dev"
 ADMIN_API_ENABLED = "true"
 
+[observability]
+enabled = true
+
+[observability.logs]
+head_sampling_rate = 1
 
 [[d1_databases]]
 binding = "DB"
 database_name = "snapdragon-cloud-control-plane"
 database_id = "8362dc50-794f-4e15-8a92-f3609b311719"
 migrations_dir = "migrations"
-
