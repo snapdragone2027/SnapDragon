@@ -19,7 +19,7 @@ jobs:
       - name: Checkout SnapDragon working branch
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.ref_name }}
+          ref: rebase-new-base
           path: snapdragon
 
       - name: Checkout approved base APK source
