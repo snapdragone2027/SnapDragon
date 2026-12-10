@@ -92,6 +92,57 @@ jobs:
         with:
           packages: 'platform-tools build-tools;35.0.0'
 
+      - name: Normalize Apktool-generated dollar-prefixed resource names
+        working-directory: snapdragon
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          root = Path("apk_work/res")
+          public_xml = root / "values" / "public.xml"
+          if not public_xml.is_file():
+              raise SystemExit("Missing res/values/public.xml")
+
+          names = set(re.findall(r'name="(\\$[A-Za-z0-9_]+)"', public_xml.read_text(encoding="utf-8")))
+          for path in root.rglob("*"):
+              if path.is_file() and path.name.startswith("$"):
+                  names.add(path.stem)
+
+          mapping = {name: "dollar_" + name[1:] for name in sorted(names)}
+          renamed = 0
+          for path in sorted(root.rglob("*")):
+              if not path.is_file():
+                  continue
+              try:
+                  original = path.read_text(encoding="utf-8")
+              except (UnicodeDecodeError, OSError):
+                  continue
+              updated = original
+              for old, new in mapping.items():
+                  updated = updated.replace(old, new)
+              if updated != original:
+                  path.write_text(updated, encoding="utf-8")
+
+          for path in sorted(root.rglob("*"), key=lambda p: len(p.parts), reverse=True):
+              if path.is_file() and path.name.startswith("$"):
+                  path.rename(path.with_name("dollar_" + path.name[1:]))
+                  renamed += 1
+
+          remaining = []
+          for path in root.rglob("*"):
+              if path.is_file() and path.name.startswith("$"):
+                  remaining.append(str(path))
+          if remaining:
+              raise SystemExit("Unnormalized dollar-prefixed resource files: " + ", ".join(remaining))
+          if re.search(r'name="\\$[A-Za-z0-9_]+"', public_xml.read_text(encoding="utf-8")):
+              raise SystemExit("Unnormalized dollar-prefixed resource symbols remain in public.xml")
+
+          print(f"Normalized {len(mapping)} resource symbols and renamed {renamed} files; resource IDs remain unchanged.")
+          PY
+
       - name: Compile diagnostic APK
         if: true
         working-directory: snapdragon
@@ -140,6 +191,7 @@ jobs:
           stat -c 'APK size: %s bytes' snapdragon-diagnostic-signed.apk
 
       - name: Upload signed APK as GitHub Actions artifact (not a Release)
+        if: false
         uses: actions/upload-artifact@v4
         with:
           name: snapdragon-diagnostic-signed-apk-${{ github.run_number }}
