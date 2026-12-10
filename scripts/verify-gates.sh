@@ -18,11 +18,11 @@ if grep -rq "com.snaptube.premium\\|com/snaptube/premium" "$WORK" --include="*.s
   bad "legacy com.snaptube.premium namespace remains"
 else ok "no legacy namespace"; fi
 
-# 2. Legacy backend hosts (must all be redirected)
-LEGACY='staging[.]api[.]snaptube[.]app|api[.]thejeu[.]com|online-config[.]thejeu[.]com|push[.]thejeu[.]com|upgrade[.]thejeu[.]com'
+# 2. Legacy backend and telemetry hosts (must all be redirected)
+LEGACY='staging[.]api[.]snaptube[.]app|api[.]thejeu[.]com|online-config[.]thejeu[.]com|push[.]thejeu[.]com|upgrade[.]thejeu[.]com|a[.]gdfsnt[.]com'
 if grep -rEq "$LEGACY" "$WORK" --include="*.smali" --include="*.xml"; then
-  bad "legacy Snaptube backend host remains"; grep -rEn "$LEGACY" "$WORK" --include="*.smali" --include="*.xml" | head -20
-else ok "no legacy backend hosts"; fi
+  bad "legacy backend/telemetry host remains"; grep -rEn "$LEGACY" "$WORK" --include="*.smali" --include="*.xml" | head -20
+else ok "no legacy backend/telemetry hosts"; fi
 
 # 3. Ad-network hosts (must all go through the Worker / admin)
 ADS='api[.]pubnative[.]net|api[.]inmobi[.]com|ads[.]inmobi[.]com|api[.]vungle[.]com|adx[.]ads[.]vungle[.]com|mediation-sg[.]pangle[.]io|ssdk-sg[.]pangle[.]io|api16-access-sg[.]pangle[.]io|ssdk-va[.]pangle[.]io'
