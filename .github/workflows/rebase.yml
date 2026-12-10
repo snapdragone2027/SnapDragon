@@ -103,6 +103,94 @@ jobs:
             cat /tmp/extractor-chain-summary.txt
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Deep trace JavaScript reflection and native video engine
+        shell: bash
+        working-directory: snapdragon
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/extractor-deep-trace
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          root = Path("apk_work")
+          candidates = list(root.rglob("td5.smali"))
+          out = Path("/tmp/extractor-deep-trace/td5-reflection.txt")
+          if not candidates:
+              out.write_text("td5.smali not found in decoded APK.\\n", encoding="utf-8")
+              raise SystemExit(0)
+
+          target = next((p for p in candidates if "smali_classes4" in str(p)), candidates[0])
+          lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
+          report = [f"File: {target}", "", "=== Reflection / JavaScriptEnvironment references ==="]
+          for i, line in enumerate(lines):
+              if any(term in line for term in (
+                  "JavaScriptEnvironment", "Class;->forName", "Method;->invoke",
+                  "getDeclaredMethod", "getMethod("
+              )):
+                  report.append(f"{i+1}: {line.strip()}")
+
+          report += ["", "=== Complete enclosing methods containing JavaScriptEnvironment ==="]
+          starts = [i for i, line in enumerate(lines) if line.startswith(".method ")]
+          for start in starts:
+              end = next((j for j in range(start+1, len(lines)) if lines[j].strip()==".end method"), len(lines)-1)
+              body = lines[start:end+1]
+              if any("JavaScriptEnvironment" in line for line in body):
+                  report += ["", f"--- lines {start+1}-{end+1} ---", *[f"{i+start+1}: {line}" for i,line in enumerate(body)]]
+          report += ["", "=== Reflection invocation methods near JavaScript bridge ==="]
+          for start in starts:
+              end = next((j for j in range(start+1, len(lines)) if lines[j].strip()==".end method"), len(lines)-1)
+              body = lines[start:end+1]
+              joined = "\\n".join(body)
+              if ("Method;->invoke" in joined or "getDeclaredMethod" in joined or "getMethod(" in joined) and ("JavaScript" in joined or "javascript" in joined.lower()):
+                  report += ["", f"--- lines {start+1}-{end+1} ---", *[f"{i+start+1}: {line}" for i,line in enumerate(body)]]
+
+          out.write_text("\\n".join(report) + "\\n", encoding="utf-8")
+          print(f"Analyzed {target}; wrote {len(report)} report lines.")
+          PY
+
+          {
+            echo "## Deep extractor trace"
+            echo
+            echo '~~~text'
+            cat /tmp/extractor-deep-trace/td5-reflection.txt
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          find apk_work -type f -path '*/lib/*' -name '*.so' -print0 | while IFS= read -r -d '' so; do
+            base="$(basename "$so")"
+            {
+              echo "FILE: $so"
+              stat -c 'SIZE: %s bytes' "$so"
+              sha256sum "$so"
+              file "$so"
+              if [[ "$base" == "libvideo_v1.so" ]]; then
+                echo "--- dynamic symbols ---"
+                readelf -Ws "$so" 2>&1 || true
+                echo "--- relevant embedded strings ---"
+                strings -a "$so" | grep -Ei 'https?://|youtube|googlevideo|extract|video|javascript|signature|cipher|player|format|download|token|api|stream' | sort -u | head -n 1200 || true
+              fi
+              echo
+            } >> /tmp/extractor-deep-trace/native-video-engine.txt
+          done
+
+          {
+            echo "## Native video engine details"
+            echo
+            echo '~~~text'
+            cat /tmp/extractor-deep-trace/native-video-engine.txt
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload deep extractor trace artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: extractor-deep-trace-${{ github.run_id }}
+          path: /tmp/extractor-deep-trace/
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Inspect navigation resource entry and decoded filesystem type
         if: false
         shell: bash
