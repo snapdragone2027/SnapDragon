@@ -68,8 +68,8 @@ function redactTelemetryValue(value: unknown, key = "", depth = 0): unknown {
 
 function redactTelemetryText(value: string): string {
   return value
-    .replace(/(bearer\\s+)[a-z0-9._~+\\/-]+=*/gi, "$1[redacted]")
-    .replace(/((?:token|authorization|cookie|secret|password|device_id|android_id|imei|oaid|gaid|idfa|user_id|email|phone)\\s*[:=]\\s*)[^&\\s,}]+/gi, "$1[redacted]");
+    .replace(/(bearer\s+)[a-z0-9._~+\/-]+=*/gi, "$1[redacted]")
+    .replace(/((?:token|authorization|cookie|secret|password|device_id|android_id|imei|oaid|gaid|idfa|user_id|email|phone)\s*[:=]\s*)[^&\s,}]+/gi, "$1[redacted]");
 }
 
 async function handleLegacyTelemetryObservation(request: Request, url: URL): Promise<Response> {
