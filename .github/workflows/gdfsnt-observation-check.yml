@@ -1,0 +1,97 @@
+name: SnapDragon gdfsnt observation verification
+
+on:
+  push:
+    branches:
+      - rebase-new-base
+    paths:
+      - .github/workflows/gdfsnt-observation-check.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify Smali redirect and Worker route
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout SnapDragon working branch
+        uses: actions/checkout@v4
+        with:
+          ref: \${{ github.ref_name }}
+          path: snapdragon
+
+      - name: Checkout approved base APK source
+        uses: actions/checkout@v4
+        with:
+          repository: snapdragone2027/SnapDragon-APK-Analysis
+          ref: main
+          token: \${{ secrets.APK_ANALYSIS_TOKEN }}
+          path: apk-analysis
+          persist-credentials: false
+
+      - name: Install APK decoding tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool
+
+      - name: Assemble and decode clean base APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat apk-analysis/base.apk.part0 apk-analysis/base.apk.part1 apk-analysis/base.apk.part2 > snapdragon/base.apk
+          test "$(stat -c '%s' snapdragon/base.apk)" = "30409307"
+          cd snapdragon
+          apktool d -f base.apk -o apk_work
+
+      - name: Apply identity layer and verify identity
+        shell: bash
+        working-directory: snapdragon
+        run: |
+          set -euo pipefail
+          bash scripts/patch-identity.sh apk_work
+          grep -q 'package="com.snapdragon.customer"' apk_work/AndroidManifest.xml
+          ! grep -rqE 'com[./]snaptube[./]premium' apk_work --include='*.smali' --include='*.xml'
+
+      - name: Apply server redirect layer and verify legacy hosts
+        shell: bash
+        working-directory: snapdragon
+        run: |
+          set -euo pipefail
+          bash scripts/patch-server-redirect.sh apk_work
+          ! grep -rEq 'staging[.]api[.]snaptube[.]app|api[.]thejeu[.]com|online-config[.]thejeu[.]com|push[.]thejeu[.]com|upgrade[.]thejeu[.]com|a[.]gdfsnt[.]com' apk_work --include='*.smali' --include='*.xml'
+          grep -rEq 'https://snapdragon[.]bbtt77290[.]workers[.]dev/config/' apk_work --include='*.smali'
+
+      - name: Apply ads layer and run complete verification gates
+        shell: bash
+        working-directory: snapdragon
+        run: |
+          set -euo pipefail
+          bash scripts/patch-ads.sh apk_work
+          bash scripts/verify-gates.sh apk_work
+
+      - name: Typecheck Worker observation routes
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Worker dependencies and typecheck
+        shell: bash
+        working-directory: snapdragon/cloudflare/platform
+        run: |
+          set -euo pipefail
+          npm install --no-audit --no-fund
+          npm run typecheck
+
+      - name: Confirm observation-only route behavior is present
+        shell: bash
+        working-directory: snapdragon
+        run: |
+          set -euo pipefail
+          grep -q 'url.pathname === "/config/"' cloudflare/platform/src/index.ts
+          grep -q 'url.pathname === "/sa"' cloudflare/platform/src/index.ts
+          grep -q 'status: 204' cloudflare/platform/src/index.ts
+          grep -q 'legacy_gdfsnt_request' cloudflare/platform/src/index.ts
