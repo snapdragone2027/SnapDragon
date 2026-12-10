@@ -50,6 +50,81 @@ function withHeaders(response: Response, origin?: string, allowedOrigin?: string
   });
 }
 
+const TELEMETRY_SENSITIVE_KEY = /(token|authorization|cookie|secret|password|device|android.?id|imei|oaid|gaid|idfa|user.?id|account|email|phone)/i;
+
+function redactTelemetryValue(value: unknown, key = "", depth = 0): unknown {
+  if (TELEMETRY_SENSITIVE_KEY.test(key)) return "[redacted]";
+  if (depth > 5) return "[depth-limited]";
+  if (Array.isArray(value)) return value.slice(0, 50).map((item) => redactTelemetryValue(item, "", depth + 1));
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>).slice(0, 100);
+    return Object.fromEntries(entries.map(([childKey, childValue]) =>
+      [childKey, redactTelemetryValue(childValue, childKey, depth + 1)]
+    ));
+  }
+  if (typeof value === "string") return value.length > 1024 ? value.slice(0, 1024) + "[truncated]" : value;
+  return value;
+}
+
+function redactTelemetryText(value: string): string {
+  return value
+    .replace(/(bearer\\s+)[a-z0-9._~+\\/-]+=*/gi, "$1[redacted]")
+    .replace(/((?:token|authorization|cookie|secret|password|device_id|android_id|imei|oaid|gaid|idfa|user_id|email|phone)\\s*[:=]\\s*)[^&\\s,}]+/gi, "$1[redacted]");
+}
+
+async function handleLegacyTelemetryObservation(request: Request, url: URL): Promise<Response> {
+  const query = Object.fromEntries(
+    Array.from(url.searchParams.entries()).map(([key, value]) =>
+      [key, redactTelemetryValue(value, key)]
+    )
+  );
+  const headers = {
+    user_agent: request.headers.get("user-agent"),
+    accept: request.headers.get("accept"),
+    content_type: request.headers.get("content-type"),
+    content_length: request.headers.get("content-length"),
+    x_geo_ip_present: request.headers.has("x-geo-ip")
+  };
+
+  let body: unknown = null;
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    const raw = await request.clone().text();
+    if (raw) {
+      const contentType = request.headers.get("content-type") ?? "";
+      if (contentType.includes("application/json")) {
+        try {
+          body = redactTelemetryValue(JSON.parse(raw));
+        } catch {
+          body = { kind: "invalid_json", length: raw.length, preview: redactTelemetryText(raw.slice(0, 1024)) };
+        }
+      } else if (contentType.includes("application/x-www-form-urlencoded")) {
+        body = Object.fromEntries(
+          Array.from(new URLSearchParams(raw).entries()).map(([key, value]) =>
+            [key, redactTelemetryValue(value, key)]
+          )
+        );
+      } else {
+        body = { kind: "non_json", length: raw.length, preview: redactTelemetryText(raw.slice(0, 1024)) };
+      }
+    }
+  }
+
+  console.log("[legacy-gdfsnt-observation]", JSON.stringify({
+    event: "legacy_gdfsnt_request",
+    path: url.pathname,
+    method: request.method,
+    query,
+    headers,
+    body
+  }));
+
+  // Observation-only response: deliberately no remote configuration or analytics data.
+  return new Response(null, {
+    status: 204,
+    headers: { "Cache-Control": "no-store" }
+  });
+}
+
 async function handleRequest(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
@@ -61,6 +136,16 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         return withHeaders(new Response(null, { status: 403 }));
       }
       return withHeaders(new Response(null, { status: 204 }), origin, allowedOrigin);
+    }
+
+    // Temporary observation endpoints replacing the old a.gdfsnt.com host.
+    // Log a redacted request summary, then return no payload while behavior is reviewed.
+    if (url.pathname === "/config" || url.pathname === "/config/" || url.pathname === "/sa") {
+      return withHeaders(
+        await handleLegacyTelemetryObservation(request, url),
+        origin,
+        allowedOrigin
+      );
     }
 
     // Explicitly report the legacy MP3 conversion route as unsupported.
