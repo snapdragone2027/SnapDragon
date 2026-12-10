@@ -268,13 +268,58 @@ jobs:
           aapt dump badging snapdragon_signed.apk | grep -F "package: name='com.snapdragon.customer'"
           test -s snapdragon_signed.apk
 
-      - name: Upload APK build artifacts
+      - name: Publish signed APK to existing GitHub Release
         if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: snapdragon-identity-redirect-ads-apk
-          path: |
-            snapdragon/snapdragon_signed.apk
-            snapdragon/snapdragon-unsigned.apk
-          if-no-files-found: error
-          retention-days: 7
+        shell: bash
+        working-directory: snapdragon
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_PATH: snapdragon_signed.apk
+          RELEASE_TAG: v1.0
+        run: |
+          set -euo pipefail
+          test -s "$APK_PATH"
+          ASSET_NAME="snapdragon_signed-${GITHUB_SHA:0:12}-run${GITHUB_RUN_ID}-attempt${GITHUB_RUN_ATTEMPT}.apk"
+          APK_SIZE="$(stat -c '%s' "$APK_PATH")"
+          APK_SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"
+
+          RELEASE_JSON="$(gh api "repos/snapdragone2027/SnapDragon/releases/tags/$RELEASE_TAG")"
+          RELEASE_ID="$(printf '%s' "$RELEASE_JSON" | jq -r '.id')"
+          if [[ -z "$RELEASE_ID" || "$RELEASE_ID" == "null" ]]; then
+            echo "::error::Existing release tag $RELEASE_TAG was not found; refusing to create a release or tag."
+            exit 1
+          fi
+
+          EXISTING_ASSET="$(gh api "repos/snapdragone2027/SnapDragon/releases/$RELEASE_ID/assets" --paginate | jq -r --arg name "$ASSET_NAME" '.[] | select(.name == $name) | [.id, .size, (.digest // "")] | @tsv' | head -n 1)"
+          if [[ -n "$EXISTING_ASSET" ]]; then
+            EXISTING_SIZE="$(cut -f2 <<< "$EXISTING_ASSET")"
+            EXISTING_DIGEST="$(cut -f3 <<< "$EXISTING_ASSET")"
+            if [[ "$EXISTING_SIZE" != "$APK_SIZE" || ( -n "$EXISTING_DIGEST" && "$EXISTING_DIGEST" != "sha256:$APK_SHA256" ) ]]; then
+              echo "::error::An asset with this name already exists but does not match the newly signed APK. Refusing to overwrite it."
+              exit 1
+            fi
+            echo "Matching APK asset already exists; leaving it unchanged."
+          else
+            UPLOAD_URL="$(printf '%s' "$RELEASE_JSON" | jq -r '.upload_url' | sed 's/{.*$//')"
+            curl --fail-with-body --silent --show-error \
+              -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: application/vnd.android.package-archive" \
+              --data-binary @"$APK_PATH" \
+              "$UPLOAD_URL?name=$ASSET_NAME"
+          fi
+
+          VERIFIED_ASSET="$(gh api "repos/snapdragone2027/SnapDragon/releases/$RELEASE_ID/assets" --paginate | jq -e --arg name "$ASSET_NAME" --arg size "$APK_SIZE" --arg digest "sha256:$APK_SHA256" '.[] | select(.name == $name and (.size|tostring) == $size and ((.digest // $digest) == $digest))')"
+          test -n "$VERIFIED_ASSET"
+          DOWNLOAD_URL="$(printf '%s' "$VERIFIED_ASSET" | jq -r '.browser_download_url')"
+          {
+            echo "## Signed APK published"
+            echo
+            echo "- Existing release: $RELEASE_TAG (no new tag or release created)"
+            echo "- Asset: $ASSET_NAME"
+            echo "- Size: $APK_SIZE bytes"
+            echo "- SHA-256: $APK_SHA256"
+            echo "- Download: $DOWNLOAD_URL"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Verified release asset: $DOWNLOAD_URL"
