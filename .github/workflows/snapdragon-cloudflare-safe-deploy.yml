@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - rebase-new-base
     paths:
       - "cloudflare/platform/**"
       - ".github/workflows/snapdragon-cloudflare-safe-deploy.yml"
