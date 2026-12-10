@@ -80,6 +80,29 @@ jobs:
         working-directory: snapdragon
         run: apktool d -f base.apk -o apk_work
 
+      - name: Search gdfsnt and additional ad-network hosts
+        shell: bash
+        working-directory: snapdragon
+        run: |
+          set -u
+          {
+            echo "=== gdfsnt search ==="
+            grep -rln "gdfsnt" apk_work --include="*.smali" || echo "not found in smali"
+            grep -rn "gdfsnt" apk_work --include="*.smali" | head -30
+
+            echo
+            echo "=== new ad networks ==="
+            grep -rlnE "doubleclick\\.net|liftoff\\.io|mtggglobals\\.com" apk_work --include="*.smali" | sort -u || true
+          } | tee /tmp/gdfsnt-ad-network-search.txt
+
+          {
+            echo "## gdfsnt and additional ad-network search"
+            echo
+            echo '~~~text'
+            cat /tmp/gdfsnt-ad-network-search.txt
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Trace extractor chain
         shell: bash
         working-directory: snapdragon
