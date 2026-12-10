@@ -1,0 +1,135 @@
+name: SnapDragon w89 reference trace
+
+on:
+  push:
+    branches:
+      - rebase-new-base
+    paths:
+      - .github/workflows/w89-reference-trace.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout analysis workflow
+        uses: actions/checkout@v4
+        with:
+          ref: rebase-new-base
+          path: snapdragon
+
+      - name: Checkout exact base APK source
+        uses: actions/checkout@v4
+        with:
+          repository: snapdragone2027/SnapDragon-APK-Analysis
+          ref: main
+          token: ${{ secrets.APK_ANALYSIS_TOKEN }}
+          path: apk-analysis
+          persist-credentials: false
+
+      - name: Assemble and decode base APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat apk-analysis/base.apk.part0 apk-analysis/base.apk.part1 apk-analysis/base.apk.part2 > /tmp/base.apk
+          test "$(stat -c '%s' /tmp/base.apk)" = "30409307"
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          apktool d -f /tmp/base.apk -o /tmp/apk_work >/tmp/apktool-decode.log
+
+      - name: Trace w89 references, reflection, and IMA context
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          root = Path("/tmp/apk_work")
+          out = []
+          files = list(root.rglob("*.smali"))
+          target = next(iter(root.rglob("w89.smali")), None)
+          if target is None:
+              raise SystemExit("w89.smali not found")
+          lines = target.read_text(errors="replace").splitlines()
+          descriptor = next((x.split()[-1] for x in lines if x.startswith(".class ")), "")
+          out += [f"TARGET: {target}", f"DESCRIPTOR: {descriptor}", "", "=== CLASS DECLARATION AND ALL METHODS ==="]
+          out += [f"{i+1}: {line}" for i, line in enumerate(lines) if line.startswith((".class ", ".super ", ".implements ", ".field ", ".method "))]
+          for i, line in enumerate(lines):
+              if "gdfsnt" in line.lower():
+                  start = next((j for j in range(i, -1, -1) if lines[j].startswith(".method ")), i)
+                  end = next((j for j in range(i, len(lines)) if lines[j].strip()==".end method"), i)
+                  out += ["", f"=== gdfsnt context {start+1}-{end+1} ==="]
+                  out += [f"{j+1}: {lines[j]}" for j in range(start, end+1)]
+
+          out += ["", "=== ALL REFERENCES TO w89 CLASS DESCRIPTOR ==="]
+          ref_count = 0
+          for p in files:
+              src = p.read_text(errors="replace").splitlines()
+              for i, line in enumerate(src):
+                  if descriptor and descriptor in line and p != target:
+                      start = next((j for j in range(i, -1, -1) if src[j].startswith(".method ")), None)
+                      end = next((j for j in range(i+1, len(src)) if src[j].strip()==".end method"), i)
+                      out.append(f"{p}:{i+1}: {line.strip()}")
+                      if start is not None:
+                          out.append(f"  METHOD: {src[start].strip()}")
+                          out.extend(f"  {j+1}: {src[j].strip()}" for j in range(start, min(end+1, start+70)))
+                      ref_count += 1
+          out.append(f"Descriptor references found: {ref_count}")
+
+          out += ["", "=== REFLECTION / DYNAMIC LOADING REFERENCES ==="]
+          terms = ("Class;->forName", "ClassLoader;->loadClass", "getMethod(", "getDeclaredMethod",
+                   "Method;->invoke", "MethodHandles", "DexClassLoader", "PathClassLoader",
+                   "const-string", "project=default", "/config/", "/sa?")
+          dyn_count = 0
+          for p in files:
+              src = p.read_text(errors="replace").splitlines()
+              for i, line in enumerate(src):
+                  if any(t in line for t in terms) and (descriptor in line or "w89" in line.lower() or
+                      "project=default" in line or "/config/" in line or "/sa?" in line):
+                      out.append(f"{p}:{i+1}: {line.strip()}")
+                      dyn_count += 1
+          out.append(f"Targeted dynamic/reflection/string hits: {dyn_count}")
+
+          out += ["", "=== URL / CONFIG / SA LITERALS IN DECODED APK ==="]
+          url_count = 0
+          for p in root.rglob("*"):
+              if not p.is_file() or p.suffix.lower() in {".png", ".jpg", ".webp", ".arsc"}:
+                  continue
+              try:
+                  data = p.read_text(errors="replace")
+              except OSError:
+                  continue
+              for i, line in enumerate(data.splitlines()):
+                  if any(t in line.lower() for t in ("gdfsnt", "project=default", "/config/", "/sa?", "a.gdfsnt.com")):
+                      out.append(f"{p}:{i+1}: {line.strip()[:500]}")
+                      url_count += 1
+          out.append(f"Matching decoded-text lines: {url_count}")
+
+          out += ["", "=== GOOGLE IMA afm.smali DOUBLECLICK CONTEXT ==="]
+          afm = next((p for p in root.rglob("afm.smali") if "google/ads/interactivemedia" in str(p)), None)
+          if afm:
+              src = afm.read_text(errors="replace").splitlines()
+              for i, line in enumerate(src):
+                  if "doubleclick.net" in line.lower():
+                      start=max(0,i-35); end=min(len(src),i+36)
+                      out += [f"--- {afm}:{start+1}-{end} ---"]
+                      out += [f"{j+1}: {src[j]}" for j in range(start,end)]
+          else:
+              out.append("Google IMA afm.smali not found.")
+
+          report = "\n".join(out) + "\n"
+          Path("/tmp/w89-reference-trace.txt").write_text(report)
+          print(report)
+          PY
+
+          {
+            echo "## w89 descriptor and dynamic-reference trace"
+            echo
+            echo '~~~text'
+            cat /tmp/w89-reference-trace.txt
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
