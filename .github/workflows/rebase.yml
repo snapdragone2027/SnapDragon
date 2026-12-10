@@ -65,6 +65,7 @@ jobs:
           echo "APK assembly size check passed."
 
       - name: Inspect base APK resource entries before decode
+        if: false
         shell: bash
         working-directory: snapdragon
         run: |
@@ -78,7 +79,31 @@ jobs:
         working-directory: snapdragon
         run: apktool d -f base.apk -o apk_work
 
+      - name: Trace extractor chain
+        shell: bash
+        working-directory: snapdragon
+        run: |
+          set -u
+          {
+            echo "=== callers of run/compileOrThrow ==="
+            grep -rln "JavaScriptEnvironment;->run(" apk_work --include="*.smali" || echo "none"
+            grep -rln "JavaScriptEnvironment;->compileOrThrow(" apk_work --include="*.smali" || echo "none"
+
+            echo "=== td5.smali reflection check ==="
+            grep -nE "JavaScriptEnvironment|Class;->forName|Method;->invoke" apk_work/smali_classes4/o/td5.smali || echo "not found at that path"
+
+            echo "=== native libraries ==="
+            find apk_work -path "*/lib/*" -name "*.so" -exec ls -la {} \;
+          } | tee /tmp/extractor-chain-summary.txt
+          {
+            echo "## Trace extractor chain"
+            echo
+            echo '~~~text'
+            cat /tmp/extractor-chain-summary.txt
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Inspect navigation resource entry and decoded filesystem type
+        if: false
         shell: bash
         working-directory: snapdragon
         run: |
@@ -129,6 +154,7 @@ jobs:
           exit "$gate_status"
 
       - name: Inspect force-upgrade traces in decoded APK
+        if: false
         if: success()
         shell: bash
         working-directory: snapdragon
@@ -144,12 +170,14 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install Android build tools
+        if: false
         if: success()
         uses: android-actions/setup-android@v3
         with:
           packages: ""
 
       - name: Install Android SDK build-tools
+        if: false
         if: success()
         shell: bash
         run: |
@@ -158,6 +186,7 @@ jobs:
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
 
       - name: Verify Android navigation resource layout
+        if: false
         if: success()
         shell: bash
         working-directory: snapdragon
@@ -178,6 +207,7 @@ jobs:
 
 
       - name: Normalize Apktool-generated dollar-prefixed resource names
+        if: false
         if: success()
         shell: bash
         working-directory: snapdragon
@@ -225,6 +255,7 @@ jobs:
           PY
 
       - name: Compile decoded APK
+        if: false
         if: success()
         shell: bash
         working-directory: snapdragon
@@ -240,6 +271,7 @@ jobs:
           test -s snapdragon-aligned.apk
 
       - name: Sign and verify APK
+        if: false
         if: success()
         shell: bash
         working-directory: snapdragon
@@ -269,6 +301,7 @@ jobs:
           test -s snapdragon_signed.apk
 
       - name: Publish signed APK to existing GitHub Release
+        if: false
         if: success()
         shell: bash
         working-directory: snapdragon
