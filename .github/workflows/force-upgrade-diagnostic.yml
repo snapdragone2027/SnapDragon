@@ -183,7 +183,63 @@ jobs:
                           count += 1
               out.append(f"USAGES FOUND: {count}")
 
-          report = "\n".join(out) + "\n"
+          out += ["", "=== NEXT-HOP TRACE: CALLERS OF w89.S() ==="]
+          s_pattern = re.compile(r"Lo/w89;->S\\(\\)V")
+          s_calls = []
+          for path in files:
+              lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+              for i, line in enumerate(lines):
+                  if s_pattern.search(line):
+                      start = next((j for j in range(i, -1, -1) if lines[j].startswith(".method ")), None)
+                      end = next((j for j in range(i+1, len(lines)) if lines[j].strip() == ".end method"), i)
+                      s_calls.append((path, i, lines, start, end))
+          if not s_calls:
+              out.append("NO DIRECT Smali CALLERS OF w89.S() FOUND.")
+          for path, i, lines, start, end in s_calls:
+              out += ["", f"CALLER FILE: {path}:{i+1}", f"INSTRUCTION: {lines[i].strip()}"]
+              if start is not None:
+                  out.append(f"CALLER METHOD: {lines[start].strip()}")
+                  out += [f"{j+1}: {lines[j]}" for j in range(max(start, i-8), min(end+1, i+16))]
+          out.append(f"TOTAL DIRECT CALL SITES TO S(): {len(s_calls)}")
+
+          out += ["", "=== w89.S() BODY AND w89$e CALLBACK CLASS ==="]
+          for target in [p for p in files if p.name == "w89.smali"]:
+              lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
+              for i, line in enumerate(lines):
+                  if line.startswith(".method ") and re.search(r"\\bS\\(\\)V", line):
+                      end = next((j for j in range(i+1, len(lines)) if lines[j].strip() == ".end method"), i)
+                      out += [f"METHOD BODY: {line.strip()}"]
+                      out += [f"{j+1}: {lines[j]}" for j in range(i, min(end+1, i+180))]
+          for target in [p for p in files if p.name == "w89$e.smali"]:
+              out += [f"CALLBACK FILE: {target}"]
+              lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
+              out += [f"{i+1}: {line}" for i, line in enumerate(lines[:220])]
+
+          out += ["", "=== FORCE-UPGRADE LAYOUT AND FACTORY TRACE ==="]
+          for rel in ("res/layout/activity_force_upgrade.xml", "res/layout/upgrade_dialog.xml"):
+              target = root / rel
+              if target.exists():
+                  out.append(f"RESOURCE FILE: {target}")
+                  out += target.read_text(encoding="utf-8", errors="replace").splitlines()[:180]
+          v6files = [p for p in files if p.name == "v6.smali"]
+          for target in v6files:
+              lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
+              for i, line in enumerate(lines):
+                  if line.startswith(".method ") and " d(" in line and "LayoutInflater;" in line:
+                      end = next((j for j in range(i+1, len(lines)) if lines[j].strip() == ".end method"), i)
+                      out += [f"FACTORY METHOD: {line.strip()}"]
+                      out += [f"{j+1}: {lines[j]}" for j in range(i, min(end+1, i+150))]
+          v6_call = re.compile(r"Lo/v6;->d\\(")
+          for path in files:
+              lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+              for i, line in enumerate(lines):
+                  if v6_call.search(line):
+                      start = next((j for j in range(i, -1, -1) if lines[j].startswith(".method ")), None)
+                      out.append(f"v6.d CALLER: {path}:{i+1}: {line.strip()}")
+                      if start is not None:
+                          out.append(f"  ENCLOSING METHOD: {lines[start].strip()}")
+
+          report = "\\n".join(out) + "\\n"
           Path("/tmp/force-upgrade-gdfsnt-diagnostic.txt").write_text(report, encoding="utf-8")
           print(report)
           PY
