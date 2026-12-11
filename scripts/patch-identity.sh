@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Identity layer only: package namespace + visible app label.
 set -euo pipefail
-WORK="${1:-apk_work}"
+WORK="$1"
+if [[ -z "$WORK" ]]; then WORK="apk_work"; fi
 MANIFEST="$WORK/AndroidManifest.xml"
 [[ -f "$MANIFEST" ]] || { echo "ERROR: missing $MANIFEST"; exit 1; }
 
@@ -15,7 +16,7 @@ source = manifest.read_text(encoding="utf-8")
 source = source.replace('package="com.snaptube.premium"', 'package="com.snapdragon.customer"')
 
 # Keep the application label resource-backed so every locale uses app_name.
-application = re.search(r'<application\\b[^>]*>', source, flags=re.S)
+application = re.search(r'<application\b[^>]*>', source, flags=re.S)
 if not application:
     raise SystemExit("ERROR: <application> element not found")
 tag = application.group(0)
@@ -27,7 +28,7 @@ source = source[:application.start()] + tag + source[application.end():]
 
 # The launcher entry in this base is an activity-alias (MainExploreAlias).
 # Normalize labels on every MAIN + LAUNCHER activity/activity-alias to app_name.
-element_pattern = re.compile(r'<(activity|activity-alias)\\b[^>]*>.*?</\\1>', re.S)
+element_pattern = re.compile(r'<(activity|activity-alias)\b[^>]*>.*?</\1>', re.S)
 launcher_count = 0
 def normalize_launcher(match):
     global launcher_count
@@ -53,7 +54,7 @@ print(f"Normalized application label and {launcher_count} launcher component(s) 
 resource_files = sorted((root / "res").glob("values*/strings.xml"))
 if not resource_files:
     raise SystemExit("ERROR: no res/values*/strings.xml files found after APK decode")
-definition = re.compile(r'(<string\\b(?=[^>]*\\bname=["\\']app_name["\\'])[^>]*>).*?(</string>)', re.S)
+definition = re.compile(r'(<string\b(?=[^>]*\bname=["\']app_name["\'])[^>]*>).*?(</string>)', re.S)
 updated = 0
 for path in resource_files:
     text = path.read_text(encoding="utf-8")
@@ -70,7 +71,7 @@ PY
 # Rewrite all textual package references in Smali/XML.
 while IFS= read -r -d '' file; do
   sed -i \
-    -e 's/com\\.snaptube\\.premium/com.snapdragon.customer/g' \
+    -e 's/com\.snaptube\.premium/com.snapdragon.customer/g' \
     -e 's#com/snaptube/premium#com/snapdragon/customer#g' "$file"
 done < <(find "$WORK" -type f \( -name '*.smali' -o -name '*.xml' \) -print0)
 
