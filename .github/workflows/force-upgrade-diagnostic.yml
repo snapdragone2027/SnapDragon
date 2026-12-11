@@ -184,12 +184,12 @@ jobs:
               out.append(f"USAGES FOUND: {count}")
 
           out += ["", "=== NEXT-HOP TRACE: CALLERS OF w89.S() ==="]
-          s_pattern = re.compile(r"Lo/w89;->S\\(\\)V")
+          s_pattern = "Lo/w89;->S()V"
           s_calls = []
           for path in files:
               lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
               for i, line in enumerate(lines):
-                  if s_pattern.search(line):
+                  if s_pattern in line:
                       start = next((j for j in range(i, -1, -1) if lines[j].startswith(".method ")), None)
                       end = next((j for j in range(i+1, len(lines)) if lines[j].strip() == ".end method"), i)
                       s_calls.append((path, i, lines, start, end))
@@ -206,7 +206,7 @@ jobs:
           for target in [p for p in files if p.name == "w89.smali"]:
               lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
               for i, line in enumerate(lines):
-                  if line.startswith(".method ") and re.search(r"\\bS\\(\\)V", line):
+                  if line.startswith(".method ") and " S()V" in line:
                       end = next((j for j in range(i+1, len(lines)) if lines[j].strip() == ".end method"), i)
                       out += [f"METHOD BODY: {line.strip()}"]
                       out += [f"{j+1}: {lines[j]}" for j in range(i, min(end+1, i+180))]
@@ -229,11 +229,11 @@ jobs:
                       end = next((j for j in range(i+1, len(lines)) if lines[j].strip() == ".end method"), i)
                       out += [f"FACTORY METHOD: {line.strip()}"]
                       out += [f"{j+1}: {lines[j]}" for j in range(i, min(end+1, i+150))]
-          v6_call = re.compile(r"Lo/v6;->d\\(")
+          v6_call = "Lo/v6;->d("
           for path in files:
               lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
               for i, line in enumerate(lines):
-                  if v6_call.search(line):
+                  if v6_call in line:
                       start = next((j for j in range(i, -1, -1) if lines[j].startswith(".method ")), None)
                       out.append(f"v6.d CALLER: {path}:{i+1}: {line.strip()}")
                       if start is not None:
