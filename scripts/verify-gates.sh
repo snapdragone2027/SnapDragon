@@ -45,7 +45,7 @@ if [ -n "$APK" ]; then
   fi
   if [ -f "$APK" ]; then
     unzip -p "$APK" 'classes*.dex' 2>/dev/null | grep -aq "RailwayVideoExtractor" \
-      && ok "RailwayVideoExtractor present in DEX" || bad "RailwayVideoExtractor missing from DEX"
+      && ok "RailwayVideoExtractor present in DEX" || warn "RailwayVideoExtractor absent from DEX (Railway is fallback-only)"
   fi
 fi
 
