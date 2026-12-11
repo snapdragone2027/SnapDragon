@@ -137,7 +137,7 @@ jobs:
           out.append("NOTE: This scan proves direct Smali invoke references only; reflection, JNI, generated dispatch, or runtime-loaded code require separate tracing.")
 
           out += ["", "=== CALLERS OF w89.H() ==="]
-          h_pattern = re.compile(r"Lo/w89;->H\\(\\)V")
+          h_pattern = re.compile(r"Lo/w89;->H\(\)V")
           h_calls = []
           for path in files:
               lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -162,8 +162,8 @@ jobs:
               lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
               for line in lines:
                   for name in resource_names:
-                      if re.search(r"\\b" + re.escape(name) + r"\\b", line):
-                          m = re.search(r"=\\s*(0x[0-9a-fA-F]+)", line)
+                      if re.search(r"\b" + re.escape(name) + r"\b", line):
+                          m = re.search(r"=\s*(0x[0-9a-fA-F]+)", line)
                           if m:
                               resource_ids[name] = m.group(1)
                               out.append(f"RESOURCE SYMBOL: {path}: {line.strip()}")
