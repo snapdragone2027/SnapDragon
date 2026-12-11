@@ -120,7 +120,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
 
     // Temporary observation endpoints replacing the old a.gdfsnt.com host.
     // Log a redacted request summary, then return no payload while behavior is reviewed.
-    if (url.pathname === "/config" || url.pathname === "/config/" || url.pathname === "/sa") {
+    if (url.pathname === "/config/" || url.pathname === "/sa") {
       return withHeaders(
         await handleLegacyTelemetryObservation(request, url),
         origin,
