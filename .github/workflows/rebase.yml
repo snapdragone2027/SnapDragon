@@ -592,6 +592,13 @@ jobs:
           zipalign -p -f 4 snapdragon-unsigned.apk snapdragon-aligned.apk
           test -s snapdragon-aligned.apk
 
+      - name: Verify compiled APK label and project gates
+        shell: bash
+        working-directory: snapdragon
+        run: |
+          set -euo pipefail
+          bash scripts/verify-gates.sh apk_work snapdragon-unsigned.apk
+
       - name: Sign and verify APK
 
         shell: bash
@@ -618,71 +625,20 @@ jobs:
             --out snapdragon_signed.apk \
             snapdragon-aligned.apk
           apksigner verify --verbose --print-certs snapdragon_signed.apk
-          aapt dump badging snapdragon_signed.apk | grep -F "package: name='com.snapdragon.customer'"
           test -s snapdragon_signed.apk
+          aapt dump badging snapdragon_signed.apk | tee customer-badging.txt
+          grep -F "package: name='com.snapdragon.customer'" customer-badging.txt
+          grep -F "application-label:'SnapDragon'" customer-badging.txt
 
-      - name: Create draft release and upload signed APK
-        shell: bash
-        working-directory: snapdragon
-        env:
-          GH_TOKEN: ${{ github.token }}
-          APK_PATH: snapdragon_signed.apk
-          RELEASE_TAG: test-build-gdfsnt
-        run: |
-          set -euo pipefail
-          test -s "$APK_PATH"
-          ASSET_NAME="snapdragon_signed.apk"
-          APK_SIZE="$(stat -c '%s' "$APK_PATH")"
-          APK_SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"
-
-          if ! RELEASE_JSON="$(gh api "repos/snapdragone2027/SnapDragon/releases/tags/$RELEASE_TAG" 2>/dev/null)"; then
-            RELEASE_JSON="$(gh api --method POST "repos/snapdragone2027/SnapDragon/releases" \
-              -f tag_name="$RELEASE_TAG" \
-              -f target_commitish="$GITHUB_SHA" \
-              -f name="SnapDragon $RELEASE_TAG" \
-              -F draft=true \
-              -f body="Signed SnapDragon APK build. Build commit: $GITHUB_SHA. APK SHA-256: $APK_SHA256.")"
-          fi
-          RELEASE_ID="$(printf '%s' "$RELEASE_JSON" | jq -r '.id')"
-          RELEASE_DRAFT="$(printf '%s' "$RELEASE_JSON" | jq -r '.draft')"
-          if [[ -z "$RELEASE_ID" || "$RELEASE_ID" == "null" || "$RELEASE_DRAFT" != "true" ]]; then
-            echo "::error::Release $RELEASE_TAG is missing or is not a draft; refusing to upload."
-            exit 1
-          fi
-
-          EXISTING_ASSET="$(gh api "repos/snapdragone2027/SnapDragon/releases/$RELEASE_ID/assets" --paginate | jq -r --arg name "$ASSET_NAME" '.[] | select(.name == $name) | [.id, .size, (.digest // "")] | @tsv' | head -n 1)"
-          if [[ -n "$EXISTING_ASSET" ]]; then
-            EXISTING_SIZE="$(cut -f2 <<< "$EXISTING_ASSET")"
-            EXISTING_DIGEST="$(cut -f3 <<< "$EXISTING_ASSET")"
-            if [[ "$EXISTING_SIZE" != "$APK_SIZE" || ( -n "$EXISTING_DIGEST" && "$EXISTING_DIGEST" != "sha256:$APK_SHA256" ) ]]; then
-              echo "::error::An asset named $ASSET_NAME already exists but does not match this APK. Refusing to overwrite it."
-              exit 1
-            fi
-            echo "Matching APK asset already exists; leaving it unchanged."
-          else
-            UPLOAD_URL="$(printf '%s' "$RELEASE_JSON" | jq -r '.upload_url' | sed 's/{.*$//')"
-            curl --fail-with-body --silent --show-error \
-              -X POST \
-              -H "Authorization: Bearer $GH_TOKEN" \
-              -H "Accept: application/vnd.github+json" \
-              -H "Content-Type: application/vnd.android.package-archive" \
-              --data-binary @"$APK_PATH" \
-              "$UPLOAD_URL?name=$ASSET_NAME"
-          fi
-
-          VERIFIED_ASSET="$(gh api "repos/snapdragone2027/SnapDragon/releases/$RELEASE_ID/assets" --paginate | jq -e --arg name "$ASSET_NAME" --arg size "$APK_SIZE" --arg digest "sha256:$APK_SHA256" '.[] | select(.name == $name and (.size|tostring) == $size and ((.digest // $digest) == $digest))')"
-          test -n "$VERIFIED_ASSET"
-          DOWNLOAD_URL="$(printf '%s' "$VERIFIED_ASSET" | jq -r '.browser_download_url')"
-          {
-            echo "## Signed APK published"
-            echo
-            echo "- Draft release: $RELEASE_TAG"
-            echo "- Asset: $ASSET_NAME"
-            echo "- Size: $APK_SIZE bytes"
-            echo "- SHA-256: $APK_SHA256"
-            echo "- Download: $DOWNLOAD_URL"
-          } >> "$GITHUB_STEP_SUMMARY"
-          echo "Verified draft release asset: $DOWNLOAD_URL"
+      - name: Upload signed APK as validation artifact (Publish=false)
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-signed-validation-${{ github.run_number }}
+          path: |
+            snapdragon/snapdragon_signed.apk
+            snapdragon/customer-badging.txt
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Typecheck Worker observation routes
         uses: actions/setup-node@v4
