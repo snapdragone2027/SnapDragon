@@ -8,6 +8,7 @@ on:
       - rebase-new-base
     paths:
       - .github/workflows/rebase.yml
+      - scripts/patch-identity.sh
   workflow_dispatch:
 
 permissions:
