@@ -684,7 +684,7 @@ jobs:
           grep -F "application-label:'SnapDragon'" customer-badging.txt
 
       - name: Typecheck Worker observation routes
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
