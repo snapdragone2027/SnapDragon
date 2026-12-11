@@ -43,10 +43,6 @@ if [ -n "$APK" ]; then
     aapt dump badging "$APK" | grep -q "application-label:'SnapDragon'" \
       && ok "app label is SnapDragon" || bad "app label is not SnapDragon"
   fi
-  if [ -f "$APK" ]; then
-    unzip -p "$APK" 'classes*.dex' 2>/dev/null | grep -aq "RailwayVideoExtractor" \
-      && ok "RailwayVideoExtractor present in DEX" || warn "RailwayVideoExtractor absent from DEX (Railway is fallback-only)"
-  fi
 fi
 
 [ "$FAIL" -eq 0 ] && echo "ALL GATES PASSED" || echo "GATES FAILED"
