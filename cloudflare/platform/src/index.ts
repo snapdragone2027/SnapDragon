@@ -51,71 +51,54 @@ function withHeaders(response: Response, origin?: string, allowedOrigin?: string
 }
 
 const TELEMETRY_SENSITIVE_KEY = /(token|authorization|cookie|secret|password|device|android.?id|imei|oaid|gaid|idfa|user.?id|account|email|phone)/i;
-
-function redactTelemetryValue(value: unknown, key = "", depth = 0): unknown {
-  if (TELEMETRY_SENSITIVE_KEY.test(key)) return "[redacted]";
-  if (depth > 5) return "[depth-limited]";
-  if (Array.isArray(value)) return value.slice(0, 50).map((item) => redactTelemetryValue(item, "", depth + 1));
-  if (value && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>).slice(0, 100);
-    return Object.fromEntries(entries.map(([childKey, childValue]) =>
-      [childKey, redactTelemetryValue(childValue, childKey, depth + 1)]
-    ));
-  }
-  if (typeof value === "string") return value.length > 1024 ? value.slice(0, 1024) + "[truncated]" : value;
-  return value;
-}
+const TELEMETRY_SAFE_QUERY_KEYS = new Set(["project", "version", "platform", "source", "type", "lang"]);
 
 function redactTelemetryText(value: string): string {
   return value
-    .replace(/(bearer\s+)[a-z0-9._~+\/-]+=*/gi, "$1[redacted]")
-    .replace(/((?:token|authorization|cookie|secret|password|device_id|android_id|imei|oaid|gaid|idfa|user_id|email|phone)\s*[:=]\s*)[^&\s,}]+/gi, "$1[redacted]");
+    .replace(/(bearer\\s+)[a-z0-9._~+\\/-]+=*/gi, "$1[redacted]")
+    .replace(/((?:token|authorization|cookie|secret|password|device_id|android_id|imei|oaid|gaid|idfa|user_id|account_id|email|phone)\\s*[:=]\\s*)[^&\\s,}]+/gi, "$1[redacted]")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[redacted-email]")
+    .replace(/(?<!\\d)(?:\\+?\\d[\\d .()/-]{7,}\\d)(?!\\d)/g, "[redacted-phone]");
 }
 
 async function handleLegacyTelemetryObservation(request: Request, url: URL): Promise<Response> {
+  // Only retain values from a small, non-identifying allowlist. All other query
+  // values are redacted because their contents are not known in advance.
   const query = Object.fromEntries(
-    Array.from(url.searchParams.entries()).map(([key, value]) =>
-      [key, redactTelemetryValue(value, key)]
-    )
+    Array.from(url.searchParams.entries()).map(([key, value]) => [
+      key,
+      TELEMETRY_SENSITIVE_KEY.test(key) || !TELEMETRY_SAFE_QUERY_KEYS.has(key.toLowerCase())
+        ? "[redacted]"
+        : redactTelemetryText(value).slice(0, 128)
+    ])
   );
+
   const headers = {
-    user_agent: request.headers.get("user-agent"),
-    accept: request.headers.get("accept"),
-    content_type: request.headers.get("content-type"),
+    accept: request.headers.get("accept")?.slice(0, 128) ?? null,
+    content_type: request.headers.get("content-type")?.split(";")[0].slice(0, 80) ?? null,
     content_length: request.headers.get("content-length"),
+    user_agent_present: request.headers.has("user-agent"),
     x_geo_ip_present: request.headers.has("x-geo-ip")
   };
 
-  let body: unknown = null;
+  // Record only the byte count. Never read, parse, preview, or log body contents.
+  let bodySizeBytes = 0;
   if (request.method !== "GET" && request.method !== "HEAD") {
-    const raw = await request.clone().text();
-    if (raw) {
-      const contentType = request.headers.get("content-type") ?? "";
-      if (contentType.includes("application/json")) {
-        try {
-          body = redactTelemetryValue(JSON.parse(raw));
-        } catch {
-          body = { kind: "invalid_json", length: raw.length, preview: redactTelemetryText(raw.slice(0, 1024)) };
-        }
-      } else if (contentType.includes("application/x-www-form-urlencoded")) {
-        body = Object.fromEntries(
-          Array.from(new URLSearchParams(raw).entries()).map(([key, value]) =>
-            [key, redactTelemetryValue(value, key)]
-          )
-        );
-      } else {
-        body = { kind: "non_json", length: raw.length, preview: redactTelemetryText(raw.slice(0, 1024)) };
-      }
+    const declaredLength = request.headers.get("content-length");
+    if (declaredLength && /^\\d+$/.test(declaredLength)) {
+      bodySizeBytes = Number(declaredLength);
+    } else if (request.body) {
+      bodySizeBytes = (await request.clone().arrayBuffer()).byteLength;
     }
   }
 
   console.log("[legacy-gdfsnt-observation]", JSON.stringify({
     event: "legacy_gdfsnt_request",
-    path: url.pathname,
     method: request.method,
+    path: url.pathname,
     query,
     headers,
-    body
+    body_size_bytes: bodySizeBytes
   }));
 
   // Observation-only response: deliberately no remote configuration or analytics data.
