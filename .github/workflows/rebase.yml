@@ -693,3 +693,6 @@ jobs:
           grep -q 'url.pathname === "/sa"' src/index.ts
           grep -q 'status: 204' src/index.ts
           grep -q 'legacy_gdfsnt_request' src/index.ts
+          grep -q 'body_size_bytes' src/index.ts
+          grep -q 'TELEMETRY_SAFE_QUERY_KEYS' src/index.ts
+          ! grep -q 'request.clone().text()' src/index.ts
