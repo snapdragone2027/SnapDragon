@@ -683,16 +683,6 @@ jobs:
           grep -F "package: name='com.snapdragon.customer'" customer-badging.txt
           grep -F "application-label:'SnapDragon'" customer-badging.txt
 
-      - name: Upload signed APK as validation artifact (Publish=false)
-        uses: actions/upload-artifact@v4
-        with:
-          name: snapdragon-signed-validation-${{ github.run_number }}
-          path: |
-            snapdragon/snapdragon_signed.apk
-            snapdragon/customer-badging.txt
-          if-no-files-found: error
-          retention-days: 7
-
       - name: Typecheck Worker observation routes
         uses: actions/setup-node@v4
         with:
@@ -712,3 +702,40 @@ jobs:
           grep -q 'body_size_bytes' src/index.ts
           grep -q 'TELEMETRY_SAFE_QUERY_KEYS' src/index.ts
           ! grep -q 'request.clone().text()' src/index.ts
+
+      - name: Verify signed APK and calculate checksum
+        shell: bash
+        working-directory: snapdragon
+        run: |
+          set -euo pipefail
+          test -s snapdragon_signed.apk
+          test -s customer-badging.txt
+          apksigner verify --verbose snapdragon_signed.apk
+          aapt dump badging snapdragon_signed.apk | grep -F "package: name='com.snapdragon.customer'"
+          sha256sum snapdragon_signed.apk | tee snapdragon_signed.apk.sha256
+          {
+            echo "## Signed customer APK"
+            echo
+            echo '~~~text'
+            cat snapdragon_signed.apk.sha256
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save signed APK to a GitHub Draft Release (not published)
+        shell: bash
+        working-directory: snapdragon
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="validation-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" \
+            snapdragon_signed.apk \
+            customer-badging.txt \
+            snapdragon_signed.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --target "$GITHUB_SHA" \
+            --title "SnapDragon validation build ${GITHUB_RUN_NUMBER}" \
+            --notes "Automated validation build. Draft only; not published to customers.\n\nCommit: ${GITHUB_SHA}\nWorkflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,tagName,url,assets
