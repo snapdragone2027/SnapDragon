@@ -8,7 +8,13 @@ on:
       - rebase-new-base
     paths:
       - .github/workflows/rebase.yml
+      - .github/workflows/customer-apk-release.yml
+      - .github/workflows/snapdragon-customer-worker-deploy.yml
+      - cloudflare/platform/src/**
+      - patch.sh
       - scripts/patch-identity.sh
+      - scripts/verify-gates.sh
+      - PROJECT_STATE.md
   workflow_dispatch:
 
 permissions:
@@ -463,6 +469,52 @@ jobs:
         shell: bash
         working-directory: snapdragon
         run: bash scripts/patch-ads.sh apk_work
+
+      - name: Verify native SnapTube extraction and download pipeline
+        shell: bash
+        working-directory: snapdragon
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("apk_work")
+          download = list(root.glob("smali*/o/fvb.smali"))
+          callbacks = list(root.glob("smali*/o/ik0.smali"))
+          extractors = list(root.glob("smali*/**/BaseVideoUrlExtractor.smali"))
+          bridges = list(root.glob("smali*/com/snaptubeapp/videoextractor/jsbridge/JavaScriptEnvironment.smali"))
+          td5 = list(root.glob("smali*/o/td5.smali"))
+          for label, items in (
+              ("o/fvb.smali", download),
+              ("o/ik0.smali", callbacks),
+              ("BaseVideoUrlExtractor.smali", extractors),
+              ("JavaScriptEnvironment.smali", bridges),
+              ("o/td5.smali", td5),
+          ):
+              if len(items) != 1:
+                  raise SystemExit(f"Expected exactly one {label}; found {len(items)}")
+          handler = download[0].read_text(encoding="utf-8")
+          callback = callbacks[0].read_text(encoding="utf-8")
+          extractor = extractors[0].read_text(encoding="utf-8")
+          bridge = bridges[0].read_text(encoding="utf-8")
+          reflection = td5[0].read_text(encoding="utf-8")
+          if ".method public static x1(" not in handler or "Lcom/phoenix/download/DownloadRequest;" not in handler:
+              raise SystemExit("Original selected-format DownloadRequest handler o/fvb.x1() is missing")
+          if "proxyDownloadUrlIfAvailable" in handler:
+              raise SystemExit("Old proxy URL rewrite is still attached to o/fvb.x1()")
+          if "extractVideoInfoJson" in callback or "NATIVE_RAILWAY_FALLBACK" in callback:
+              raise SystemExit("Native extraction callback contains an old server extractor hook")
+          if "extractVideoInfoJson" in extractor or "NATIVE_RAILWAY_FALLBACK" in extractor:
+              raise SystemExit("BaseVideoUrlExtractor is not the untouched on-device implementation")
+          if "compileOrThrow" not in bridge or "run(" not in bridge:
+              raise SystemExit("JavaScriptEnvironment does not expose the original execution bridge")
+          if "JavaScriptEnvironment" not in reflection or "Method;->invoke" not in reflection:
+              raise SystemExit("o/td5 reflection bridge to JavaScriptEnvironment is missing")
+          for path in root.glob("smali*/**/*.smali"):
+              source = path.read_text(encoding="utf-8", errors="replace")
+              if "RailwayVideoExtractor" in source or "proxyDownloadUrlIfAvailable" in source:
+                  raise SystemExit(f"Old Railway download code remains in {path}")
+          print("PASS: native extractor, JavaScript bridge, selected Format handler, and DownloadRequest pipeline are retained; no Railway relay is injected.")
+          PY
 
       - name: Run verification gates and publish full output to step summary
         shell: bash
