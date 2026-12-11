@@ -621,25 +621,32 @@ jobs:
           aapt dump badging snapdragon_signed.apk | grep -F "package: name='com.snapdragon.customer'"
           test -s snapdragon_signed.apk
 
-      - name: Publish signed APK to existing GitHub Release
-        if: false
+      - name: Create draft release and upload signed APK
         shell: bash
         working-directory: snapdragon
         env:
           GH_TOKEN: ${{ github.token }}
           APK_PATH: snapdragon_signed.apk
-          RELEASE_TAG: v1.0
+          RELEASE_TAG: test-build-gdfsnt
         run: |
           set -euo pipefail
           test -s "$APK_PATH"
-          ASSET_NAME="snapdragon_signed-${GITHUB_SHA:0:12}-run${GITHUB_RUN_ID}-attempt${GITHUB_RUN_ATTEMPT}.apk"
+          ASSET_NAME="snapdragon_signed.apk"
           APK_SIZE="$(stat -c '%s' "$APK_PATH")"
           APK_SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"
 
-          RELEASE_JSON="$(gh api "repos/snapdragone2027/SnapDragon/releases/tags/$RELEASE_TAG")"
+          if ! RELEASE_JSON="$(gh api "repos/snapdragone2027/SnapDragon/releases/tags/$RELEASE_TAG" 2>/dev/null)"; then
+            RELEASE_JSON="$(gh api --method POST "repos/snapdragone2027/SnapDragon/releases" \
+              -f tag_name="$RELEASE_TAG" \
+              -f target_commitish="$GITHUB_SHA" \
+              -f name="SnapDragon $RELEASE_TAG" \
+              -F draft=true \
+              -f body="Signed SnapDragon APK build. Build commit: $GITHUB_SHA. APK SHA-256: $APK_SHA256.")"
+          fi
           RELEASE_ID="$(printf '%s' "$RELEASE_JSON" | jq -r '.id')"
-          if [[ -z "$RELEASE_ID" || "$RELEASE_ID" == "null" ]]; then
-            echo "::error::Existing release tag $RELEASE_TAG was not found; refusing to create a release or tag."
+          RELEASE_DRAFT="$(printf '%s' "$RELEASE_JSON" | jq -r '.draft')"
+          if [[ -z "$RELEASE_ID" || "$RELEASE_ID" == "null" || "$RELEASE_DRAFT" != "true" ]]; then
+            echo "::error::Release $RELEASE_TAG is missing or is not a draft; refusing to upload."
             exit 1
           fi
 
@@ -648,7 +655,7 @@ jobs:
             EXISTING_SIZE="$(cut -f2 <<< "$EXISTING_ASSET")"
             EXISTING_DIGEST="$(cut -f3 <<< "$EXISTING_ASSET")"
             if [[ "$EXISTING_SIZE" != "$APK_SIZE" || ( -n "$EXISTING_DIGEST" && "$EXISTING_DIGEST" != "sha256:$APK_SHA256" ) ]]; then
-              echo "::error::An asset with this name already exists but does not match the newly signed APK. Refusing to overwrite it."
+              echo "::error::An asset named $ASSET_NAME already exists but does not match this APK. Refusing to overwrite it."
               exit 1
             fi
             echo "Matching APK asset already exists; leaving it unchanged."
@@ -669,13 +676,13 @@ jobs:
           {
             echo "## Signed APK published"
             echo
-            echo "- Existing release: $RELEASE_TAG (no new tag or release created)"
+            echo "- Draft release: $RELEASE_TAG"
             echo "- Asset: $ASSET_NAME"
             echo "- Size: $APK_SIZE bytes"
             echo "- SHA-256: $APK_SHA256"
             echo "- Download: $DOWNLOAD_URL"
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "Verified release asset: $DOWNLOAD_URL"
+          echo "Verified draft release asset: $DOWNLOAD_URL"
 
       - name: Typecheck Worker observation routes
         uses: actions/setup-node@v4
