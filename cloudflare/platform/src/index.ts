@@ -1,7 +1,6 @@
 import { handleAdminAuth } from "./admin-auth";
 import { handleAdminSecurity } from "./admin-security";
 import { handleAds } from "./ads";
-import { handleVideoProxy } from "./video-proxy";
 import { handleAdminContent } from "./admin-content";
 
 export interface Env {
@@ -15,8 +14,6 @@ export interface Env {
   CUSTOMER_CONFIG_VERSION?: string;
   ADMIN_MFA_ENCRYPTION_KEY?: string;
   ADMIN_API_ENABLED?: string;
-  EXTRACTOR_API_KEY?: string;
-  EXTRACTOR_URL?: string;
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -166,7 +163,6 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           release: "/api/app/release",
           ads: "/api/app/ads",
           notifications: "/api/app/notifications",
-          video_download_url: "/api/app/video/download-url"
         },
         ads: appAds,
         settings: {
@@ -183,8 +179,6 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           push_notifications: false,
           remote_ads: true,
           notifications: true,
-          video_extraction: false,
-          video_stream_proxy: true,
           ad_impression_tracking: true,
           ad_click_tracking: true
         }
@@ -292,9 +286,6 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         return withHeaders(Response.json({ status: "unavailable" }, { status: 503 }), origin, allowedOrigin);
       }
     }
-
-    const videoResponse = await handleVideoProxy(request, env, url);
-    if (videoResponse) return withHeaders(videoResponse, origin, allowedOrigin);
 
     const adsResponse = await handleAds(request, env, url.pathname, env.ADMIN_API_ENABLED === "true");
     if (adsResponse) return withHeaders(adsResponse, origin, allowedOrigin);

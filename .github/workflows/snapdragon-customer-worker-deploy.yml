@@ -49,7 +49,7 @@ jobs:
         run: npx wrangler deploy --dry-run --config wrangler.customer.toml
       - name: Deploy SnapDragon customer Worker
         run: npx wrangler deploy --config wrangler.customer.toml
-      - name: Verify customer Worker and video proxy guards
+      - name: Verify customer Worker and Admin-owned ads
         shell: bash
         run: |
           set -euo pipefail
@@ -64,7 +64,7 @@ jobs:
           }
           check "/health" "200"
           config="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/api/app/config")"
-          echo "$config" | jq -e '.endpoints.video_download_url == "/api/app/video/download-url" and .capabilities.video_extraction == false and .capabilities.video_stream_proxy == true' >/dev/null
+          echo "$config" | jq -e '.app == "SnapDragon" and .package_name == "com.snapdragon.customer"' >/dev/null
           ads="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/api/app/ads")"
           echo "$ads" | jq -e '.status == "ok" and (.ads | type == "array") and all(.ads[]; .source_type == "first_party")' >/dev/null
           echo "Public ad feed contains only first-party SnapDragon campaigns."
@@ -95,7 +95,7 @@ jobs:
           config_ads="$(printf '%s' "$config" | jq -c '.ads')"
           printf '%s' "$config_ads" | jq -e 'type == "array" and all(.[]; .source_type == "first_party")' >/dev/null
           echo "Customer bootstrap contains only first-party SnapDragon campaigns."
-          echo "Customer config advertises on-device extraction and the non-IP-bound direct-media relay only."
+          echo "Customer config serves app settings and Admin-managed ads; video downloads stay on-device."
           release="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/api/app/release")"
           version="$(printf '%s' "$release" | jq -er '.version | select(test("^v[0-9]+$"))')"
           apk_url="$(printf '%s' "$release" | jq -er '.apk_url | select(startswith("https://github.com/xo6000/SnapDragon-Releases/releases/download/"))')"
@@ -106,41 +106,3 @@ jobs:
           echo "$update_page" | grep -Fq "$version"
           echo "$update_page" | grep -Fq 'snapdragon_signed.apk'
           echo "All customer update routes return the same current D1-managed signed release."
-          check "/api/app/video/extract?id=bad" "400"
-          check "/api/app/video/download?id=bad&quality=720p" "400"
-          check "/api/app/video/audio?id=bad" "400"
-          check "/api/app/video/download-url" "400"
-          youtube_page="https://www.youtube.com/watch?v=jNQXAC9IVRw"
-          body="$(mktemp)"
-          status="$(curl --connect-timeout 15 --max-time 30 -sS -o "$body" -w '%{http_code}' --get --data-urlencode "url=$youtube_page" "$BASE/api/app/video/download-url")"
-          test "$status" = "400"
-          jq -e '.error == "direct_media_url_required"' "$body" >/dev/null
-          rm -f "$body"
-          echo "Direct URL relay rejects YouTube page URLs; only the app's resolved media URL is accepted."
-          client_bound_url="https://rr1---sn-q4fl6n7e.googlevideo.com/videoplayback?ip=203.0.113.1"
-          body="$(mktemp)"
-          status="$(curl --connect-timeout 15 --max-time 30 -sS -o "$body" -w '%{http_code}' --get --data-urlencode "url=$client_bound_url" "$BASE/api/app/video/download-url")"
-          test "$status" = "400"
-          jq -e '.error == "direct_media_url_required"' "$body" >/dev/null
-          rm -f "$body"
-          echo "Worker rejects IP-bound Googlevideo media URLs before any Railway request."
-          for youtube_api_host in youtubei.googleapis.com youtube.googleapis.com; do
-            youtube_api_url="https://${youtube_api_host}/youtubei/v1/player"
-            body="$(mktemp)"
-            status="$(curl --connect-timeout 15 --max-time 30 -sS -o "$body" -w '%{http_code}' --get --data-urlencode "url=$youtube_api_url" "$BASE/api/app/video/download-url")"
-            test "$status" = "400"
-            jq -e '.error == "direct_media_url_required"' "$body" >/dev/null
-            rm -f "$body"
-            echo "Worker rejects YouTube API host: $youtube_api_host"
-          done
-          relay_headers="$(mktemp)"
-          relay_body="$(mktemp)"
-          relay_status="$(curl --connect-timeout 15 --max-time 120 -sS -D "$relay_headers" -H "Range: bytes=0-0" -o "$relay_body" -w '%{http_code}' --get --data-urlencode "url=https://loremfile.dev/mp4/sample.mp4" "$BASE/api/app/video/download-url")"
-          case "$relay_status" in
-            200|206) ;;
-            *) cat "$relay_body"; rm -f "$relay_headers" "$relay_body"; echo "::error::Direct media relay returned HTTP $relay_status"; exit 1 ;;
-          esac
-          grep -Eiq '^content-type: *(video/|application/(octet-stream|mp4))' "$relay_headers"
-          test -s "$relay_body"
-          echo "Generic non-IP-bound MP4 relay passed: HTTP $relay_status."
-          rm -f "$relay_headers" "$relay_body"
