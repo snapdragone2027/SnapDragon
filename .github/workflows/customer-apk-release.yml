@@ -25,16 +25,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Verify customer relay and ad integration invariants
+      - name: Verify customer ads integration invariants
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
           import json, re
           from pathlib import Path
-          proxy = Path("cloudflare/platform/src/video-proxy.ts").read_text()
-          extractor = Path("extractor/RailwayVideoExtractor.java").read_text()
-          railway = Path("railway-video-extractor/main.py").read_text()
           ad_patch = Path("scripts/apply-snapdragon-ads-smali-patches.py").read_text()
           ads = Path("ads/SnapDragonAds.java").read_text()
           patch_script = Path("patch.sh").read_text()
@@ -83,32 +80,6 @@ jobs:
               assert legacy_dispatcher in ad_patch, "Missing legacy ad request disablement: " + legacy_dispatcher
           for legacy_vendor in ("com.inmobi.", "com.vungle.", "com.bytedance.", "com.mbridge.", "com.snaptube.ads.keeper"):
               assert legacy_vendor in manifest_patch, "Missing manifest disablement for " + legacy_vendor
-          assert "value.length > 4096" in proxy, "Worker must match Railway's 4096-character direct URL limit"
-          assert "env.EXTRACTOR_URL?.trim()" in proxy, "Worker must read the configured Railway origin from its secret"
-          assert "https://video-extractor-2027-production.up.railway.app" in proxy, "Worker must target the approved extractor service"
-          assert "video-extractor-production-44dcb8cc.up.railway.app" not in proxy, "Worker must not retain the legacy Railway origin"
-          assert 'new Headers({ "X-API-Key": env.EXTRACTOR_API_KEY })' in proxy, "Worker must attach the private Railway API key"
-          assert 'CLOUDFLARE_WORKER_URL = "https://snapdragon.bbtt77290.workers.dev"' in extractor
-          relay_method = extractor.split("public static String proxyDownloadUrlIfAvailable", 1)[1].split("private static int parseHeight", 1)[0]
-          assert "preflight=SKIPPED" in relay_method, "Client must not reject a valid relay URL based on a fragile preflight request"
-          assert "openConnection()" not in relay_method, "Direct relay selection must not make a separate network probe"
-          assert 'host.equals("googlevideo.com") || host.endsWith(".googlevideo.com")' in extractor, "IP-bound Googlevideo URLs must stay on-device"
-          assert 'mediaUri.getQueryParameter("ip") != null' in extractor, "IP-bound media URLs must stay on-device"
-          assert 'parsed.searchParams.has("ip")' in proxy, "Worker must reject IP-bound media URLs before Railway"
-          assert "const RATE_LIMIT = 120;" in proxy, "Video relay request limit must tolerate normal multi-range downloads"
-          admin_session = Path("admin-android/app/src/main/java/com/snapdragon/admin/network/AdminSessionApi.kt").read_text()
-          refresh_store = Path("admin-android/app/src/main/java/com/snapdragon/admin/security/RefreshTokenStore.kt").read_text()
-          assert '"/api/admin/device/refresh"' in admin_session and 'DeviceKeyManager.signChallenge' in admin_session, "Admin device refresh must use a signed one-time challenge"
-          assert '"/api/admin/device/logout"' in admin_session, "Device sessions must revoke through the device logout endpoint"
-          assert '"^sd_rt_[A-Za-z0-9_-]{64}$"' in refresh_store, "Secure refresh-token storage must accept the server's prefixed device refresh token"
-          for youtube_api_host in ("youtubei.googleapis.com", "youtube.googleapis.com"):
-              assert youtube_api_host in extractor, "Android client must keep YouTube API URLs on-device: " + youtube_api_host
-              assert youtube_api_host in proxy, "Worker must reject YouTube API URLs: " + youtube_api_host
-              assert youtube_api_host in railway, "Railway must reject YouTube API URLs: " + youtube_api_host
-          assert "DIRECT_DOWNLOAD_PREFIX" in extractor, "Direct download URLs already served by the Worker must not be double-relayed"
-          assert 'DIRECT_DOWNLOAD_PREFIX = CLOUDFLARE_WORKER_URL + "/api/app/video/download-url?url="' in extractor, "Direct media relay must use the canonical Worker download-url endpoint"
-          method_index = extractor.index("public static String extract")
-          assert extractor.rfind("*/", 0, method_index) > extractor.rfind("/**", 0, method_index)
           assert "getPlacementAlias()Ljava/lang/String;" in ad_patch
           assert "loadLegacyAdView(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/String;)V" in ad_patch
           assert "ChooseFormatAdRewardViewBinder" in ad_patch, "Unsupported reward slot must be intercepted before any retired provider can block downloads"
@@ -125,15 +96,13 @@ jobs:
           print("Customer relay URL limits, cold-start timeouts, and case-insensitive Admin-to-app ad placement wiring verified.")
           PY
 
-      # Hard release gate: a failed Worker -> Railway -> media relay must stop APK publication.
-      - name: Verify live SnapDragon APIs and direct media relay
+      - name: Verify live SnapDragon APIs and Admin ad placements
         env:
           SNAPDRAGON_API_BASE_URL: https://snapdragon.bbtt77290.workers.dev
         run: |
           set -euo pipefail
           curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/health" | jq -e '.status == "ok"' >/dev/null
-          curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "https://video-extractor-2027-production.up.railway.app/health" | jq -e '.status == "ok" and .wpc_pot_provider_installed == true and .chromium_available == true and .javascript_runtime == true' >/dev/null
-          curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/config" | jq -e --arg base "$SNAPDRAGON_API_BASE_URL" '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and .api_base_url == $base and .endpoints.video_download_url == "/api/app/video/download-url" and .capabilities.video_stream_proxy == true' >/dev/null
+          curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/config" | jq -e --arg base "$SNAPDRAGON_API_BASE_URL" '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and .api_base_url == $base' >/dev/null
           curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/release" | jq -e '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and (.version | test("^v[0-9]+$")) and (.apk_url | startswith("https://github.com/xo6000/SnapDragon-Releases/releases/download/"))' >/dev/null
           for placement in NATIVE_MYFILE_ALL_PLAY_LIST NATIVE_BROWSER_BANNER NATIVE_YOUTUBE_DETAILS_TOP_BANNER NATIVE_YOUTUBE_DETAILS_BANNER SEARCH_VIDEO_RESULT START_DOWNLOAD_INTERSTITIAL BANNER_VIDEO_INFO INTERSTITIAL_LAUNCH PHONE_BOOST_INTERSTITIAL CLEAN_INTERSTITIAL BATTERY_SAVER_INTERSTITIAL NATIVE_YOUTUBE_FEEDSTREAM MY_FILE_TASK DOWNLOAD_OUTSIDE_REWARD AUDIO_PREVIEW BATCH_DOWNLOAD_REWARD HOT_SPLASH my_files_banner browser_banner youtube_details_top_banner youtube_details_banner search_video_result start_download_interstitial download_start play_list; do
             expected_placement="$placement"
@@ -152,71 +121,7 @@ jobs:
           legacy_download_ads="$(curl -fsS --retry 3 --retry-all-errors --retry-delay 2 --get --data-urlencode "placement=download_start" "$SNAPDRAGON_API_BASE_URL/api/app/ads" | jq -S '.ads')"
           test "$canonical_download_ads" = "$legacy_download_ads"
           curl -fsS --retry 3 --retry-all-errors --retry-delay 2 --get --data-urlencode "placement=NATIVE_MYFILE_ALL_PLAY_LIST" "$SNAPDRAGON_API_BASE_URL/api/app/ads" | jq -e '(.ads | length > 0) and all(.ads[]; .placement == "NATIVE_MYFILE_ALL_PLAY_LIST" and .source_type == "first_party")' >/dev/null
-          python3 - <<'PY'
-          import time
-          from urllib.error import HTTPError, URLError
-          from urllib.parse import urlencode
-          from urllib.request import Request, urlopen
-
-          # The retired Google GTV bucket now returns 403; use a current public, range-enabled MP4 fixture.
-          base = "https://snapdragon.bbtt77290.workers.dev/api/app/video/download-url?"
-          query = urlencode({"url": "https://loremfile.dev/mp4/sample.mp4"})
-          request = Request(base + query, headers={
-              "Range": "bytes=0-0",
-              "Accept": "*/*",
-              "User-Agent": "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-          })
-          last_error = None
-          relay_passed = False
-          for attempt in range(3):
-              retry_after = 30
-              try:
-                  response = urlopen(request, timeout=120)
-                  status = response.status
-                  content_type = response.headers.get("Content-Type", "").lower()
-                  response.read(1)
-                  response.close()
-                  if status not in (200, 206):
-                      raise RuntimeError(f"Direct relay returned HTTP {status}")
-                  if not (content_type.startswith("video/") or content_type.startswith("application/octet-stream") or content_type.startswith("application/mp4")):
-                      raise RuntimeError(f"Direct relay returned unexpected content type: {content_type}")
-                  print(f"Direct URL relay passed: HTTP {status}, content-type={content_type}")
-                  relay_passed = True
-                  break
-              except (HTTPError, URLError, TimeoutError, RuntimeError) as exc:
-                  if isinstance(exc, HTTPError):
-                      detail = exc.read(512).decode("utf-8", "replace")
-                      retry_header = exc.headers.get("Retry-After", "30")
-                      if retry_header.isdigit():
-                          retry_after = int(retry_header)
-                      message = f"HTTP {exc.code}: {detail}"
-                      if exc.code == 503 and "extractor_busy" in detail:
-                          last_error = RuntimeError(message)
-                      else:
-                          raise SystemExit(f"Direct URL relay smoke test failed: {message}")
-                  else:
-                      last_error = exc
-                  if attempt == 2:
-                      raise SystemExit(f"Direct URL relay smoke test failed after bounded retries: {last_error}")
-                  delay = min(60, max(10, retry_after))
-                  print(f"Direct relay temporarily unavailable; waiting {delay}s before retry {attempt + 2}/3.")
-                  time.sleep(delay)
-          PY
-          echo "Cloudflare health and Admin-owned ad placements verified. Direct-media relay result is reported by the bounded probe above."
-
-      # The dedicated video smoke workflow exercises real YouTube extraction and both stream types.
-      # Keep this release job focused on direct-URL relay and APK integrity; avoid duplicating
-      # a slow, externally rate-limited YouTube extraction immediately before every APK build.
-      - name: Verify dedicated Railway fallback smoke-test coverage
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          smoke = Path(".github/workflows/video-download-smoke-test.yml").read_text()
-          for route in ("/api/app/video/extract", "/api/app/video/download", "/api/app/video/audio", "/api/app/video/download-url"):
-              if route not in smoke:
-                  raise SystemExit(f"Dedicated video smoke workflow is missing {route}")
-          print("Dedicated YouTube fallback, MP4, and MP3 smoke-test coverage is present.")
-          PY
+          echo "Cloudflare health, release metadata, and Admin-owned ad placements verified."
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -290,45 +195,38 @@ jobs:
       - name: Hard-gate retired ad SDK network calls
         run: python3 scripts/audit-legacy-ad-call-sites.py apk_work
 
-      - name: Verify original extraction and Railway selected-format relay
+      - name: Verify original SnapTube on-device extraction and download path
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import re
           from pathlib import Path
           root = Path("apk_work")
           download_classes = list(root.glob("smali*/o/fvb.smali"))
           callback_classes = list(root.glob("smali*/o/ik0.smali"))
           extractor_classes = list(root.glob("smali*/**/BaseVideoUrlExtractor.smali"))
-          if len(download_classes) != 1 or len(callback_classes) != 1 or len(extractor_classes) != 1:
-              raise SystemExit("Expected unique fvb, ik0 and BaseVideoUrlExtractor Smali classes")
+          js_bridge_classes = list(root.glob("smali*/com/snaptubeapp/videoextractor/jsbridge/JavaScriptEnvironment.smali"))
+          if len(download_classes) != 1 or len(callback_classes) != 1 or len(extractor_classes) != 1 or len(js_bridge_classes) != 1:
+              raise SystemExit("Expected unique native download handler, extraction callback, BaseVideoUrlExtractor, and JavaScriptEnvironment classes")
           download = download_classes[0].read_text(encoding="utf-8")
           callback = callback_classes[0].read_text(encoding="utf-8")
           base = extractor_classes[0].read_text(encoding="utf-8")
-          hook_at = download.find("proxyDownloadUrlIfAvailable")
-          if hook_at < 0:
-              raise SystemExit("Selected-format Railway relay hook was not found in o/fvb.smali")
-          start = download.rfind(".method ", 0, hook_at)
-          end_match = re.search(r"\.end method", download[hook_at:])
-          end = hook_at + end_match.start() if end_match else -1
-          if start < 0 or end < 0:
-              raise SystemExit("Could not isolate the selected-format relay method in o/fvb.smali")
-          method = download[start:end]
-          for token in ("getDownloadUrl()Ljava/lang/String;", "proxyDownloadUrlIfAvailable", "setDownloadUrl(Ljava/lang/String;)V"):
-              if token not in method:
-                  raise SystemExit("Missing selected-format Railway relay hook: " + token)
+          bridge = js_bridge_classes[0].read_text(encoding="utf-8")
+          if ".method public static x1(" not in download:
+              raise SystemExit("Original selected-format download handler o/fvb.x1() is missing")
+          if "proxyDownloadUrlIfAvailable" in download:
+              raise SystemExit("Old URL-rewrite hook remains in the native download handler")
           if "NATIVE_RAILWAY_FALLBACK" in callback or "extractVideoInfoJson" in callback:
-              raise SystemExit("The original native ExtractResult callback must remain untouched")
+              raise SystemExit("Original native ExtractResult callback was modified")
           if "NATIVE_RAILWAY_FALLBACK" in base or "extractVideoInfoJson" in base:
               raise SystemExit("BaseVideoUrlExtractor must remain the original on-device implementation")
-          if "Lo/ik0;-><init>(Lo/dma;Ljava/lang/String;)V" in base:
-              raise SystemExit("Unexpected URL-injection constructor: native extractor callback was modified")
+          if "JavaScriptEnvironment" not in bridge or "compileOrThrow" not in bridge or "run(" not in bridge:
+              raise SystemExit("Original JavaScript extractor bridge is incomplete")
           for path in root.glob("smali*/**/*.smali"):
               text = path.read_text(encoding="utf-8", errors="replace")
-              if "Lcom/snapdragon/extractor/RailwayVideoExtractor;->extractVideoInfoJson" in text:
-                  raise SystemExit("Railway page extraction must not be injected into the customer app")
-          print("Verified: original Phoenix extraction is unchanged; selected format URL alone is relayed through Railway/Worker.")
+              if "Lcom/snapdragon/extractor/RailwayVideoExtractor;" in text or "proxyDownloadUrlIfAvailable" in text:
+                  raise SystemExit("Old URL relay code remains in the customer APK")
+          print("Verified: SnapTube native extraction, JavaScript bridge, selected-format handler, and on-device download path remain; relay hook is absent.")
           PY
 
       - name: Verify customer identity, Admin ads client, and injected DEX
@@ -374,12 +272,14 @@ jobs:
                   raise SystemExit("Missing SnapDragon brand assets: " + ", ".join(missing))
               if any("snaptube" in name.lower() and name.startswith("res/") for name in names):
                   raise SystemExit("Legacy SnapTube branded resource path remains")
-              for marker in (b"RailwayVideoExtractor", b"proxyDownloadUrlIfAvailable", b"SnapDragonAds", b"/api/app/ads?placement="):
+              for marker in (b"SnapDragonAds", b"/api/app/ads?placement="):
                   if marker not in dex:
                       raise SystemExit("Required injected customer component is missing: " + marker.decode())
+              if b"RailwayVideoExtractor" in dex or b"proxyDownloadUrlIfAvailable" in dex:
+                  raise SystemExit("Old URL relay code must not be packaged in the customer APK")
               if b"GitHubUpdater" not in dex:
                   raise SystemExit("GitHubUpdater code is not present in APK DEX")
-          print("SnapDragon package, branding, Firebase, updater, Admin ads client, and direct relay DEX checks passed.")
+          print("SnapDragon package, branding, Firebase, updater, Admin ads client, and native download-path checks passed.")
           PY
 
       - name: Sign APK
@@ -408,7 +308,7 @@ jobs:
           set -euo pipefail
           gh release create "$RELEASE_TAG" snapdragon_signed.apk --repo xo6000/SnapDragon-Releases \
             --title "SnapDragon $RELEASE_TAG" \
-            --notes "SnapDragon customer APK. Native on-device extraction selects the direct media URL; Railway relays that selected URL through the SnapDragon Worker. Ads are served from SnapDragon Admin. Built from private repository workflow run $GITHUB_RUN_NUMBER."
+            --notes "SnapDragon customer APK. Video extraction and downloads use the original on-device SnapTube engine and download manager. Ads are served from SnapDragon Admin. Built from private repository workflow run $GITHUB_RUN_NUMBER."
           gh release view "$RELEASE_TAG" --repo xo6000/SnapDragon-Releases --json assets --jq '.assets[] | select(.name == "snapdragon_signed.apk") | .name' | grep -qx "snapdragon_signed.apk"
 
       - name: Publish release metadata to SnapDragon D1
@@ -423,7 +323,7 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN"
           APK_URL="https://github.com/xo6000/SnapDragon-Releases/releases/download/$RELEASE_TAG/snapdragon_signed.apk"
           APK_SHA256="$(sha256sum snapdragon_signed.apk | awk '{print $1}')"
-          RELEASE_NOTES="SnapDragon customer APK. Native on-device extraction selects direct media URLs; Railway relays only those URLs. Ads are served from SnapDragon Admin."
+          RELEASE_NOTES="SnapDragon customer APK. Video extraction and downloads use the original on-device SnapTube engine and download manager. Ads are served from SnapDragon Admin."
           SQL="INSERT INTO platform_app_releases (release_id,application_id,version_name,version_code,apk_url,sha256,release_notes,status,published_at) VALUES (lower(hex(randomblob(16))),'com.snapdragon.customer','$RELEASE_TAG',$RELEASE_CODE,'$APK_URL','$APK_SHA256','$RELEASE_NOTES','published',strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(application_id,version_code) DO UPDATE SET version_name=excluded.version_name,apk_url=excluded.apk_url,sha256=excluded.sha256,release_notes=excluded.release_notes,status='published',published_at=excluded.published_at"
           jq -n --arg sql "$SQL" '{sql:$sql}' > "$RUNNER_TEMP/release-d1-query.json"
           curl --connect-timeout 15 --max-time 60 -fsS \
