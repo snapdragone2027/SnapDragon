@@ -55,10 +55,10 @@ const TELEMETRY_SAFE_QUERY_KEYS = new Set(["project", "version", "platform", "so
 
 function redactTelemetryText(value: string): string {
   return value
-    .replace(/(bearer\\s+)[a-z0-9._~+\\/-]+=*/gi, "$1[redacted]")
-    .replace(/((?:token|authorization|cookie|secret|password|device_id|android_id|imei|oaid|gaid|idfa|user_id|account_id|email|phone)\\s*[:=]\\s*)[^&\\s,}]+/gi, "$1[redacted]")
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[redacted-email]")
-    .replace(/(?<!\\d)(?:\\+?\\d[\\d .()/-]{7,}\\d)(?!\\d)/g, "[redacted-phone]");
+    .replace(/(bearer\s+)[a-z0-9._~+\/-]+=*/gi, "$1[redacted]")
+    .replace(/((?:token|authorization|cookie|secret|password|device_id|android_id|imei|oaid|gaid|idfa|user_id|account_id|email|phone)\s*[:=]\s*)[^&\s,}]+/gi, "$1[redacted]")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted-email]")
+    .replace(/(?<!\d)(?:\+?\d[\d .()/-]{7,}\d)(?!\d)/g, "[redacted-phone]");
 }
 
 async function handleLegacyTelemetryObservation(request: Request, url: URL): Promise<Response> {
@@ -84,10 +84,7 @@ async function handleLegacyTelemetryObservation(request: Request, url: URL): Pro
   // Record only the byte count. Never read, parse, preview, or log body contents.
   let bodySizeBytes = 0;
   if (request.method !== "GET" && request.method !== "HEAD") {
-    const declaredLength = request.headers.get("content-length");
-    if (declaredLength && /^\\d+$/.test(declaredLength)) {
-      bodySizeBytes = Number(declaredLength);
-    } else if (request.body) {
+    if (request.body) {
       bodySizeBytes = (await request.clone().arrayBuffer()).byteLength;
     }
   }
