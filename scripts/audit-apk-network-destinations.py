@@ -21,7 +21,6 @@ DOMAIN_RE = re.compile(r"(?i)(?<![a-z0-9_-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9
 SENSITIVE = re.compile(r"(?i)(token|key|secret|auth|password|sig|signature|expires|policy|credential)=")
 FIRST_PARTY_HINTS = ("snapdragon", "bbtt77290.workers.dev")
 KNOWN_LEGACY_HINTS = ("snaptube", "thejeu.com", "gdfsnt.com")
-SKIP_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".mp3", ".ttf", ".otf"}
 
 hosts = defaultdict(lambda: {"files": set(), "urls": 0, "classification": "external/unclassified"})
 errors = []
@@ -36,7 +35,7 @@ def classify(host: str) -> str:
     return "external/unclassified"
 
 for path in sorted(ROOT.rglob("*")):
-    if not path.is_file() or path.suffix.lower() in SKIP_SUFFIXES:
+    if not path.is_file():
         continue
     try:
         raw = path.read_bytes()
