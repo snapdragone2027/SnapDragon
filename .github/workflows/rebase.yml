@@ -3,25 +3,7 @@
 name: Rebase APK verification
 
 on:
-  push:
-    branches:
-      - rebase-new-base
-    paths:
-      - .github/workflows/rebase.yml
-      - .github/workflows/customer-apk-release.yml
-      - .github/workflows/snapdragon-customer-worker-deploy.yml
-      - cloudflare/platform/src/**
-      - patch.sh
-      - scripts/patch-identity.sh
-      - scripts/verify-gates.sh
-      - scripts/audit-apk-network-destinations.py
-      - assemble-apk.sh
-      - scripts/rename-customer-namespace.py
-      - scripts/set-customer-package.py
-      - extractor/**
-      - PROJECT_STATE.md
   workflow_dispatch:
-
 permissions:
   contents: write
 
