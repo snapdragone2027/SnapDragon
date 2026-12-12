@@ -291,6 +291,7 @@ private fun SnapDragonApp() {
                                     Text("${record.status} · ${record.percent.toInt()}% · ${record.bytes / 1_048_576} MB",
                                         color = if (record.status == "COMPLETED") Color(0xFF81C784) else Color.LightGray)
                                     Text(record.mediaUrl, color = Color.Gray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                                    if (record.status == "COMPLETED") TextButton(onClick = { playing = record.mediaUrl }) { Text("Play offline") }
                                     Divider(color = Panel)
                                 }
                             }
@@ -299,6 +300,15 @@ private fun SnapDragonApp() {
                                     Text(record.title, color = Color.White, fontWeight = FontWeight.SemiBold)
                                     Text(record.status, color = if (record.status == "COMPLETED") Color(0xFF81C784) else Color.LightGray)
                                     Text(record.sourceUrl, color = Color.Gray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                                    if (record.status == "COMPLETED" && record.localUri != null) {
+                                        TextButton(onClick = {
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(record.localUri))
+                                                    .setDataAndType(Uri.parse(record.localUri), "*/*")
+                                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                                            }
+                                        }) { Text("Open file") }
+                                    }
                                     Divider(color = Panel)
                                 }
                             }
