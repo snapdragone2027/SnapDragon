@@ -513,9 +513,9 @@ PANGLE_FILE="$WORK_DIR/smali_classes3/com/pgl/ssdk/l0.smali"
 INMOBI_FILE="$WORK_DIR/smali_classes3/com/inmobi/media/core/config/models/AdConfig.smali"
 test -s "$PANGLE_FILE" || { echo "Missing expected Pangle endpoint class: $PANGLE_FILE" >&2; exit 1; }
 test -s "$INMOBI_FILE" || { echo "Missing expected InMobi endpoint class: $INMOBI_FILE" >&2; exit 1; }
-sed -i 's|https://ssdk-va\\.pangle\\.io|https://snapdragon.bbtt77290.workers.dev|g; s|https://ssdk-sg\\.pangle\\.io|https://snapdragon.bbtt77290.workers.dev|g' "$PANGLE_FILE"
-sed -i 's|https://ads\\.inmobi\\.com|https://snapdragon.bbtt77290.workers.dev|g' "$INMOBI_FILE"
-if grep -n -E 'ssdk-(va|sg)\\.pangle\\.io|ads\\.inmobi\\.com' "$PANGLE_FILE" "$INMOBI_FILE"; then
+sed -i 's|https://ssdk-va\.pangle\.io|https://snapdragon.bbtt77290.workers.dev|g; s|https://ssdk-sg\.pangle\.io|https://snapdragon.bbtt77290.workers.dev|g' "$PANGLE_FILE"
+sed -i 's|https://ads\.inmobi\.com|https://snapdragon.bbtt77290.workers.dev|g' "$INMOBI_FILE"
+if grep -n -E 'ssdk-(va|sg)\.pangle\.io|ads\.inmobi\.com' "$PANGLE_FILE" "$INMOBI_FILE"; then
   echo "Pangle/InMobi SDK hosts remain after targeted redirects." >&2
   exit 1
 fi
