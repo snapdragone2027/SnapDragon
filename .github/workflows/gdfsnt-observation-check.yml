@@ -74,7 +74,7 @@ jobs:
           bash scripts/verify-gates.sh apk_work
 
       - name: Typecheck Worker observation routes
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
