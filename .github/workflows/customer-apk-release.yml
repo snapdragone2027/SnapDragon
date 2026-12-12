@@ -195,6 +195,26 @@ jobs:
           SNAPDRAGON_VERSION_NAME: ${{ steps.release_version.outputs.release_tag }}
         run: bash patch.sh
 
+      - name: Capture six asset diagnostics
+        if: always() && hashFiles('apk_work/assets/group2_tab_response_search') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p diag
+          for f in group2_tab_response_search fbvideodown_tab_response_search in_tab_response_search sssgram_tab_response_search ssstik_tab_response_search group1_tab_response_search; do
+            file "apk_work/assets/$f" >> diag/types.txt
+            head -c 1000 "apk_work/assets/$f" > "diag/${f}.txt"
+          done
+
+      - name: Upload six asset diagnostics
+        if: always() && hashFiles('diag/**') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: six-asset-diagnostics-${{ github.run_number }}
+          path: diag/
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Capture retired network endpoint call-site diagnostics
         if: always() && hashFiles('apk_work/AndroidManifest.xml') != ''
         run: python3 scripts/report-legacy-network-hosts.py apk_work legacy-network-hosts.txt
