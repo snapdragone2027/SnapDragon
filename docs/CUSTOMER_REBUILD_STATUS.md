@@ -1,45 +1,46 @@
 # SnapDragon customer rebuild — implementation status
 
-## Verified SnapTube reference
-- Version: 7.65.1.76571501; package: com.snaptube.premium.
+## Verified source reference
+- SnapTube reference: version 7.65.1.76571501; package com.snaptube.premium.
 - APK size: 30,409,307 bytes; SHA-256: 4b21af96d5d33ba856b3cc127ed9ee07e782cae67d8b6e5d0cc670da1ba6d7fb.
-- Semantic audit ZIP SHA-256: a06edcd3f0fb1c37860e5175b2924c44a9ee364315ea3e7255b51cf2bc07c42e.
-- APK and analysis archive were hash-verified. They are architectural references only; no SnapTube package, binary, signing material, private API, SDK or service credential is imported.
+- Semantic analysis ZIP SHA-256: a06edcd3f0fb1c37860e5175b2924c44a9ee364315ea3e7255b51cf2bc07c42e.
+- Both artifacts were hash-verified. They are architecture/behavior references only; no SnapTube binary, package namespace, private endpoint, credential, signing key or SDK is reused.
 
-## New app
-- Native Kotlin/Jetpack Compose, application ID `com.snapdragon.customer`.
-- New home, browser, YouTube/web search, player, downloads, library/history and settings surfaces.
-- WebView JavaScript and DOM storage enabled for modern sites; file/content access disabled, mixed content blocked, no JavaScript bridge.
-- Browser monitors exposed media resources and offers play/download actions.
+## New customer application
+- Native Kotlin + Jetpack Compose; application ID `com.snapdragon.customer`.
+- Independent home, browser, YouTube/web search, player, downloads, library/history/bookmarks and settings.
+- Browser supports modern JavaScript pages while blocking file/content access and mixed content; no JavaScript bridge is exposed.
+- Browser resource monitoring surfaces public MP4/WebM and HLS/DASH URLs for play/download.
+- Search results include thumbnails when available. Bookmarks and history persist in SQLite.
 
-## Extractors and search
-- YouTube public player response: direct progressive/adaptive formats and exposed HLS/DASH manifests; encrypted signature decipher and PoToken are not implemented.
-- TikTok public page JSON: SIGI_STATE and __UNIVERSAL_DATA_FOR_REHYDRATION__.
-- Vimeo public player config: progressive, HLS and DASH.
-- Instagram and Facebook public page metadata/CDN URLs.
-- Generic Open Graph, HTML video/source, JSON-LD VideoObject and embedded public media URLs.
-- YouTube search parses public ytInitialData; general web search uses DuckDuckGo HTML.
-- These are public-page adapters only. Login-only, DRM, protected streams and provider anti-bot challenges are not bypassed.
+## Extraction and search adapters
+- YouTube: public `ytInitialPlayerResponse`, progressive formats, audio-only formats and exposed HLS/DASH manifests. Encrypted signature decipher and PoToken handling are not implemented.
+- TikTok: public `SIGI_STATE` and `__UNIVERSAL_DATA_FOR_REHYDRATION__` video metadata/CDN URLs.
+- Vimeo: public player config, progressive/HLS/DASH variants.
+- Instagram and Facebook: public Open Graph metadata and exposed CDN media URLs.
+- Generic pages: Open Graph, HTML video/source, JSON-LD VideoObject and visible embedded media URLs.
+- YouTube search parses public `ytInitialData`; general web search uses DuckDuckGo HTML.
+- These adapters handle public, non-DRM media. They do not bypass login walls, DRM or anti-bot challenges.
 
 ## Download and playback
-- Direct files: Android DownloadManager, HTTP headers, filename handling, SQLite task history and status.
-- HLS/DASH: Media3 DownloadService, persistent DownloadManager, cache, notifications and SQLite progress.
-- Media3 ExoPlayer uses the same cache for adaptive offline playback.
-- YouTube audio-only direct formats are labeled and saved with audio extensions.
-- Per-track adaptive quality selection, MP4 audio/video muxing, playlist/batch downloads and richer file-library operations remain outstanding.
+- Direct HTTP(S): Android DownloadManager, Referer/User-Agent headers, filename normalization, notifications and SQLite task history/status.
+- HLS/DASH: Media3 DownloadService/DownloadManager, persistent SimpleCache, progress persistence and offline playback through the same cache.
+- Audio-only direct formats receive audio file extensions.
+- Adaptive per-track quality selection, audio/video muxing, playlist/batch download and full file-library operations remain outstanding.
 
-## SnapDragon-owned platform
-- Base API: `https://snapdragon-cloud-platform-2026.bbtt77290.workers.dev`.
-- Integrated config, ads, release metadata, notifications and ad impression/click events.
-- All 17 canonical ad placements are registered; current UI has slots for home, browser, search/feed, player/details and download/library. Launch and device-utility placements need dedicated flows.
-- Only first-party SnapDragon ad campaigns are rendered. Empty responses leave the slot blank.
+## SnapDragon-owned backend
+- API origin: `https://snapdragon-cloud-platform-2026.bbtt77290.workers.dev`.
+- Integrated first-party config, ad campaigns, ad impression/click events, release metadata and notification feed.
+- All 17 canonical ad placement IDs are registered. Current UI wiring covers home, browser, search/feed, player/details, downloads/library and the download-start interstitial. Launch/splash and device-utility placements still need their corresponding flows.
+- Ad inventory is first-party SnapDragon only; an empty response leaves the placement blank. No SnapTube ad SDK or external ad fallback is included.
 
-## Remaining work and verification
-- Customer registration/login/session management is not implemented; existing Worker authentication is for administrators.
-- Admin Android/dashboard is separate from this new customer app.
-- Adaptive quality selection, audio/video muxing, playlist workflows, full account flows, bookmark/file operations and additional UI polish remain.
-- The Actions build/test workflow is prepared but has not run; the prepared commit chain is not yet pushed to the target branch.
+## Outstanding work / validation
+- Customer sign-up/login and customer session management are not implemented. Existing Worker authentication is for administrators.
+- Device registration and push notifications are not implemented; the current Worker advertises these capabilities as disabled.
+- Admin Android/dashboard remain separate from this customer app.
+- YouTube decipher/PoToken, richer provider coverage, adaptive track selection, audio/video muxing, playlist workflows and full account flows remain outstanding.
+- The GitHub Actions workflow is prepared to assemble, test, lint and upload a debug APK. It has not run yet because the prepared commit chain has not been pushed to `rebase-new-base`.
 - No APK has yet been built, signed, installed or released.
 
-## Independence
-SnapDragon talks directly to public provider pages/CDNs for extraction and to its own Worker for app config, ads, updates and notifications. No SnapTube server or credential is in the request path.
+## Independence boundary
+Provider extraction connects directly to the provider's public page/CDN. App configuration, ads, update metadata and notifications connect to the SnapDragon Worker. No SnapTube server, key or service is in the app request path.
