@@ -53,7 +53,7 @@ jobs:
           echo "ADMIN_KEYSTORE_PATH=$RUNNER_TEMP/admin-release.jks" >> "$GITHUB_ENV"
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
