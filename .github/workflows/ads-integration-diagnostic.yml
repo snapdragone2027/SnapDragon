@@ -46,7 +46,7 @@ jobs:
           test -d diagnostics/source/youtube-rewarded-ad-flow
 
       - name: Upload rewarded-ad flow source
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: snapdragon-download-button-rewarded-ad-source
           path: |
@@ -159,7 +159,7 @@ jobs:
           cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload diagnostic report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: snapdragon-ad-integration-diagnostic
           path: |

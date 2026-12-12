@@ -161,7 +161,7 @@ jobs:
           cat audit/full-apk-brand-audit.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload complete audit report and APK metadata
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: snapdragon-full-apk-brand-audit
           path: |
