@@ -103,3 +103,5 @@ jobs:
               print(f"{file}:{line_no}: token={raw} | {context}")
           print("===== FILE/LINE MAP COMPLETE =====")
           PY
+
+# Re-run corrected signed-v1 inventory after fixing URL parsing.
