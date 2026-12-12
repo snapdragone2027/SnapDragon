@@ -781,6 +781,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Preserve signed APK as a downloadable workflow artifact
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: snapdragon-signed-${{ github.run_id }}
