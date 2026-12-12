@@ -1,0 +1,62 @@
+name: SnapDragon Signed v1 Domain Inventory
+
+on:
+  push:
+    paths:
+      - ".github/workflows/signed-v1-domain-inventory.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inventory-signed-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Install APK decompiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          apktool --version
+
+      - name: Download and verify the actual signed v1 release APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/octet-stream" \
+            -o signed_v1.apk \
+            "https://github.com/snapdragone2027/SnapDragon/releases/download/v1/snapdragon_signed.apk"
+          echo "APK size:"
+          wc -c < signed_v1.apk
+          echo "APK SHA-256:"
+          sha256sum signed_v1.apk
+          echo "Expected SHA-256: d0191a49dd0c9ab941dc3bd4db7dbd38e69ab29197fcb903e87ac2b59ccdca70"
+          echo "d0191a49dd0c9ab941dc3bd4db7dbd38e69ab29197fcb903e87ac2b59ccdca70  signed_v1.apk" | sha256sum --check -
+
+      - name: Decompile signed v1 APK
+        run: |
+          set -euo pipefail
+          apktool d signed_v1.apk -o v1_decompiled --force
+          test -d v1_decompiled
+
+      - name: Full domain inventory across requested file types
+        run: |
+          set -euo pipefail
+          grep -rohE "https?://[a-zA-Z0-9._-]+" v1_decompiled/ \
+            --include="*.smali" --include="*.xml" --include="*.json" \
+            --include="*.txt" --include="*.js" \
+            | sed -E 's#^https?://##; s/[.:]+$//' \
+            | sort -fu > v1_full_domain_inventory.txt
+          echo "===== SIGNED V1 APK DOMAIN INVENTORY ====="
+          echo "APK: snapdragon_signed.apk (Release v1)"
+          echo "SHA-256: d0191a49dd0c9ab941dc3bd4db7dbd38e69ab29197fcb903e87ac2b59ccdca70"
+          echo "Unique domains:"
+          wc -l < v1_full_domain_inventory.txt
+          echo "----- BEGIN DOMAIN LIST -----"
+          cat v1_full_domain_inventory.txt
+          echo "----- END DOMAIN LIST -----"
+          echo "===== INVENTORY COMPLETE ====="
