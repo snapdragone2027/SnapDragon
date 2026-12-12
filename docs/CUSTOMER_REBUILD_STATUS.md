@@ -23,8 +23,8 @@
 - These adapters handle public, non-DRM media. They do not bypass login walls, DRM or anti-bot challenges.
 
 ## Download and playback
-- Direct HTTP(S): Android DownloadManager, Referer/User-Agent headers, filename normalization, notifications and SQLite task history/status.
-- HLS/DASH: Media3 DownloadService/DownloadManager, persistent SimpleCache, progress persistence and offline playback through the same cache.
+- Direct HTTP(S): Android DownloadManager, Referer/User-Agent headers, filename normalization, notifications, SQLite task history/status and open-file action.
+- HLS/DASH: Media3 DownloadService/DownloadManager, persistent SimpleCache, progress persistence, a first-party download-start interstitial slot and offline playback through the same cache.
 - Audio-only direct formats receive audio file extensions.
 - Adaptive per-track quality selection, audio/video muxing, playlist/batch download and full file-library operations remain outstanding.
 
