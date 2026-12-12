@@ -64,35 +64,28 @@ private fun SnapDragonApp() {
     val database = remember { SnapDatabase(context) }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = DragonRed, background = Ink, surface = Panel)) {
-        Scaffold(
-            containerColor = Ink,
-            topBar = {
-                TopAppBar(
-                    title = { Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.ArrowDownward, null, tint = DragonRed)
-                        Spacer(Modifier.width(8.dp))
-                        Text("SnapDragon", fontWeight = FontWeight.Bold)
-                    } },
-                    navigationIcon = {
-                        if (playing != null) IconButton(onClick = { playing = null }) {
-                            Icon(Icons.Default.ArrowBack, "Back", tint = Color.White)
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Ink, titleContentColor = Color.White)
-                )
-            },
-            bottomBar = {
-                NavigationBar(containerColor = Panel) {
-                    listOf("Home" to Icons.Default.Home, "Search" to Icons.Default.Search,
-                        "Browser" to Icons.Default.Language, "Downloads" to Icons.Default.Download,
-                        "Library" to Icons.Default.VideoLibrary, "Settings" to Icons.Default.Settings)
-                        .forEach { (name, icon) ->
-                            NavigationBarItem(selected = tab == name, onClick = { playing = null; tab = name },
-                                icon = { Icon(icon, contentDescription = name) }, label = { Text(name) })
-                        }
-                }
+        Scaffold(containerColor = Ink, topBar = {
+            TopAppBar(
+                title = { Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.ArrowDownward, null, tint = DragonRed)
+                    Spacer(Modifier.width(8.dp)); Text("SnapDragon", fontWeight = FontWeight.Bold)
+                } },
+                navigationIcon = { if (playing != null) IconButton(onClick = { playing = null }) {
+                    Icon(Icons.Default.ArrowBack, "Back", tint = Color.White)
+                } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Ink, titleContentColor = Color.White)
+            )
+        }, bottomBar = {
+            NavigationBar(containerColor = Panel) {
+                listOf("Home" to Icons.Default.Home, "Search" to Icons.Default.Search,
+                    "Browser" to Icons.Default.Language, "Downloads" to Icons.Default.Download,
+                    "Library" to Icons.Default.VideoLibrary, "Settings" to Icons.Default.Settings)
+                    .forEach { (name, icon) ->
+                        NavigationBarItem(selected = tab == name, onClick = { playing = null; tab = name },
+                            icon = { Icon(icon, contentDescription = name) }, label = { Text(name) })
+                    }
             }
-        ) { padding ->
+        }) { padding ->
             if (playing != null) {
                 Column(Modifier.fillMaxSize().padding(padding)) {
                     Text("Now playing", color = Color.White, modifier = Modifier.padding(16.dp))
@@ -101,12 +94,11 @@ private fun SnapDragonApp() {
             } else Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
                 when (tab) {
                     "Home" -> {
-                        Text("Discover and save", style = MaterialTheme.typography.headlineSmall,
-                            color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Discover and save", style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
                         Text("Independent browser, search and media workspace.", color = Color.LightGray)
                         Spacer(Modifier.height(18.dp))
-                        OutlinedTextField(value = address, onValueChange = { address = it },
-                            modifier = Modifier.fillMaxWidth(), label = { Text("Video page URL") }, singleLine = true)
+                        OutlinedTextField(value = address, onValueChange = { address = it }, modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Video page URL") }, singleLine = true)
                         Button(onClick = {
                             val target = address.trim()
                             scope.launch {
@@ -123,9 +115,8 @@ private fun SnapDragonApp() {
                         }
                         Text(status, color = Color.LightGray, modifier = Modifier.padding(vertical = 8.dp))
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(candidates) { item -> CandidateCard(item,
-                                onPlay = { playing = item.mediaUrl },
-                                onDownload = {
+                            items(candidates) { item ->
+                                CandidateCard(item, onPlay = { playing = item.mediaUrl }, onDownload = {
                                     runCatching { downloads.enqueue(item) }
                                         .onSuccess { status = "Download queued (#$it)."; refreshDownloads++ }
                                         .onFailure { status = it.message ?: "Queue failed." }
@@ -135,9 +126,8 @@ private fun SnapDragonApp() {
                     }
                     "Search" -> {
                         Text("Search the web", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-                        OutlinedTextField(value = query, onValueChange = { query = it },
-                            modifier = Modifier.fillMaxWidth(), label = { Text("Search videos, channels or the web") },
-                            singleLine = true)
+                        OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Search videos, channels or the web") }, singleLine = true)
                         Button(onClick = {
                             scope.launch {
                                 busy = true; status = "Searching…"; hits = emptyList()
@@ -150,9 +140,7 @@ private fun SnapDragonApp() {
                         Text(status, color = Color.LightGray)
                         LazyColumn {
                             items(hits) { hit ->
-                                Column(Modifier.fillMaxWidth().clickable {
-                                    page = hit.url; address = hit.url; tab = "Browser"
-                                }.padding(vertical = 12.dp)) {
+                                Column(Modifier.fillMaxWidth().clickable { page = hit.url; address = hit.url; tab = "Browser" }.padding(vertical = 12.dp)) {
                                     Text(hit.title, color = Color.White, fontWeight = FontWeight.SemiBold)
                                     Text(hit.url, color = DragonRed, style = MaterialTheme.typography.bodySmall)
                                     Text(hit.snippet, color = Color.LightGray)
@@ -162,8 +150,8 @@ private fun SnapDragonApp() {
                         }
                     }
                     "Browser" -> {
-                        OutlinedTextField(value = address, onValueChange = { address = it },
-                            modifier = Modifier.fillMaxWidth(), label = { Text("Address or URL") }, singleLine = true)
+                        OutlinedTextField(value = address, onValueChange = { address = it }, modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Address or URL") }, singleLine = true)
                         Button(onClick = {
                             val raw = address.trim()
                             page = if (raw.startsWith("http://") || raw.startsWith("https://")) raw
@@ -181,27 +169,27 @@ private fun SnapDragonApp() {
                                 webViewClient = BrowserPolicy(
                                     onPage = { url, title -> database.addHistory(url, title) },
                                     onMediaUrl = { media ->
+                                        val clean = media.substringBefore('?').lowercase()
+                                        val isHls = clean.endsWith(".m3u8")
+                                        val isDash = clean.endsWith(".mpd")
                                         val type = when {
-                                            media.contains(".m3u8") -> "application/vnd.apple.mpegurl"
-                                            media.contains(".webm") -> "video/webm"
+                                            isHls -> "application/vnd.apple.mpegurl"
+                                            isDash -> "application/dash+xml"
+                                            clean.endsWith(".webm") -> "video/webm"
                                             else -> "video/mp4"
                                         }
                                         val item = MediaCandidate(page, media, "Browser media", type,
-                                            "webview-resource", mapOf("Referer" to page),
-                                            media.substringBefore('?').endsWith(".m3u8", true) ||
-                                                media.substringBefore('?').endsWith(".mpd", true))
+                                            "webview-resource", mapOf("Referer" to page), isHls, isDash)
                                         candidates = (candidates + item).distinctBy { it.mediaUrl }
                                     }
                                 )
                                 loadUrl(page)
                             }
-                        }, update = { if (it.url != page) it.loadUrl(page) },
-                            modifier = Modifier.weight(1f).fillMaxWidth())
+                        }, update = { if (it.url != page) it.loadUrl(page) }, modifier = Modifier.weight(1f).fillMaxWidth())
                     }
                     "Downloads" -> {
                         Text("Download manager", color = Color.White, style = MaterialTheme.typography.headlineSmall)
                         Text("Live transfer state from Android, with local history.", color = Color.LightGray)
-                        LaunchedEffect(refreshDownloads) { /* refresh on queue changes and screen entry */ }
                         val records = remember(refreshDownloads, tab) { downloadStatus.all() }
                         LazyColumn {
                             items(records) { record ->
@@ -228,8 +216,7 @@ private fun SnapDragonApp() {
                     }
                     else -> {
                         Text("Settings", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-                        Text("Independent local settings. No SnapTube account, updater or ad service is configured.",
-                            color = Color.LightGray)
+                        Text("Independent local settings. No SnapTube account, updater or ad service is configured.", color = Color.LightGray)
                     }
                 }
             }
@@ -242,11 +229,11 @@ private fun CandidateCard(item: MediaCandidate, onPlay: () -> Unit, onDownload: 
     Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
         Column(Modifier.padding(14.dp)) {
             Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text(if (item.isHls) "Adaptive stream" else "Direct media", color = Color.LightGray)
+            Text(when { item.isHls -> "HLS adaptive stream"; item.isDash -> "DASH adaptive stream"; else -> "Direct media" }, color = Color.LightGray)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onPlay) { Icon(Icons.Default.PlayArrow, null); Text("Play") }
-                Button(onClick = onDownload, enabled = !item.isHls) {
-                    Icon(Icons.Default.Download, null); Text(if (item.isHls) "Segmented engine pending" else "Download")
+                Button(onClick = onDownload, enabled = !item.isAdaptive) {
+                    Icon(Icons.Default.Download, null); Text(if (item.isAdaptive) "Offline download pending" else "Download")
                 }
             }
         }
