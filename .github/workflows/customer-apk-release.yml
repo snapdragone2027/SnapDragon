@@ -207,14 +207,46 @@ jobs:
             head -c 1000 "apk_work/assets/$f" > "diag/${f}.txt"
           done
 
-      - name: Upload six asset diagnostics
+      - name: Print six asset diagnostics to job summary
         if: always() && hashFiles('diag/**') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: six-asset-diagnostics-${{ github.run_number }}
-          path: diag/
-          if-no-files-found: error
-          retention-days: 14
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "## Six-asset diagnostics"
+            echo
+            echo "Run: **#${GITHUB_RUN_NUMBER}**"
+            echo
+            echo "Each asset below includes its detected file type, captured byte count, a 128-byte hexadecimal preview, and Base64 for the complete captured first 1000 bytes."
+            echo
+            echo '### Detected file types'
+            echo '\`\`\`text'
+            cat diag/types.txt
+            echo '\`\`\`'
+            for f in group2_tab_response_search fbvideodown_tab_response_search in_tab_response_search sssgram_tab_response_search ssstik_tab_response_search group1_tab_response_search; do
+              path="diag/${f}.txt"
+              if [ ! -f "$path" ]; then
+                echo "::error::Missing diagnostic capture: $path"
+                exit 1
+              fi
+              echo
+              echo "### ${f}"
+              echo
+              echo "- Detected type: $(file -b "apk_work/assets/$f")"
+              echo "- Captured bytes: $(wc -c < "$path" | tr -d ' ')"
+              echo
+              echo "**Hex preview (first 128 bytes)**"
+              echo '\`\`\`text'
+              od -An -tx1 -N128 "$path" | sed 's/^ *//'
+              echo '\`\`\`'
+              echo
+              echo "**Base64 (complete captured content)**"
+              echo '\`\`\`text'
+              base64 -w 76 "$path"
+              echo
+              echo '\`\`\`'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Capture retired network endpoint call-site diagnostics
         if: always() && hashFiles('apk_work/AndroidManifest.xml') != ''
