@@ -195,7 +195,7 @@ private fun SnapDragonApp() {
                     }
                     "Search" -> {
                         Text("Search the web", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-                        SegmentedButtonRow {
+                        SingleChoiceSegmentedButtonRow {
                             listOf("YouTube", "Web").forEachIndexed { index, mode ->
                                 SegmentedButton(selected = searchMode == mode, onClick = { searchMode = mode },
                                     shape = SegmentedButtonDefaults.itemShape(index, 2)) { Text(mode) }
@@ -319,7 +319,7 @@ private fun SnapDragonApp() {
                     }
                     "Library" -> {
                         Text("Your library", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-                        SegmentedButtonRow {
+                        SingleChoiceSegmentedButtonRow {
                             listOf("History", "Saved").forEachIndexed { index, mode ->
                                 SegmentedButton(selected = libraryMode == mode, onClick = { libraryMode = mode },
                                     shape = SegmentedButtonDefaults.itemShape(index, 2)) { Text(mode) }
