@@ -191,7 +191,17 @@ private fun SnapDragonApp() {
                         Text("Download manager", color = Color.White, style = MaterialTheme.typography.headlineSmall)
                         Text("Live transfer state from Android, with local history.", color = Color.LightGray)
                         val records = remember(refreshDownloads, tab) { downloadStatus.all() }
+                        val adaptiveRecords = remember(refreshDownloads, tab) { database.adaptiveDownloads() }
                         LazyColumn {
+                            items(adaptiveRecords) { record ->
+                                Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                                    Text(record.title, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("${record.status} · ${record.percent.toInt()}% · ${record.bytes / 1_048_576} MB",
+                                        color = if (record.status == "COMPLETED") Color(0xFF81C784) else Color.LightGray)
+                                    Text(record.mediaUrl, color = Color.Gray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                                    Divider(color = Panel)
+                                }
+                            }
                             items(records) { record ->
                                 Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
                                     Text(record.title, color = Color.White, fontWeight = FontWeight.SemiBold)
