@@ -39,7 +39,7 @@ jobs:
           output: ${{ runner.temp }}/codeql-results
           upload: never
       - name: Retain CodeQL SARIF report privately
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: snapdragon-codeql-sarif
           path: ${{ runner.temp }}/codeql-results
