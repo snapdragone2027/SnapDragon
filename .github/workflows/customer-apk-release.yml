@@ -3,7 +3,7 @@ name: SnapDragon Customer APK Signed Release
 
 on:
   push:
-    branches: [main]
+    branches: [main, phase3-p0-snaptubeapp-hosts]
 
 permissions:
   contents: write
@@ -16,7 +16,7 @@ jobs:
   release:
     # Exactly one signed customer build is made for an explicitly marked publish commit.
     # Source APK access uses SOURCE_APK_TOKEN; legacy signing and Releases use the original release credentials.
-    if: ${{ contains(github.event.head_commit.message, '[publish]') }}
+    if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[publish]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -355,6 +355,7 @@ jobs:
           PY
 
       - name: Publish the single signed APK to Releases
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.release_version.outputs.release_tag }}
@@ -366,6 +367,7 @@ jobs:
           gh release view "$RELEASE_TAG" --repo snapdragone2027/SnapDragon --json assets --jq '.assets[] | select(.name == "snapdragon_signed.apk") | .name' | grep -qx "snapdragon_signed.apk"
 
       - name: Publish release metadata to SnapDragon D1
+        if: github.ref == 'refs/heads/main'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: cef651ec4e60b143acc3066a3ffdb7af
