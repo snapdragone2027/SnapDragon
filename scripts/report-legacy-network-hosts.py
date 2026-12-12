@@ -72,3 +72,4 @@ header = [
 out.write_text("\n".join(header + reports) + "\n", encoding="utf-8")
 print("\n".join(header))
 print(f"Detailed report: {out}")
+print("\\n".join(reports))
