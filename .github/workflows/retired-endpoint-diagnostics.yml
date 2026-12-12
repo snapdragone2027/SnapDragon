@@ -91,3 +91,5 @@ jobs:
             retired-endpoint-callers.txt
           if-no-files-found: warn
           retention-days: 14
+
+# Diagnostic tracer now emits complete caller methods and recognized network sinks.
