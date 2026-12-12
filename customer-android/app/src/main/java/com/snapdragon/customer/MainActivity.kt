@@ -81,6 +81,8 @@ private fun SnapDragonApp() {
     val database = remember { SnapDatabase(context) }
     LaunchedEffect(Unit) {
         remoteConfig = runCatching { SnapDragonApi.config() }.getOrDefault(AppRemoteConfig(adsEnabled = false))
+        remoteNotifications = runCatching { SnapDragonApi.notifications() }.getOrDefault(emptyList())
+        if (remoteConfig.forceUpdate) remoteRelease = runCatching { SnapDragonApi.release() }.getOrNull()
     }
     LaunchedEffect(tab) {
         if (tab == "Downloads") while (true) {
@@ -90,6 +92,20 @@ private fun SnapDragonApp() {
     }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = DragonRed, background = Ink, surface = Panel)) {
+        if (remoteConfig.forceUpdate && remoteRelease != null) {
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text("Update required") },
+                text = { Text("A new SnapDragon version is required to continue.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        remoteRelease?.apkUrl?.let { url ->
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                        }
+                    }) { Text("Update now") }
+                }
+            )
+        }
         Scaffold(containerColor = Ink, topBar = {
             TopAppBar(
                 title = { Row(verticalAlignment = Alignment.CenterVertically) {

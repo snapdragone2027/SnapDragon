@@ -29,7 +29,7 @@ object AdaptiveMediaStore {
         manager?.let { return it }
         val app = context.applicationContext
         val db = databaseProvider ?: StandaloneDatabaseProvider(app).also { databaseProvider = it }
-        return DownloadManager(app, db, cache(app), DefaultHttpDataSource.Factory(),
+        return DownloadManager(app, db, cache(app), DefaultHttpDataSource.Factory().setUserAgent("SnapDragon/1.0 Android"),
             Executors.newFixedThreadPool(3)).also {
             it.maxParallelDownloads = 3
             manager = it

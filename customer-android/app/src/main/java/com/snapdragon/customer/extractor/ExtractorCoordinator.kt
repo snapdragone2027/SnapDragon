@@ -8,7 +8,7 @@ class ExtractorCoordinator(
             runCatching { candidate.supports(java.net.URI(pageUrl)) }.getOrDefault(false)
         }
         if (provider != null) {
-            val result = provider.extract(pageUrl)
+            val result = runCatching { provider.extract(pageUrl) }.getOrDefault(emptyList())
             if (result.isNotEmpty()) return result
         }
         val fallback = providers.firstOrNull { it.id == "html-public-media" }
