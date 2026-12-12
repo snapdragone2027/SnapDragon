@@ -314,10 +314,11 @@ private fun SnapDragonApp() {
                                     shape = SegmentedButtonDefaults.itemShape(index, 2)) { Text(mode) }
                             }
                         }
-                        val libraryItemsVersion = libraryRefresh
+                        val historyRows = remember(libraryRefresh, libraryMode) { database.history() }
+                        val bookmarkRows = remember(libraryRefresh, libraryMode) { database.bookmarks() }
                         LazyColumn {
                             if (libraryMode == "History") {
-                                items(database.history()) { (url, title) ->
+                                items(historyRows) { (url, title) ->
                                     Column(Modifier.fillMaxWidth().clickable { page = url; address = url; tab = "Browser" }.padding(vertical = 12.dp)) {
                                         Text(title.ifBlank { url }, color = Color.White)
                                         Text(url, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
@@ -325,7 +326,7 @@ private fun SnapDragonApp() {
                                     }
                                 }
                             } else {
-                                items(database.bookmarks()) { bookmark ->
+                                items(bookmarkRows) { bookmark ->
                                     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f).clickable { page = bookmark.url; address = bookmark.url; tab = "Browser" }) {
                                             Text(bookmark.title.ifBlank { bookmark.url }, color = Color.White)
