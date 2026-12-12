@@ -3,7 +3,26 @@
 name: Rebase APK verification
 
 on:
+  push:
+    branches:
+      - rebase-new-base
+    paths:
+      - .github/workflows/rebase.yml
+      - .github/workflows/customer-apk-release.yml
+      - .github/workflows/snapdragon-customer-worker-deploy.yml
+      - cloudflare/platform/src/**
+      - patch.sh
+      - scripts/patch-identity.sh
+      - scripts/verify-gates.sh
+      - scripts/audit-apk-network-destinations.py
+      - scripts/trace-legacy-network-call-sites.py
+      - assemble-apk.sh
+      - scripts/rename-customer-namespace.py
+      - scripts/set-customer-package.py
+      - extractor/**
+      - PROJECT_STATE.md
   workflow_dispatch:
+
 permissions:
   contents: write
 
@@ -44,20 +63,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y apktool
 
-      - name: Assemble and verify exact APK size
+      - name: Assemble and verify exact APK size and SHA-256
         shell: bash
         run: |
           set -euo pipefail
-          cat apk-analysis/base.apk.part0 apk-analysis/base.apk.part1 apk-analysis/base.apk.part2 > snapdragon/base.apk
-          actual_size="$(stat -c '%s' snapdragon/base.apk)"
-          expected_size="30409307"
-          echo "Expected size: ${expected_size} bytes"
-          echo "Actual size:   ${actual_size} bytes"
-          if [[ "$actual_size" != "$expected_size" ]]; then
-            echo "::error::Assembled base.apk size mismatch: expected ${expected_size}, got ${actual_size}."
-            exit 1
-          fi
-          echo "APK assembly size check passed."
+          cp apk-analysis/base.apk.part0 apk-analysis/base.apk.part1 apk-analysis/base.apk.part2 snapdragon/
+          (
+            cd snapdragon
+            bash assemble-apk.sh
+            sha256sum base.apk
+          )
 
       - name: Inspect base APK resource entries before decode
         if: false
@@ -79,14 +94,21 @@ jobs:
         working-directory: snapdragon
         run: |
           set -euo pipefail
-          python3 scripts/audit-apk-network-destinations.py apk_work /tmp/apk-network-inventory.txt
+          python3 scripts/audit-apk-network-destinations.py apk_work /tmp/apk-network-inventory.txt | tee /tmp/apk-network-inventory-summary.txt
           {
-            echo "## Decoded APK network destination inventory"
+            echo "## Decoded APK network destination inventory summary"
             echo
             echo '~~~text'
-            cat /tmp/apk-network-inventory.txt
+            cat /tmp/apk-network-inventory-summary.txt
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Trace SnapTube-owned network call sites
+        shell: bash
+        working-directory: snapdragon
+        run: |
+          set -euo pipefail
+          python3 scripts/trace-legacy-network-call-sites.py apk_work /tmp/legacy-network-call-sites.txt
 
       - name: Search gdfsnt and additional ad-network hosts
         shell: bash
@@ -429,13 +451,20 @@ jobs:
           echo "=== NATIVE VIDEO ENGINE TRACE (LOG OUTPUT) ==="
           cat /tmp/extractor-deep-trace/native-video-engine.txt
 
-      - name: Upload deep extractor trace artifact
-        if: false
+      - name: Upload pre-patch APK audit evidence
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: extractor-deep-trace-${{ github.run_id }}
-          path: /tmp/extractor-deep-trace/
-          if-no-files-found: error
+          name: apk-prepatch-audit-${{ github.run_id }}
+          path: |
+            /tmp/apk-network-inventory.txt
+            /tmp/apk-network-inventory-summary.txt
+            /tmp/legacy-network-call-sites.txt
+            /tmp/gdfsnt-ad-network-search.txt
+            /tmp/gdfsnt-deep-trace.txt
+            /tmp/extractor-chain-summary.txt
+            /tmp/extractor-deep-trace/
+          if-no-files-found: warn
           retention-days: 7
 
       - name: Inspect navigation resource entry and decoded filesystem type
@@ -470,6 +499,33 @@ jobs:
         shell: bash
         working-directory: snapdragon
         run: bash scripts/patch-ads.sh apk_work
+
+      - name: Re-scan all APK files after identity, server, and ads patches
+        shell: bash
+        working-directory: snapdragon
+        run: |
+          set -euo pipefail
+          python3 scripts/audit-apk-network-destinations.py apk_work /tmp/apk-network-inventory-postpatch.txt | tee /tmp/apk-network-inventory-postpatch-summary.txt
+          python3 scripts/trace-legacy-network-call-sites.py apk_work /tmp/legacy-network-call-sites-postpatch.txt
+          {
+            echo "## Post-patch SnapTube-owned network inventory"
+            echo
+            echo '~~~text'
+            cat /tmp/apk-network-inventory-postpatch-summary.txt
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload post-patch APK network audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-postpatch-audit-${{ github.run_id }}
+          path: |
+            /tmp/apk-network-inventory-postpatch.txt
+            /tmp/apk-network-inventory-postpatch-summary.txt
+            /tmp/legacy-network-call-sites-postpatch.txt
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Verify native SnapTube extraction and download pipeline
         shell: bash
@@ -726,7 +782,7 @@ jobs:
         shell: bash
         working-directory: snapdragon
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: |
           set -euo pipefail
           tag="validation-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
