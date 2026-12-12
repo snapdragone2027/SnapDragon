@@ -14,6 +14,11 @@ on:
       - patch.sh
       - scripts/patch-identity.sh
       - scripts/verify-gates.sh
+      - scripts/audit-apk-network-destinations.py
+      - assemble-apk.sh
+      - scripts/rename-customer-namespace.py
+      - scripts/set-customer-package.py
+      - extractor/**
       - PROJECT_STATE.md
   workflow_dispatch:
 
