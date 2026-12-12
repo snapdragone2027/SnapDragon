@@ -6,16 +6,24 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 data class DownloadRecord(val id: Long,val downloadManagerId: Long,val title: String,val sourceUrl: String,val mediaUrl: String,val createdAt: Long,val status: String,val localUri: String?)
+data class BookmarkRecord(val url:String,val title:String,val createdAt:Long)
 data class AdaptiveDownloadRecord(val id: String,val title: String,val mediaUrl: String,val createdAt: Long,val status: String,val percent: Float,val bytes: Long)
 
-class SnapDatabase(context: Context) : SQLiteOpenHelper(context,"snapdragon.db",null,2) {
+class SnapDatabase(context: Context) : SQLiteOpenHelper(context,"snapdragon.db",null,3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE downloads (id INTEGER PRIMARY KEY AUTOINCREMENT,manager_id INTEGER NOT NULL UNIQUE,title TEXT NOT NULL,source_url TEXT NOT NULL,media_url TEXT NOT NULL,created_at INTEGER NOT NULL,status TEXT NOT NULL,local_uri TEXT)")
         db.execSQL("CREATE INDEX downloads_created_at ON downloads(created_at DESC)")
         db.execSQL("CREATE TABLE history (id INTEGER PRIMARY KEY AUTOINCREMENT,url TEXT NOT NULL UNIQUE,title TEXT NOT NULL,visited_at INTEGER NOT NULL)")
         createAdaptiveTable(db)
+        createBookmarksTable(db)
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) { if(oldVersion<2) createAdaptiveTable(db) }
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if(oldVersion<2) createAdaptiveTable(db)
+        if(oldVersion<3) createBookmarksTable(db)
+    }
+    private fun createBookmarksTable(db:SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS bookmarks (url TEXT PRIMARY KEY,title TEXT NOT NULL,created_at INTEGER NOT NULL)")
+    }
     private fun createAdaptiveTable(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS adaptive_downloads (id TEXT PRIMARY KEY,title TEXT NOT NULL,media_url TEXT NOT NULL,created_at INTEGER NOT NULL,status TEXT NOT NULL,percent REAL NOT NULL DEFAULT 0,bytes INTEGER NOT NULL DEFAULT 0)")
     }
@@ -43,6 +51,18 @@ class SnapDatabase(context: Context) : SQLiteOpenHelper(context,"snapdragon.db",
         readableDatabase.query("adaptive_downloads",null,null,null,null,null,"created_at DESC").use { c ->
             while(c.moveToNext()) out+=AdaptiveDownloadRecord(c.getString(c.getColumnIndexOrThrow("id")),c.getString(c.getColumnIndexOrThrow("title")),c.getString(c.getColumnIndexOrThrow("media_url")),c.getLong(c.getColumnIndexOrThrow("created_at")),c.getString(c.getColumnIndexOrThrow("status")),c.getFloat(c.getColumnIndexOrThrow("percent")),c.getLong(c.getColumnIndexOrThrow("bytes")))
         };return out
+    }
+    fun addBookmark(url:String,title:String) {
+        val v=ContentValues().apply { put("url",url);put("title",title);put("created_at",System.currentTimeMillis()) }
+        writableDatabase.insertWithOnConflict("bookmarks",null,v,SQLiteDatabase.CONFLICT_REPLACE)
+    }
+    fun removeBookmark(url:String) { writableDatabase.delete("bookmarks","url=?",arrayOf(url)) }
+    fun bookmarks():List<BookmarkRecord> {
+        val out=mutableListOf<BookmarkRecord>()
+        readableDatabase.query("bookmarks",null,null,null,null,null,"created_at DESC").use { c ->
+            while(c.moveToNext()) out+=BookmarkRecord(c.getString(c.getColumnIndexOrThrow("url")),c.getString(c.getColumnIndexOrThrow("title")),c.getLong(c.getColumnIndexOrThrow("created_at")))
+        }
+        return out
     }
     fun addHistory(url:String,title:String) {
         val v=ContentValues().apply { put("url",url);put("title",title);put("visited_at",System.currentTimeMillis()) }

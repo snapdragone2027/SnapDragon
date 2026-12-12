@@ -77,6 +77,8 @@ private fun SnapDragonApp() {
     var page by remember { mutableStateOf("https://www.google.com") }
     var query by remember { mutableStateOf("") }
     var searchMode by remember { mutableStateOf("YouTube") }
+    var libraryMode by remember { mutableStateOf("History") }
+    var pageTitle by remember { mutableStateOf("New page") }
     var candidates by remember { mutableStateOf<List<MediaCandidate>>(emptyList()) }
     var hits by remember { mutableStateOf<List<SearchHit>>(emptyList()) }
     var playing by remember { mutableStateOf<String?>(null) }
@@ -227,11 +229,16 @@ private fun SnapDragonApp() {
                     "Browser" -> {
                         OutlinedTextField(value = address, onValueChange = { address = it }, modifier = Modifier.fillMaxWidth(),
                             label = { Text("Address or URL") }, singleLine = true)
-                        Button(onClick = {
-                            val raw = address.trim()
-                            page = if (raw.startsWith("http://") || raw.startsWith("https://")) raw
-                                else "https://www.google.com/search?q=" + java.net.URLEncoder.encode(raw, "UTF-8")
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Go") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = {
+                                val raw = address.trim()
+                                page = if (raw.startsWith("http://") || raw.startsWith("https://")) raw
+                                    else "https://www.google.com/search?q=" + java.net.URLEncoder.encode(raw, "UTF-8")
+                            }, modifier = Modifier.weight(1f)) { Text("Go") }
+                            OutlinedButton(onClick = { database.addBookmark(page, pageTitle) }) {
+                                Icon(Icons.Default.BookmarkAdd, contentDescription = "Save bookmark")
+                            }
+                        }
                         RemoteAdSlot(AdPlacement.NATIVE_BROWSER_BANNER, remoteConfig.adsEnabled)
                         Spacer(Modifier.height(8.dp))
                         AndroidView(factory = { ctx ->
@@ -243,7 +250,7 @@ private fun SnapDragonApp() {
                                 settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                 webChromeClient = WebChromeClient()
                                 webViewClient = BrowserPolicy(
-                                    onPage = { url, title -> database.addHistory(url, title) },
+                                    onPage = { url, title -> pageTitle = title; database.addHistory(url, title) },
                                     onMediaUrl = { media ->
                                         val clean = media.substringBefore('?').lowercase()
                                         val isHls = clean.endsWith(".m3u8")
@@ -299,12 +306,33 @@ private fun SnapDragonApp() {
                         }
                     }
                     "Library" -> {
-                        Text("Browsing history", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                        Text("Your library", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                        SegmentedButtonRow {
+                            listOf("History", "Saved").forEachIndexed { index, mode ->
+                                SegmentedButton(selected = libraryMode == mode, onClick = { libraryMode = mode },
+                                    shape = SegmentedButtonDefaults.itemShape(index, 2)) { Text(mode) }
+                            }
+                        }
                         LazyColumn {
-                            items(database.history()) { (url, title) ->
-                                Column(Modifier.fillMaxWidth().clickable { page = url; address = url; tab = "Browser" }.padding(vertical = 12.dp)) {
-                                    Text(title.ifBlank { url }, color = Color.White)
-                                    Text(url, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                            if (libraryMode == "History") {
+                                items(database.history()) { (url, title) ->
+                                    Column(Modifier.fillMaxWidth().clickable { page = url; address = url; tab = "Browser" }.padding(vertical = 12.dp)) {
+                                        Text(title.ifBlank { url }, color = Color.White)
+                                        Text(url, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                        Divider(color = Panel)
+                                    }
+                                }
+                            } else {
+                                items(database.bookmarks()) { bookmark ->
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f).clickable { page = bookmark.url; address = bookmark.url; tab = "Browser" }) {
+                                            Text(bookmark.title.ifBlank { bookmark.url }, color = Color.White)
+                                            Text(bookmark.url, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        IconButton(onClick = { database.removeBookmark(bookmark.url); libraryMode = "Saved" }) {
+                                            Icon(Icons.Default.DeleteOutline, contentDescription = "Remove bookmark", tint = Color.LightGray)
+                                        }
+                                    }
                                     Divider(color = Panel)
                                 }
                             }
