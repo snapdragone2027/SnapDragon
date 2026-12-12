@@ -297,7 +297,27 @@ private fun SnapDragonApp() {
                                     Text("${record.status} · ${record.percent.toInt()}% · ${record.bytes / 1_048_576} MB",
                                         color = if (record.status == "COMPLETED") Color(0xFF81C784) else Color.LightGray)
                                     Text(record.mediaUrl, color = Color.Gray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                                    if (record.status == "COMPLETED") TextButton(onClick = { playing = record.mediaUrl }) { Text("Play offline") }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        if (record.status == "COMPLETED") {
+                                            TextButton(onClick = { playing = record.mediaUrl }) { Text("Play offline") }
+                                        } else if (record.status != "FAILED" && record.status != "REMOVED") {
+                                            TextButton(onClick = {
+                                                runCatching {
+                                                    if (record.status == "PAUSED" || record.status == "QUEUED" || record.status == "STOPPED") {
+                                                        com.snapdragon.customer.download.AdaptiveDownloadEngine.resume(context, record.id)
+                                                    } else {
+                                                        com.snapdragon.customer.download.AdaptiveDownloadEngine.pause(context, record.id)
+                                                    }
+                                                }.onSuccess { refreshDownloads++ }
+                                                    .onFailure { status = it.message ?: "Could not update download." }
+                                            }) { Text(if (record.status == "PAUSED" || record.status == "QUEUED" || record.status == "STOPPED") "Resume" else "Pause") }
+                                        }
+                                        if (record.status != "REMOVED") TextButton(onClick = {
+                                            runCatching { com.snapdragon.customer.download.AdaptiveDownloadEngine.remove(context, record.id) }
+                                                .onSuccess { refreshDownloads++ }
+                                                .onFailure { status = it.message ?: "Could not remove download." }
+                                        }) { Text("Remove") }
+                                    }
                                     Divider(color = Panel)
                                 }
                             }
@@ -306,14 +326,21 @@ private fun SnapDragonApp() {
                                     Text(record.title, color = Color.White, fontWeight = FontWeight.SemiBold)
                                     Text(record.status, color = if (record.status == "COMPLETED") Color(0xFF81C784) else Color.LightGray)
                                     Text(record.sourceUrl, color = Color.Gray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                                    if (record.status == "COMPLETED" && record.localUri != null) {
-                                        TextButton(onClick = {
-                                            runCatching {
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(record.localUri))
-                                                    .setDataAndType(Uri.parse(record.localUri), "*/*")
-                                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                                            }
-                                        }) { Text("Open file") }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        if (record.status == "COMPLETED" && record.localUri != null) {
+                                            TextButton(onClick = {
+                                                runCatching {
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(record.localUri))
+                                                        .setDataAndType(Uri.parse(record.localUri), "*/*")
+                                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                                                }
+                                            }) { Text("Open file") }
+                                        }
+                                        if (record.status != "REMOVED") TextButton(onClick = {
+                                            runCatching { downloadStatus.remove(record.downloadManagerId) }
+                                                .onSuccess { refreshDownloads++ }
+                                                .onFailure { status = it.message ?: "Could not remove download." }
+                                        }) { Text("Cancel / remove") }
                                     }
                                     Divider(color = Panel)
                                 }

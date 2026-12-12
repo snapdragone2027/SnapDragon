@@ -21,4 +21,17 @@ object AdaptiveDownloadEngine {
         DownloadService.sendAddDownload(context,SnapDownloadService::class.java,request,false)
         return id
     }
+
+    fun pause(context:Context,id:String) {
+        downloadManager(context).setStopReason(id,1)
+    }
+
+    fun resume(context:Context,id:String) {
+        downloadManager(context).setStopReason(id,0)
+    }
+
+    fun remove(context:Context,id:String) {
+        downloadManager(context).removeDownload(id)
+        SnapDatabase(context.applicationContext).updateAdaptiveDownload(id,"REMOVED",0f,0L)
+    }
 }
