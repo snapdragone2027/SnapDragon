@@ -187,9 +187,7 @@ private fun SnapDragonApp() {
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(candidates) { item ->
                                 CandidateCard(item, onPlay = { playing = item.mediaUrl }, onDownload = {
-                                    runCatching { if (item.isAdaptive) com.snapdragon.customer.download.AdaptiveDownloadEngine.enqueue(context, item) else downloads.enqueue(item) }
-                                        .onSuccess { status = "Download queued (#$it)."; refreshDownloads++ }
-                                        .onFailure { status = it.message ?: "Queue failed." }
+                                    pendingCandidate = item
                                 })
                             }
                         }
