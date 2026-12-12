@@ -51,6 +51,25 @@ for path in files:
                 lo, hi = (start, min(end, start + 180)) if end-start <= 180 else (max(start, number-25), min(end, number+25))
                 for idx in range(lo, hi+1):
                     print(f"  {idx+1}: {lines[idx].rstrip()}")
+    # Dump complete definitions for the SnapTube bridge and Config methods.
+    focused_class = (
+        cls == ".class public Lo/w89;"
+        or "Lcom/snapdragon/customer/configs/Config;" in cls
+        or cls == ".class public final Lcom/inmobi/media/core/config/models/AdConfig;"
+        or cls == ".class public Lcom/pgl/ssdk/l0;"
+    )
+    for start, end, signature in methods:
+        focus = (
+            focused_class and re.search(r"->(?:H|M|N|M1|L1)\\(", signature)
+        ) or (
+            rel.startswith("smali") and "/com/pgl/ssdk/" in rel
+            and any(sink.search(x) for x in lines[start:end+1])
+        )
+        if focus:
+            print(f"FOCUSED_METHOD {rel}:{start+1} CLASS={cls} METHOD={signature}")
+            for idx in range(start, end+1):
+                print(f"  {idx+1}: {lines[idx].rstrip()}")
+
     for number, line in enumerate(lines):
         if sink.search(line):
             method = method_at.get(number)
