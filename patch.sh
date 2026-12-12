@@ -462,7 +462,7 @@ sed -i 's|dl-st\.mb-cdn\.com|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*
 sed -i 's|www\.snaptubeapp\.com|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/com/snapdragon/customer/activity/DeepLinkActivity.smali apk_work/smali*/com/snapdragon/customer/fragment/WebViewFragment.smali apk_work/smali*/o/jm1.smali
 sed -i 's|snaptubeapp\.com|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/com/snapdragon/customer/activity/LandingActivity.smali apk_work/smali*/com/snapdragon/customer/*/YtbPlaylistTabFragment.smali apk_work/smali*/com/snapdragon/customer/fragment/VideoWebViewFragment.smali
 
-# P0 follow-up: catch every remaining occurrence of these same two hosts,
+# [publish] P0 follow-up: catch every remaining occurrence of these same two hosts,
 # including additional Smali call sites and manifest deep-link declarations.
 # Replace www first so it cannot become www.snapdragon... after the root replacement.
 python3 - "$WORK_DIR" <<'PY'
