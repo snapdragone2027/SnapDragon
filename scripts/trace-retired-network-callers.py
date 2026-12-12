@@ -53,8 +53,8 @@ for path in files:
                     print(f"  {idx+1}: {lines[idx].rstrip()}")
     # Dump complete definitions for the SnapTube bridge and Config methods.
     focused_class = (
-        cls == ".class public Lo/w89;"
-        or "Lcom/snapdragon/customer/configs/Config;" in cls
+        cls.endswith("Lo/w89;")
+        or ("Lcom/snapdragon/customer/configs/Config;" in cls or "Lcom/snaptube/premium/configs/Config;" in cls)
         or cls == ".class public final Lcom/inmobi/media/core/config/models/AdConfig;"
         or cls == ".class public Lcom/pgl/ssdk/l0;"
     )
