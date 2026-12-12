@@ -115,14 +115,42 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       return withHeaders(new Response(null, { status: 204 }), origin, allowedOrigin);
     }
 
-    // Temporary observation endpoints replacing the old a.gdfsnt.com host.
-    // Log a redacted request summary, then return no payload while behavior is reviewed.
-    if (url.pathname === "/config/" || url.pathname === "/sa") {
+    // /sa remains a privacy-filtered telemetry sink. /config/ is handled by the
+    // same first-party JSON bootstrap as /api/app/config below.
+    if (url.pathname === "/sa") {
       return withHeaders(
         await handleLegacyTelemetryObservation(request, url),
         origin,
         allowedOrigin
       );
+    }
+
+    if (url.pathname === "/debug" && (request.method === "GET" || request.method === "HEAD")) {
+      return withHeaders(Response.json({ status: "ok" }), origin, allowedOrigin);
+    }
+
+    // All legacy installer and upgrade paths resolve to the one signed Customer APK.
+    const customerApkUrl = "https://github.com/snapdragone2027/SnapDragon/releases/latest/download/snapdragon_signed.apk";
+    if (
+      url.pathname.startsWith("/installer/snaptube/latest/") ||
+      url.pathname === "/installer/snaptube/latest" ||
+      url.pathname.startsWith("/release2/") ||
+      url.pathname === "/release2"
+    ) {
+      return withHeaders(Response.redirect(customerApkUrl, 302), origin, allowedOrigin);
+    }
+
+    // Content pages are not implemented yet; keep old links alive by landing
+    // visitors on the SnapDragon Worker home page instead of returning 404.
+    if (
+      url.pathname === "/detail" ||
+      url.pathname === "/watch" ||
+      url.pathname.startsWith("/client-pages/") ||
+      url.pathname === "/client-pages" ||
+      url.pathname.startsWith("/list/") ||
+      url.pathname === "/list"
+    ) {
+      return withHeaders(Response.redirect(url.origin + "/", 302), origin, allowedOrigin);
     }
 
     // Explicitly report the legacy MP3 conversion route as unsupported.
@@ -136,7 +164,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
 
     // First-party customer app bootstrap. No Firebase or legacy-provider credentials
     // are returned to the client; the app talks directly to this SnapDragon API.
-    if (url.pathname === "/api/app/config" && request.method === "GET") {
+    if ((url.pathname === "/api/app/config" || url.pathname === "/config/") && request.method === "GET") {
       const settingRows = await env.DB.prepare(
         "SELECT setting_key, setting_value FROM platform_app_settings"
       ).all();
