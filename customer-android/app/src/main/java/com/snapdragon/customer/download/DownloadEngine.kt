@@ -31,9 +31,16 @@ class DownloadEngine(context: Context) {
     }
     private fun safeName(value: String, mimeType: String?): String {
         val extension = when (mimeType?.substringBefore(';')?.lowercase()) {
-            "video/webm" -> "webm"; "video/3gpp" -> "3gp"; "video/quicktime" -> "mov"; else -> "mp4"
+            "video/webm", "audio/webm" -> "webm"
+            "video/3gpp" -> "3gp"
+            "video/quicktime" -> "mov"
+            "audio/mp4" -> "m4a"
+            "audio/mpeg", "audio/mp3" -> "mp3"
+            else -> "mp4"
         }
         val base = value.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().take(80).ifBlank { "SnapDragon_video" }
-        return if (base.substringAfterLast('.', "").lowercase() in setOf("mp4", "webm", "3gp", "mov", "mkv", "m4a", "mp3")) base else "$base.$extension"
+        val existing = base.substringAfterLast('.', "").lowercase()
+        val stem = if (existing in setOf("mp4", "webm", "3gp", "mov", "mkv", "m4a", "mp3")) base.substringBeforeLast('.') else base
+        return "$stem.$extension"
     }
 }
