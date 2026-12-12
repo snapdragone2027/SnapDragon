@@ -81,15 +81,4 @@ jobs:
           python3 scripts/report-legacy-network-hosts.py apk_work legacy-network-hosts.txt
           python3 scripts/trace-retired-network-callers.py apk_work | tee retired-endpoint-callers.txt
 
-      - name: Upload diagnostic reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: retired-endpoint-diagnostics-${{ github.run_number }}
-          path: |
-            legacy-network-hosts.txt
-            retired-endpoint-callers.txt
-          if-no-files-found: warn
-          retention-days: 14
-
 # Diagnostic tracer now emits complete caller methods and recognized network sinks.
