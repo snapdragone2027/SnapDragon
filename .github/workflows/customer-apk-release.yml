@@ -195,8 +195,21 @@ jobs:
           SNAPDRAGON_VERSION_NAME: ${{ steps.release_version.outputs.release_tag }}
         run: bash patch.sh
 
+      - name: Capture retired network endpoint call-site diagnostics
+        if: always() && hashFiles('apk_work/AndroidManifest.xml') != ''
+        run: python3 scripts/report-legacy-network-hosts.py apk_work legacy-network-hosts.txt
+
       - name: Run project verification gates
         run: bash scripts/verify-gates.sh apk_work unsigned_snapdragon.apk
+
+      - name: Upload retired network endpoint diagnostics
+        if: always() && hashFiles('legacy-network-hosts.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: legacy-network-host-diagnostics-${{ github.run_number }}
+          path: legacy-network-hosts.txt
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Hard-gate retired ad SDK network calls
         run: python3 scripts/audit-legacy-ad-call-sites.py apk_work
