@@ -508,6 +508,19 @@ if grep -r -n -E "$RETIRED_HOSTS" "$WORK_DIR" --include='*.smali' --include='*.x
 fi
 echo "P0 host redirect audit passed: all six retired domains are absent from decoded Smali/XML/JSON."
 
+# Redirect only the audited Pangle and InMobi SDK hosts in their exact decoded Smali files.
+PANGLE_FILE="$WORK_DIR/smali_classes3/com/pgl/ssdk/l0.smali"
+INMOBI_FILE="$WORK_DIR/smali_classes3/com/inmobi/media/core/config/models/AdConfig.smali"
+test -s "$PANGLE_FILE" || { echo "Missing expected Pangle endpoint class: $PANGLE_FILE" >&2; exit 1; }
+test -s "$INMOBI_FILE" || { echo "Missing expected InMobi endpoint class: $INMOBI_FILE" >&2; exit 1; }
+sed -i 's|https://ssdk-va\\.pangle\\.io|https://snapdragon.bbtt77290.workers.dev|g; s|https://ssdk-sg\\.pangle\\.io|https://snapdragon.bbtt77290.workers.dev|g' "$PANGLE_FILE"
+sed -i 's|https://ads\\.inmobi\\.com|https://snapdragon.bbtt77290.workers.dev|g' "$INMOBI_FILE"
+if grep -n -E 'ssdk-(va|sg)\\.pangle\\.io|ads\\.inmobi\\.com' "$PANGLE_FILE" "$INMOBI_FILE"; then
+  echo "Pangle/InMobi SDK hosts remain after targeted redirects." >&2
+  exit 1
+fi
+echo "Targeted Pangle and InMobi SDK host redirects applied to exactly two Smali files."
+
 
 # Retired third-party SDKs are pruned by the reachability-based class cleanup above.
 # Do not rewrite their hostnames to localhost or route vendor SDK calls to the Worker.
