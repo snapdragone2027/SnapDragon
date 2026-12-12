@@ -324,6 +324,36 @@ jobs:
           test "$ACTUAL" = "$EXPECTED" || { echo "::error::APK versionCode $ACTUAL does not match release $EXPECTED"; exit 1; }
           echo "Verified one signed APK with versionCode=$ACTUAL"
 
+      - name: Audit signed APK for all six retired SnapTube domains
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile
+          apk = "snapdragon_signed.apk"
+          forbidden = (
+              b"a.gdfsnt.com",
+              b"debuger.snaptube.app",
+              b"dl-master.snaptube.app",
+              b"dl-st.mb-cdn.com",
+              b"www.snaptubeapp.com",
+              b"snaptubeapp.com",
+          )
+          found = []
+          with zipfile.ZipFile(apk) as archive:
+              for entry in archive.infolist():
+                  if entry.is_dir():
+                      continue
+                  data = archive.read(entry).lower()
+                  for host in forbidden:
+                      if host in data:
+                          found.append((entry.filename, host.decode("ascii")))
+          if found:
+              for filename, host in found:
+                  print(f"FAIL: {host} remains in {filename}")
+              raise SystemExit("Signed APK contains one or more retired SnapTube domains.")
+          print("PASS: all six retired SnapTube domains are absent from every entry in the signed APK.")
+          PY
+
       - name: Publish the single signed APK to Releases
         env:
           GH_TOKEN: ${{ github.token }}
