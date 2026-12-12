@@ -12,6 +12,7 @@ import android.webkit.WebChromeClient
 import android.webkit.CookieManager
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
+import androidx.media3.common.util.UnstableApi
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -53,6 +54,7 @@ private val Ink = Color(0xFF101114)
 private val Panel = Color(0xFF1B1D22)
 private val DragonRed = Color(0xFFE53935)
 
+@UnstableApi
 class MainActivity : ComponentActivity() {
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private val storagePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -72,6 +74,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+@UnstableApi
 @Composable
 private fun SnapDragonApp() {
     var tab by remember { mutableStateOf("Home") }

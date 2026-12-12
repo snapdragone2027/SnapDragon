@@ -13,7 +13,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.snapdragon.customer.download.AdaptiveMediaStore
 
-@OptIn(UnstableApi::class)
+@UnstableApi
 @Composable
 fun VideoPlayer(url: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current

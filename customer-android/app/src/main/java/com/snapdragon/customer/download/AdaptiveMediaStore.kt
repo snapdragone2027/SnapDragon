@@ -1,6 +1,7 @@
 package com.snapdragon.customer.download
 
 import android.content.Context
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -14,6 +15,7 @@ import java.io.File
 import java.util.concurrent.Executors
 import com.snapdragon.customer.data.SnapDatabase
 
+@UnstableApi
 object AdaptiveMediaStore {
     @Volatile private var databaseProvider: StandaloneDatabaseProvider? = null
     @Volatile private var mediaCache: SimpleCache? = null
