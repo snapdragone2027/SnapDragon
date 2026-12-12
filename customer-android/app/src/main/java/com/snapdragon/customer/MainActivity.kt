@@ -214,6 +214,8 @@ private fun SnapDragonApp() {
                         LazyColumn {
                             items(hits) { hit ->
                                 Column(Modifier.fillMaxWidth().clickable { page = hit.url; address = hit.url; tab = "Browser" }.padding(vertical = 12.dp)) {
+                                    hit.thumbnailUrl?.let { AsyncImage(model = it, contentDescription = hit.title,
+                                        modifier = Modifier.fillMaxWidth().height(170.dp)) }
                                     Text(hit.title, color = Color.White, fontWeight = FontWeight.SemiBold)
                                     Text(hit.url, color = DragonRed, style = MaterialTheme.typography.bodySmall)
                                     Text(hit.snippet, color = Color.LightGray)

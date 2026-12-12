@@ -86,14 +86,12 @@ class HtmlMediaExtractor(
                         val name = value.optString("name").ifBlank { fallbackTitle }
                         val image = value.opt("thumbnailUrl")?.let { firstString(it) } ?: fallbackImage
                         val content = value.opt("contentUrl")?.let { firstString(it) }
-                        val embed = value.optString("embedUrl").takeIf(String::isNotBlank)
                         val encoding = value.optJSONObject("encoding") ?: value
                         val width = encoding.optInt("width").takeIf { it > 0 }
                         val height = encoding.optInt("height").takeIf { it > 0 }
                         val bitrate = encoding.optLong("bitrate").takeIf { it > 0 }
                         add(content, "json-ld-video-object", encoding.optString("encodingFormat").takeIf(String::isNotBlank),
                             name, image, width, height, bitrate)
-                        add(embed, "json-ld-embed", null, name, image, width, height, bitrate)
                     }
                     val graph = value.opt("@graph")
                     if (graph != null) visit(graph)

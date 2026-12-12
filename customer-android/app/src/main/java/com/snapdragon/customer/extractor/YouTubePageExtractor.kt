@@ -34,7 +34,6 @@ class YouTubePageExtractor(
             val title=details.optString("title").ifBlank {
                 doc.selectFirst("meta[property=og:title]")?.attr("content")?.ifBlank { doc.title() } ?: "YouTube video"
             }
-            val author=details.optString("author")
             val thumbs=details.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
             val thumbnail=thumbs?.optJSONObject((thumbs.length()-1).coerceAtLeast(0))?.optString("url")
             val streaming=root.optJSONObject("streamingData")?:return@use emptyList()
