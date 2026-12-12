@@ -1,0 +1,93 @@
+name: SnapDragon Retired Endpoint Diagnostics
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/retired-endpoint-diagnostics.yml"
+      - "scripts/trace-retired-network-callers.py"
+      - "scripts/report-legacy-network-hosts.py"
+      - "patch.sh"
+      - "assemble-apk.sh"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: snapdragon-retired-endpoint-diagnostics
+  cancel-in-progress: true
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+    steps:
+      - name: Checkout SnapDragon
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android build tools
+        run: |
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0" "platforms;android-35"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+
+      - name: Install Apktool
+        run: |
+          wget -q https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -O apktool.jar
+          printf '#!/bin/sh\nexec java -jar "$GITHUB_WORKSPACE/apktool.jar" "$@"\n' > apktool
+          chmod +x apktool
+          sudo mv apktool /usr/local/bin/apktool
+
+      - name: Install Pillow
+        run: python3 -m pip install --user Pillow
+
+      - name: Fetch verified source APK parts
+        uses: actions/checkout@v4
+        with:
+          repository: snapdragone2027/SnapDragon-APK-Analysis
+          ref: main
+          token: ${{ secrets.SOURCE_APK_TOKEN }}
+          path: source-apk
+
+      - name: Install verified source APK parts
+        run: |
+          set -euo pipefail
+          cp source-apk/base.apk.part0 base.apk.part0
+          cp source-apk/base.apk.part1 base.apk.part1
+          cp source-apk/base.apk.part2 base.apk.part2
+
+      - name: Assemble verified base APK
+        run: bash assemble-apk.sh
+
+      - name: Patch and decode SnapDragon diagnostic APK
+        env:
+          APK_PATH: base.apk
+          SNAPDRAGON_VERSION_CODE: "1"
+          SNAPDRAGON_VERSION_NAME: "diagnostic"
+        run: bash patch.sh
+
+      - name: Trace retired endpoint callers and SDK initialization
+        run: |
+          set -euo pipefail
+          python3 scripts/report-legacy-network-hosts.py apk_work legacy-network-hosts.txt
+          python3 scripts/trace-retired-network-callers.py apk_work | tee retired-endpoint-callers.txt
+
+      - name: Upload diagnostic reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: retired-endpoint-diagnostics-${{ github.run_number }}
+          path: |
+            legacy-network-hosts.txt
+            retired-endpoint-callers.txt
+          if-no-files-found: warn
+          retention-days: 14
