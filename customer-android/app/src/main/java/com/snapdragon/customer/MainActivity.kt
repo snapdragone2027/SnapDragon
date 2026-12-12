@@ -40,6 +40,7 @@ import com.snapdragon.customer.remote.RemoteRelease
 import com.snapdragon.customer.remote.RemoteNotification
 import com.snapdragon.customer.remote.SnapDragonApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 private val Ink = Color(0xFF101114)
 private val Panel = Color(0xFF1B1D22)
@@ -81,6 +82,12 @@ private fun SnapDragonApp() {
     LaunchedEffect(Unit) {
         remoteConfig = runCatching { SnapDragonApi.config() }.getOrDefault(AppRemoteConfig(adsEnabled = false))
     }
+    LaunchedEffect(tab) {
+        if (tab == "Downloads") while (true) {
+            refreshDownloads++
+            delay(1500)
+        }
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = DragonRed, background = Ink, surface = Panel)) {
         Scaffold(containerColor = Ink, topBar = {
@@ -107,8 +114,12 @@ private fun SnapDragonApp() {
         }) { padding ->
             if (playing != null) {
                 Column(Modifier.fillMaxSize().padding(padding)) {
+                    RemoteAdSlot(AdPlacement.NATIVE_YOUTUBE_DETAILS_TOP_BANNER, remoteConfig.adsEnabled)
                     Text("Now playing", color = Color.White, modifier = Modifier.padding(16.dp))
                     VideoPlayer(playing!!, Modifier.fillMaxWidth().weight(1f))
+                    RemoteAdSlot(AdPlacement.NATIVE_YOUTUBE_DETAILS_BANNER, remoteConfig.adsEnabled)
+                    RemoteAdSlot(AdPlacement.BANNER_VIDEO_INFO, remoteConfig.adsEnabled)
+                    RemoteAdSlot(AdPlacement.AUDIO_PREVIEW, remoteConfig.adsEnabled)
                 }
             } else Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
                 when (tab) {
@@ -167,6 +178,7 @@ private fun SnapDragonApp() {
                         }, enabled = query.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth()) { Text("Search") }
                         Text(status, color = Color.LightGray)
                         RemoteAdSlot(AdPlacement.SEARCH_VIDEO_RESULT, remoteConfig.adsEnabled)
+                        RemoteAdSlot(AdPlacement.NATIVE_YOUTUBE_FEEDSTREAM, remoteConfig.adsEnabled)
                         LazyColumn {
                             items(hits) { hit ->
                                 Column(Modifier.fillMaxWidth().clickable { page = hit.url; address = hit.url; tab = "Browser" }.padding(vertical = 12.dp)) {
@@ -227,6 +239,9 @@ private fun SnapDragonApp() {
                     "Downloads" -> {
                         Text("Download manager", color = Color.White, style = MaterialTheme.typography.headlineSmall)
                         Text("Live transfer state from Android, with local history.", color = Color.LightGray)
+                        RemoteAdSlot(AdPlacement.MY_FILE_TASK, remoteConfig.adsEnabled)
+                        RemoteAdSlot(AdPlacement.BATCH_DOWNLOAD_REWARD, remoteConfig.adsEnabled)
+                        RemoteAdSlot(AdPlacement.DOWNLOAD_OUTSIDE_REWARD, remoteConfig.adsEnabled)
                         val records = remember(refreshDownloads, tab) { downloadStatus.all() }
                         val adaptiveRecords = remember(refreshDownloads, tab) { database.adaptiveDownloads() }
                         LazyColumn {
@@ -306,7 +321,7 @@ private fun CandidateCard(item: MediaCandidate, onPlay: () -> Unit, onDownload: 
     Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
         Column(Modifier.padding(14.dp)) {
             Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text(when { item.isHls -> "HLS adaptive stream"; item.isDash -> "DASH adaptive stream"; else -> "Direct media" }, color = Color.LightGray)
+            Text(when { item.isHls -> "HLS adaptive stream"; item.isDash -> "DASH adaptive stream"; else -> item.qualityLabel ?: item.height?.let { "${it}p direct media" } ?: "Direct media" }, color = Color.LightGray)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onPlay) { Icon(Icons.Default.PlayArrow, null); Text("Play") }
                 Button(onClick = onDownload) {
