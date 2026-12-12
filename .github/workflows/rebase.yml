@@ -87,6 +87,20 @@ jobs:
         working-directory: snapdragon
         run: apktool d -f base.apk -o apk_work
 
+      - name: Inventory network destinations across all decoded APK files
+        shell: bash
+        working-directory: snapdragon
+        run: |
+          set -euo pipefail
+          python3 scripts/audit-apk-network-destinations.py apk_work /tmp/apk-network-inventory.txt
+          {
+            echo "## Decoded APK network destination inventory"
+            echo
+            echo '~~~text'
+            cat /tmp/apk-network-inventory.txt
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Search gdfsnt and additional ad-network hosts
         shell: bash
         working-directory: snapdragon
