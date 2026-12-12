@@ -98,7 +98,7 @@ jobs:
           echo "Customer config serves app settings and Admin-managed ads; video downloads stay on-device."
           release="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/api/app/release")"
           version="$(printf '%s' "$release" | jq -er '.version | select(test("^v[0-9]+$"))')"
-          apk_url="$(printf '%s' "$release" | jq -er '.apk_url | select(startswith("https://github.com/xo6000/SnapDragon-Releases/releases/download/"))')"
+          apk_url="$(printf '%s' "$release" | jq -er '.apk_url | select(startswith("https://github.com/snapdragone2027/SnapDragon/releases/download/"))')"
           sha256="$(printf '%s' "$release" | jq -er '.sha256 | select(test("^[a-f0-9]{64}$"))')"
           legacy_update="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/api/app/update")"
           echo "$legacy_update" | jq -e --arg version "$version" --arg apk "$apk_url" --arg sha "$sha256" '.version == $version and .apk_url == $apk and .sha256 == $sha' >/dev/null
