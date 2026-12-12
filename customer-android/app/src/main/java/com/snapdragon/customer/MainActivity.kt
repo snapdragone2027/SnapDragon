@@ -31,6 +31,7 @@ import com.snapdragon.customer.extractor.MediaCandidate
 import com.snapdragon.customer.player.VideoPlayer
 import com.snapdragon.customer.search.SearchHit
 import com.snapdragon.customer.search.WebSearch
+import com.snapdragon.customer.search.YouTubeSearch
 import com.snapdragon.customer.remote.AdPlacement
 import com.snapdragon.customer.remote.AppRemoteConfig
 import com.snapdragon.customer.remote.RemoteAdSlot
@@ -57,6 +58,7 @@ private fun SnapDragonApp() {
     var address by remember { mutableStateOf("") }
     var page by remember { mutableStateOf("https://www.google.com") }
     var query by remember { mutableStateOf("") }
+    var searchMode by remember { mutableStateOf("YouTube") }
     var candidates by remember { mutableStateOf<List<MediaCandidate>>(emptyList()) }
     var hits by remember { mutableStateOf<List<SearchHit>>(emptyList()) }
     var playing by remember { mutableStateOf<String?>(null) }
@@ -71,6 +73,7 @@ private fun SnapDragonApp() {
     val scope = rememberCoroutineScope()
     val extractor = remember { ExtractorCoordinator() }
     val search = remember { WebSearch() }
+    val youtubeSearch = remember { YouTubeSearch() }
     val downloads = remember { DownloadEngine(context) }
     val downloadStatus = remember { DownloadStatusRepository(context) }
     val database = remember { SnapDatabase(context) }
@@ -144,12 +147,18 @@ private fun SnapDragonApp() {
                     }
                     "Search" -> {
                         Text("Search the web", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                        SegmentedButtonRow {
+                            listOf("YouTube", "Web").forEachIndexed { index, mode ->
+                                SegmentedButton(selected = searchMode == mode, onClick = { searchMode = mode },
+                                    shape = SegmentedButtonDefaults.itemShape(index, 2)) { Text(mode) }
+                            }
+                        }
                         OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
                             label = { Text("Search videos, channels or the web") }, singleLine = true)
                         Button(onClick = {
                             scope.launch {
                                 busy = true; status = "Searching…"; hits = emptyList()
-                                runCatching { search.search(query) }
+                                runCatching { if (searchMode == "YouTube") youtubeSearch.search(query) else search.search(query) }
                                     .onSuccess { hits = it; status = "${it.size} results" }
                                     .onFailure { status = it.message ?: "Search failed." }
                                 busy = false
