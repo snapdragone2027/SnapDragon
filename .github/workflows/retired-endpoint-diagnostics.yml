@@ -25,7 +25,7 @@ jobs:
       ANDROID_HOME: /usr/local/lib/android/sdk
     steps:
       - name: Checkout SnapDragon
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -51,7 +51,7 @@ jobs:
         run: python3 -m pip install --user Pillow
 
       - name: Fetch verified source APK parts
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: snapdragone2027/SnapDragon-APK-Analysis
           ref: main

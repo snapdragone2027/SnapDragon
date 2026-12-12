@@ -16,13 +16,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout analysis workflow
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: rebase-new-base
           path: snapdragon
 
       - name: Checkout exact base APK source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: snapdragone2027/SnapDragon-APK-Analysis
           ref: main

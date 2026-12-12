@@ -23,7 +23,7 @@ jobs:
       ANDROID_HOME: /usr/local/lib/android/sdk
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Verify customer ads integration invariants
         shell: bash
@@ -147,7 +147,7 @@ jobs:
         run: python3 -m pip install --user Pillow
 
       - name: Fetch verified source APK parts
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: snapdragone2027/SnapDragon-APK-Analysis
           ref: main

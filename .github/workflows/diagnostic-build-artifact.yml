@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout SnapDragon
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: rebase-new-base
           path: snapdragon
@@ -35,7 +35,7 @@ jobs:
           fi
 
       - name: Checkout approved base APK parts
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: snapdragone2027/SnapDragon-APK-Analysis
           ref: main
