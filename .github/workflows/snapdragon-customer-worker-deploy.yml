@@ -106,3 +106,40 @@ jobs:
           echo "$update_page" | grep -Fq "$version"
           echo "$update_page" | grep -Fq 'snapdragon_signed.apk'
           echo "All customer update routes return the same current D1-managed signed release."
+
+          # Legacy compatibility routes: verify real status, body and Location headers.
+          config_legacy="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/config/")"
+          echo "$config_legacy" | jq -e '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and (.settings | type == "object") and (.capabilities | type == "object") and (.ads | type == "array")' >/dev/null
+          echo "/config/ -> HTTP 200 | valid SnapDragon app config JSON"
+
+          body_file="$(mktemp)"
+          status="$(curl --connect-timeout 15 --max-time 30 -sS -o "$body_file" -w '%{http_code}' "$BASE/sa")"
+          body="$(cat "$body_file")"
+          rm -f "$body_file"
+          printf '/sa -> HTTP %s | %s\n' "$status" "$body"
+          test "$status" = "204"
+          test -z "$body"
+
+          debug="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/debug")"
+          echo "$debug" | jq -e '.status == "ok"' >/dev/null
+          echo "/debug -> HTTP 200 | $debug"
+
+          check_redirect() {
+            local path="$1" expected="$2" body_file headers_file status location
+            body_file="$(mktemp)"
+            headers_file="$(mktemp)"
+            status="$(curl --connect-timeout 15 --max-time 30 -sS -o "$body_file" -D "$headers_file" -w '%{http_code}' "$BASE$path")"
+            location="$(awk 'BEGIN{IGNORECASE=1} /^location:/ {sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); value=$0} END{print value}' "$headers_file")"
+            printf '%s -> HTTP %s | Location: %s\n' "$path" "$status" "$location"
+            rm -f "$body_file" "$headers_file"
+            test "$status" = "302"
+            test "$location" = "$expected"
+          }
+          APK_URL="https://github.com/snapdragone2027/SnapDragon/releases/latest/download/snapdragon_signed.apk"
+          check_redirect "/installer/snaptube/latest/snapdragon.apk" "$APK_URL"
+          check_redirect "/release2/customer/latest.apk" "$APK_URL"
+          check_redirect "/detail?id=smoke" "$BASE/"
+          check_redirect "/watch?id=smoke" "$BASE/"
+          check_redirect "/client-pages/YouTubePlayer.html" "$BASE/"
+          check_redirect "/list/playlist/smoke" "$BASE/"
+          echo "All six legacy route groups passed their HTTP contract checks."
