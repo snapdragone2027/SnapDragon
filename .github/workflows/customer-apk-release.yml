@@ -220,9 +220,9 @@ jobs:
             echo "Each asset below includes its detected file type, captured byte count, a 128-byte hexadecimal preview, and Base64 for the complete captured first 1000 bytes."
             echo
             echo '### Detected file types'
-            echo '\`\`\`text'
+            printf '%s\\n' '```text'
             cat diag/types.txt
-            echo '\`\`\`'
+            printf '%s\\n' '```'
             for f in group2_tab_response_search fbvideodown_tab_response_search in_tab_response_search sssgram_tab_response_search ssstik_tab_response_search group1_tab_response_search; do
               path="diag/${f}.txt"
               if [ ! -f "$path" ]; then
@@ -236,15 +236,15 @@ jobs:
               echo "- Captured bytes: $(wc -c < "$path" | tr -d ' ')"
               echo
               echo "**Hex preview (first 128 bytes)**"
-              echo '\`\`\`text'
+              printf '%s\\n' '```text'
               od -An -tx1 -N128 "$path" | sed 's/^ *//'
-              echo '\`\`\`'
+              printf '%s\\n' '```'
               echo
               echo "**Base64 (complete captured content)**"
-              echo '\`\`\`text'
+              printf '%s\\n' '```text'
               base64 -w 76 "$path"
               echo
-              echo '\`\`\`'
+              printf '%s\\n' '```'
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
