@@ -334,7 +334,7 @@ a.secondary{display:block;text-align:center;color:#aeb4c5;text-decoration:none;f
 <h2>SnapDragon — تطبيقك المفضل</h2>
 <p>حمّل تطبيق SnapDragon مباشرةً على هاتفك، واستمتع بالتنزيل والمشاهدة من مكان واحد.</p>
 </section>
-<a class="primary" href="https://github.com/xo6000/SnapDragon-Releases/releases/download/v76571526/snapdragon_signed.apk" download><span aria-hidden="true">⬇</span><span>تنزيل SnapDragon APK</span></a>
+<a class="primary" href="/update"><span aria-hidden="true">⬇</span><span>تنزيل SnapDragon APK</span></a>
 <a class="secondary" href="/health">حالة خدمة المنصة</a>
 <div class="foot">SnapDragon • Secure Control Platform</div>
 </main></body></html>`;

@@ -1,0 +1,71 @@
+name: SnapDragon customer rebuild CI
+
+on:
+  push:
+    branches: [rebase-new-base]
+    paths:
+      - 'customer-android/**'
+      - '.github/workflows/customer-rebuild-ci.yml'
+  pull_request:
+    branches: [rebase-new-base]
+    paths:
+      - 'customer-android/**'
+      - '.github/workflows/customer-rebuild-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK 35
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Verify no SnapTube service dependencies
+        run: |
+          if grep -RniE 'api\.snaptube|gdfsnt\.com|snaptube\.com|snaptubeapp' app/src/main; then
+            echo "SnapTube service or host reference found in customer app source."
+            exit 1
+          fi
+        working-directory: customer-android
+      - name: Assemble, test and lint customer app
+        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+        working-directory: customer-android
+      - name: Report debug APK fingerprint
+        if: always()
+        working-directory: customer-android
+        run: |
+          APK="$(find app/build/outputs/apk/debug -name '*.apk' -type f | head -n 1)"
+          if [ -n "$APK" ]; then
+            echo "## Debug APK" >> "$GITHUB_STEP_SUMMARY"
+            stat -c 'Size: %s bytes' "$APK" >> "$GITHUB_STEP_SUMMARY"
+            sha256sum "$APK" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Debug APK was not produced." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: snapdragon-customer-ci
+          path: |
+            customer-android/app/build/outputs/apk/debug/*.apk
+            customer-android/app/build/reports/tests/testDebugUnitTest/**
+            customer-android/app/build/reports/lint-results-debug.*
+          if-no-files-found: warn
+          retention-days: 1
