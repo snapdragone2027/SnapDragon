@@ -14,7 +14,7 @@ class InstagramPageExtractor(private val client:OkHttpClient=OkHttpClient.Builde
         return host=="instagram.com" || host.endsWith(".instagram.com") || host=="instagr.am"
     }
     override suspend fun extract(pageUrl:String):List<MediaCandidate> = extractPublicPage(pageUrl)
-    private suspend fun extractPublicPage(pageUrl:String,kind:String):List<MediaCandidate> = withContext(Dispatchers.IO) {
+    private suspend fun extractPublicPage(pageUrl:String):List<MediaCandidate> = withContext(Dispatchers.IO) {
         val request=Request.Builder().url(pageUrl)
             .header("User-Agent","Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
             .header("Accept-Language","en-US,en;q=0.9").build()
@@ -22,7 +22,7 @@ class InstagramPageExtractor(private val client:OkHttpClient=OkHttpClient.Builde
             require(response.isSuccessful) { "Instagram page request failed: HTTP ${response.code}" }
             val finalUrl=response.request.url.toString()
             val html=response.body?.string().orEmpty()
-            val normalizedHtml=html.replace("\\\\/", "/").replace("\\\\u0026", "&")
+            val normalizedHtml=html.replace("\\/", "/").replace("\\u0026", "&")
             val doc=Jsoup.parse(html,finalUrl)
             val title=doc.selectFirst("meta[property=og:title]")?.attr("content")?.ifBlank { doc.title() }?:"Instagram video"
             val image=doc.selectFirst("meta[property=og:image]")?.attr("content")
@@ -61,6 +61,7 @@ class FacebookPageExtractor(private val client:OkHttpClient=OkHttpClient.Builder
             require(response.isSuccessful) { "Facebook page request failed: HTTP ${response.code}" }
             val finalUrl=response.request.url.toString()
             val html=response.body?.string().orEmpty()
+            val normalizedHtml=html.replace("\\/", "/").replace("\\u0026", "&")
             val doc=Jsoup.parse(html,finalUrl)
             val title=doc.selectFirst("meta[property=og:title]")?.attr("content")?.ifBlank { doc.title() }?:"Facebook video"
             val image=doc.selectFirst("meta[property=og:image]")?.attr("content")
@@ -77,9 +78,9 @@ class FacebookPageExtractor(private val client:OkHttpClient=OkHttpClient.Builder
                 found.putIfAbsent(url,MediaCandidate(finalUrl,url,title,if(hls)"application/x-mpegURL" else "video/mp4",
                     id,mapOf("Referer" to finalUrl),isHls=hls,thumbnailUrl=image))
             }
-            doc.select("meta[property=og:video],meta[property=og:video:url],meta[name=twitter:player:stream]").forEach { add(it.attr("content")) }
+            doc.select("meta[property=og:video],meta[property=og:video:url],meta[name=twitter:player:stream]").forEach { add(it.absUrl("content").ifBlank { it.attr("content") }) }
             val pattern=Regex("""https?:/{2}[^"'\s<>]+?\.(?:mp4|m3u8)(?:\?[^"'\s<>]*)?""",RegexOption.IGNORE_CASE)
-            pattern.findAll(html).forEach { add(it.value) }
+            pattern.findAll(normalizedHtml).forEach { add(it.value) }
             found.values.toList()
         }
     }
