@@ -1,7 +1,7 @@
 package com.snapdragon.customer.extractor
 
 class ExtractorCoordinator(
-    private val providers: List<SiteExtractor> = listOf(YouTubePageExtractor(), TikTokPageExtractor(), VimeoPageExtractor(), HtmlMediaExtractor())
+    private val providers: List<SiteExtractor> = listOf(YouTubePageExtractor(), TikTokPageExtractor(), VimeoPageExtractor(), InstagramPageExtractor(), FacebookPageExtractor(), HtmlMediaExtractor())
 ) {
     suspend fun extract(pageUrl: String): List<MediaCandidate> {
         val provider = providers.firstOrNull { candidate ->
