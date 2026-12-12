@@ -185,6 +185,9 @@ jobs:
           echo "version_code=$NEXT_NUMBER" >> "$GITHUB_OUTPUT"
           echo "Resolved the single customer release version: $RELEASE_TAG"
 
+      - name: Test YouTube adapter compatibility patch after namespace migration
+        run: python3 tests/test-youtube-adapter-version-compat.py
+
       - name: Patch and assemble SnapDragon APK
         env:
           APK_PATH: base.apk
