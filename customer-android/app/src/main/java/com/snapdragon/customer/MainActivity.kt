@@ -1,10 +1,11 @@
 package com.snapdragon.customer
 
 import android.os.Bundle
+import android.webkit.WebChromeClient
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,9 +20,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.snapdragon.customer.browser.BrowserPolicy
+import com.snapdragon.customer.data.SnapDatabase
 import com.snapdragon.customer.download.DownloadEngine
+import com.snapdragon.customer.download.DownloadStatusRepository
 import com.snapdragon.customer.extractor.HtmlMediaExtractor
 import com.snapdragon.customer.extractor.MediaCandidate
+import com.snapdragon.customer.player.VideoPlayer
+import com.snapdragon.customer.search.SearchHit
+import com.snapdragon.customer.search.WebSearch
 import kotlinx.coroutines.launch
 
 private val Ink = Color(0xFF101114)
@@ -39,15 +46,22 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun SnapDragonApp() {
     var tab by remember { mutableStateOf("Home") }
-    var address by remember { mutableStateOf("https://") }
+    var address by remember { mutableStateOf("") }
     var page by remember { mutableStateOf("https://www.google.com") }
+    var query by remember { mutableStateOf("") }
     var candidates by remember { mutableStateOf<List<MediaCandidate>>(emptyList()) }
-    var status by remember { mutableStateOf("Paste a public video page URL to inspect available media.") }
+    var hits by remember { mutableStateOf<List<SearchHit>>(emptyList()) }
+    var playing by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf("Paste a public video page URL to inspect exposed media.") }
     var busy by remember { mutableStateOf(false) }
+    var refreshDownloads by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val extractor = remember { HtmlMediaExtractor() }
+    val search = remember { WebSearch() }
     val downloads = remember { DownloadEngine(context) }
+    val downloadStatus = remember { DownloadStatusRepository(context) }
+    val database = remember { SnapDatabase(context) }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = DragonRed, background = Ink, surface = Panel)) {
         Scaffold(
@@ -59,43 +73,46 @@ private fun SnapDragonApp() {
                         Spacer(Modifier.width(8.dp))
                         Text("SnapDragon", fontWeight = FontWeight.Bold)
                     } },
+                    navigationIcon = {
+                        if (playing != null) IconButton(onClick = { playing = null }) {
+                            Icon(Icons.Default.ArrowBack, "Back", tint = Color.White)
+                        }
+                    },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Ink, titleContentColor = Color.White)
                 )
             },
             bottomBar = {
                 NavigationBar(containerColor = Panel) {
-                    listOf("Home" to Icons.Default.Home, "Browser" to Icons.Default.Language,
-                        "Downloads" to Icons.Default.Download, "Library" to Icons.Default.VideoLibrary,
-                        "Settings" to Icons.Default.Settings).forEach { (name, icon) ->
-                        NavigationBarItem(selected = tab == name, onClick = { tab = name },
-                            icon = { Icon(icon, contentDescription = name) }, label = { Text(name) })
-                    }
+                    listOf("Home" to Icons.Default.Home, "Search" to Icons.Default.Search,
+                        "Browser" to Icons.Default.Language, "Downloads" to Icons.Default.Download,
+                        "Library" to Icons.Default.VideoLibrary, "Settings" to Icons.Default.Settings)
+                        .forEach { (name, icon) ->
+                            NavigationBarItem(selected = tab == name, onClick = { playing = null; tab = name },
+                                icon = { Icon(icon, contentDescription = name) }, label = { Text(name) })
+                        }
                 }
             }
         ) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+            if (playing != null) {
+                Column(Modifier.fillMaxSize().padding(padding)) {
+                    Text("Now playing", color = Color.White, modifier = Modifier.padding(16.dp))
+                    VideoPlayer(playing!!, Modifier.fillMaxWidth().weight(1f))
+                }
+            } else Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
                 when (tab) {
                     "Home" -> {
                         Text("Discover and save", style = MaterialTheme.typography.headlineSmall,
                             color = Color.White, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(8.dp))
-                        Text("An independent video browser and download workspace.", color = Color.LightGray)
-                        Spacer(Modifier.height(20.dp))
+                        Text("Independent browser, search and media workspace.", color = Color.LightGray)
+                        Spacer(Modifier.height(18.dp))
                         OutlinedTextField(value = address, onValueChange = { address = it },
                             modifier = Modifier.fillMaxWidth(), label = { Text("Video page URL") }, singleLine = true)
-                        Spacer(Modifier.height(10.dp))
                         Button(onClick = {
                             val target = address.trim()
                             scope.launch {
-                                busy = true
-                                status = "Inspecting page…"
-                                candidates = emptyList()
+                                busy = true; status = "Inspecting page…"; candidates = emptyList()
                                 runCatching { extractor.extract(target) }
-                                    .onSuccess {
-                                        candidates = it
-                                        status = if (it.isEmpty()) "No directly exposed media was found."
-                                            else it.size.toString() + " media option(s) found."
-                                    }
+                                    .onSuccess { candidates = it; status = if (it.isEmpty()) "No directly exposed media found." else "${it.size} media option(s) found." }
                                     .onFailure { status = it.message ?: "Extraction failed." }
                                 busy = false
                             }
@@ -104,46 +121,116 @@ private fun SnapDragonApp() {
                             else Icon(Icons.Default.Search, null)
                             Spacer(Modifier.width(8.dp)); Text("Find media")
                         }
-                        Spacer(Modifier.height(12.dp))
-                        Text(status, color = Color.LightGray)
-                        Spacer(Modifier.height(12.dp))
+                        Text(status, color = Color.LightGray, modifier = Modifier.padding(vertical = 8.dp))
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(candidates) { item ->
-                                Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
-                                    Column(Modifier.padding(14.dp)) {
-                                        Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                        Text(if (item.isHls) "HLS stream" else "Direct media", color = Color.LightGray)
-                                        Spacer(Modifier.height(8.dp))
-                                        Button(onClick = {
-                                            runCatching { downloads.enqueue(item) }
-                                                .onSuccess { status = "Download queued (#" + it + ")." }
-                                                .onFailure { status = it.message ?: "Queue failed." }
-                                        }, enabled = !item.isHls) {
-                                            Icon(Icons.Default.Download, null)
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(if (item.isHls) "HLS pipeline pending" else "Download")
-                                        }
-                                    }
+                            items(candidates) { item -> CandidateCard(item,
+                                onPlay = { playing = item.mediaUrl },
+                                onDownload = {
+                                    runCatching { downloads.enqueue(item) }
+                                        .onSuccess { status = "Download queued (#$it)."; refreshDownloads++ }
+                                        .onFailure { status = it.message ?: "Queue failed." }
+                                })
+                            }
+                        }
+                    }
+                    "Search" -> {
+                        Text("Search the web", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                        OutlinedTextField(value = query, onValueChange = { query = it },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("Search videos, channels or the web") },
+                            singleLine = true)
+                        Button(onClick = {
+                            scope.launch {
+                                busy = true; status = "Searching…"; hits = emptyList()
+                                runCatching { search.search(query) }
+                                    .onSuccess { hits = it; status = "${it.size} results" }
+                                    .onFailure { status = it.message ?: "Search failed." }
+                                busy = false
+                            }
+                        }, enabled = query.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth()) { Text("Search") }
+                        Text(status, color = Color.LightGray)
+                        LazyColumn {
+                            items(hits) { hit ->
+                                Column(Modifier.fillMaxWidth().clickable {
+                                    page = hit.url; address = hit.url; tab = "Browser"
+                                }.padding(vertical = 12.dp)) {
+                                    Text(hit.title, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text(hit.url, color = DragonRed, style = MaterialTheme.typography.bodySmall)
+                                    Text(hit.snippet, color = Color.LightGray)
+                                    Divider(color = Panel)
                                 }
                             }
                         }
                     }
                     "Browser" -> {
                         OutlinedTextField(value = address, onValueChange = { address = it },
-                            modifier = Modifier.fillMaxWidth(), label = { Text("Address") }, singleLine = true)
-                        Button(onClick = { page = address }, modifier = Modifier.fillMaxWidth()) { Text("Go") }
+                            modifier = Modifier.fillMaxWidth(), label = { Text("Address or URL") }, singleLine = true)
+                        Button(onClick = {
+                            val raw = address.trim()
+                            page = if (raw.startsWith("http://") || raw.startsWith("https://")) raw
+                                else "https://www.google.com/search?q=" + java.net.URLEncoder.encode(raw, "UTF-8")
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Go") }
                         Spacer(Modifier.height(8.dp))
-                        AndroidView(factory = { ctx -> WebView(ctx).apply {
-                            settings.javaScriptEnabled = false
-                            settings.domStorageEnabled = false
-                            webViewClient = WebViewClient()
-                            loadUrl(page)
-                        } }, update = { if (it.url != page) it.loadUrl(page) },
+                        AndroidView(factory = { ctx ->
+                            WebView(ctx).apply {
+                                settings.javaScriptEnabled = true
+                                settings.domStorageEnabled = true
+                                settings.allowFileAccess = false
+                                settings.allowContentAccess = false
+                                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                webChromeClient = WebChromeClient()
+                                webViewClient = BrowserPolicy(
+                                    onPage = { url, title -> database.addHistory(url, title) },
+                                    onMediaUrl = { media ->
+                                        val type = when {
+                                            media.contains(".m3u8") -> "application/vnd.apple.mpegurl"
+                                            media.contains(".webm") -> "video/webm"
+                                            else -> "video/mp4"
+                                        }
+                                        val item = MediaCandidate(page, media, "Browser media", type,
+                                            "webview-resource", mapOf("Referer" to page),
+                                            media.substringBefore('?').endsWith(".m3u8", true) ||
+                                                media.substringBefore('?').endsWith(".mpd", true))
+                                        candidates = (candidates + item).distinctBy { it.mediaUrl }
+                                    }
+                                )
+                                loadUrl(page)
+                            }
+                        }, update = { if (it.url != page) it.loadUrl(page) },
                             modifier = Modifier.weight(1f).fillMaxWidth())
                     }
-                    "Downloads" -> EmptyPanel("Downloads", "Direct-file transfers are managed by Android Download Manager.")
-                    "Library" -> EmptyPanel("Your library", "Saved videos and playlists will appear here.")
-                    else -> EmptyPanel("Settings", "Independent app settings and privacy controls.")
+                    "Downloads" -> {
+                        Text("Download manager", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                        Text("Live transfer state from Android, with local history.", color = Color.LightGray)
+                        LaunchedEffect(refreshDownloads) { /* refresh on queue changes and screen entry */ }
+                        val records = remember(refreshDownloads, tab) { downloadStatus.all() }
+                        LazyColumn {
+                            items(records) { record ->
+                                Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                                    Text(record.title, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text(record.status, color = if (record.status == "COMPLETED") Color(0xFF81C784) else Color.LightGray)
+                                    Text(record.sourceUrl, color = Color.Gray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                                    Divider(color = Panel)
+                                }
+                            }
+                        }
+                    }
+                    "Library" -> {
+                        Text("Browsing history", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                        LazyColumn {
+                            items(database.history()) { (url, title) ->
+                                Column(Modifier.fillMaxWidth().clickable { page = url; address = url; tab = "Browser" }.padding(vertical = 12.dp)) {
+                                    Text(title.ifBlank { url }, color = Color.White)
+                                    Text(url, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                    Divider(color = Panel)
+                                }
+                            }
+                        }
+                    }
+                    else -> {
+                        Text("Settings", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                        Text("Independent local settings. No SnapTube account, updater or ad service is configured.",
+                            color = Color.LightGray)
+                    }
                 }
             }
         }
@@ -151,12 +238,17 @@ private fun SnapDragonApp() {
 }
 
 @Composable
-private fun EmptyPanel(title: String, description: String) {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Default.VideoLibrary, null, tint = DragonRed, modifier = Modifier.size(42.dp))
-        Spacer(Modifier.height(12.dp))
-        Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge)
-        Text(description, color = Color.LightGray)
+private fun CandidateCard(item: MediaCandidate, onPlay: () -> Unit, onDownload: () -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+        Column(Modifier.padding(14.dp)) {
+            Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(if (item.isHls) "Adaptive stream" else "Direct media", color = Color.LightGray)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onPlay) { Icon(Icons.Default.PlayArrow, null); Text("Play") }
+                Button(onClick = onDownload, enabled = !item.isHls) {
+                    Icon(Icons.Default.Download, null); Text(if (item.isHls) "Segmented engine pending" else "Download")
+                }
+            }
+        }
     }
 }
