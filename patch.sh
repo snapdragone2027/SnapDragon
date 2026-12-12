@@ -266,7 +266,7 @@ if entries[1].get("name") != "ads_guide_collection":
     raise SystemExit("ads_guide_collection is not in the expected second position")
 preserved_sections = copy.deepcopy(entries[:2])
 
-download_url = "https://github.com/xo6000/SnapDragon-Releases/releases/latest/download/snapdragon_signed.apk"
+download_url = "https://github.com/snapdragone2027/SnapDragon/releases/latest/download/snapdragon_signed.apk"
 icon_url = "https://snapdragon.bbtt77290.workers.dev/icon.png"
 updated = 0
 for entry in entries[2:]:
