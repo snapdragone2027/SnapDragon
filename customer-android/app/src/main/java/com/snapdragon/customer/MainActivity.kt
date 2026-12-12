@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import android.content.Intent
 import android.net.Uri
 import android.webkit.WebChromeClient
+import android.webkit.CookieManager
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -249,6 +250,8 @@ private fun SnapDragonApp() {
                                 settings.allowFileAccess = false
                                 settings.allowContentAccess = false
                                 settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                if (Build.VERSION.SDK_INT >= 26) settings.safeBrowsingEnabled = true
+                                CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
                                 webChromeClient = WebChromeClient()
                                 webViewClient = BrowserPolicy(
                                     onPage = { url, title -> pageTitle = title; database.addHistory(url, title) },
