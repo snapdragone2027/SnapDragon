@@ -41,6 +41,7 @@ import com.snapdragon.customer.search.YouTubeSearch
 import com.snapdragon.customer.remote.AdPlacement
 import com.snapdragon.customer.remote.AppRemoteConfig
 import com.snapdragon.customer.remote.RemoteAdSlot
+import com.snapdragon.customer.remote.RemoteInterstitialGate
 import com.snapdragon.customer.remote.RemoteRelease
 import com.snapdragon.customer.remote.RemoteNotification
 import com.snapdragon.customer.remote.SnapDragonApi
@@ -83,6 +84,7 @@ private fun SnapDragonApp() {
     var candidates by remember { mutableStateOf<List<MediaCandidate>>(emptyList()) }
     var hits by remember { mutableStateOf<List<SearchHit>>(emptyList()) }
     var playing by remember { mutableStateOf<String?>(null) }
+    var pendingCandidate by remember { mutableStateOf<MediaCandidate?>(null) }
     var status by remember { mutableStateOf("Paste a public video page URL to inspect exposed media.") }
     var busy by remember { mutableStateOf(false) }
     var refreshDownloads by remember { mutableIntStateOf(0) }
@@ -272,9 +274,7 @@ private fun SnapDragonApp() {
                         }, update = { if (it.url != page) it.loadUrl(page) }, modifier = Modifier.weight(1f).fillMaxWidth())
                         LazyColumn(modifier = Modifier.heightIn(max = 220.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(candidates) { item -> CandidateCard(item, onPlay = { playing = item.mediaUrl }, onDownload = {
-                                runCatching { if (item.isAdaptive) com.snapdragon.customer.download.AdaptiveDownloadEngine.enqueue(context, item) else downloads.enqueue(item) }
-                                    .onSuccess { status = "Download queued."; refreshDownloads++ }
-                                    .onFailure { status = it.message ?: "Queue failed." }
+                                pendingCandidate = item
                             }) }
                         }
                     }
@@ -343,7 +343,7 @@ private fun SnapDragonApp() {
                     }
                     else -> {
                         Text("Settings", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-                        Text("SnapDragon account, updater and ad control use first-party services only.", color = Color.LightGray)
+                        Text("This build uses first-party SnapDragon configuration, update and notification services. Customer sign-in is not connected yet.", color = Color.LightGray)
                         Spacer(Modifier.height(12.dp))
                         Text("App version: ${com.snapdragon.customer.BuildConfig.VERSION_NAME}", color = Color.LightGray)
                         Button(onClick = {
@@ -377,6 +377,21 @@ private fun SnapDragonApp() {
                     }
                 }
             }
+        }
+        pendingCandidate?.let { candidate ->
+            RemoteInterstitialGate(
+                placement = AdPlacement.START_DOWNLOAD_INTERSTITIAL,
+                enabled = remoteConfig.adsEnabled,
+                onContinue = {
+                    runCatching {
+                        if (candidate.isAdaptive) com.snapdragon.customer.download.AdaptiveDownloadEngine.enqueue(context, candidate)
+                        else downloads.enqueue(candidate)
+                    }.onSuccess { status = "Download queued."; refreshDownloads++ }
+                        .onFailure { status = it.message ?: "Queue failed." }
+                    pendingCandidate = null
+                },
+                onCancel = { pendingCandidate = null }
+            )
         }
     }
 }
