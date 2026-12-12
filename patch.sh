@@ -221,7 +221,7 @@ cat "$TMP_DIR/admob_audit.txt" | head -50
 AUDIT_FILE="$WORK_DIR/PhoenixApplication_class_audit.txt"
 {
   echo "===== 1) ACTUAL CLASS DEFINITION: grep -r \".class.*PhoenixApplication\" apk_work/ --include=\"*.smali\" ====="
-  grep -r -E "\\.class.*PhoenixApplication" "$WORK_DIR"/ --include="*.smali" || echo "(no matches)"
+  grep -r -E "\.class.*PhoenixApplication" "$WORK_DIR"/ --include="*.smali" || echo "(no matches)"
   echo "===== 2) MANIFEST REFERENCES: grep -r \"PhoenixApplication\" apk_work/AndroidManifest.xml ====="
   grep -n "PhoenixApplication" "$WORK_DIR/AndroidManifest.xml" || echo "(no matches)"
   echo "===== 3) RENAME SCRIPT REFERENCES: grep -r \"PhoenixApplication\" scripts/ ====="
@@ -455,12 +455,12 @@ echo "SnapDragon server URL redirects applied to Smali/XML."
 
 # P0: redirect the six retired SnapTube backend/web hostnames to the SnapDragon Worker.
 # Keep the original URL paths intact; the Worker owns the matching route handlers.
-sed -i 's|a\\.gdfsnt\\.com|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/o/w89.smali
-sed -i 's|debuger\\.snaptube\\.app|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/o/w89.smali
-sed -i 's|dl-master\\.snaptube\\.app|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/com/snapdragon/customer/share/view/b.smali apk_work/smali*/com/snapdragon/customer/share/view/c.smali apk_work/smali*/o/tqa.smali
-sed -i 's|dl-st\\.mb-cdn\\.com|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/com/snapdragon/customer/utils/AppCoordinatorUtil.smali
-sed -i 's|www\\.snaptubeapp\\.com|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/com/snapdragon/customer/activity/DeepLinkActivity.smali apk_work/smali*/com/snapdragon/customer/fragment/WebViewFragment.smali apk_work/smali*/o/jm1.smali
-sed -i 's|snaptubeapp\\.com|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/com/snapdragon/customer/activity/LandingActivity.smali apk_work/smali*/com/snapdragon/customer/*/YtbPlaylistTabFragment.smali apk_work/smali*/com/snapdragon/customer/fragment/VideoWebViewFragment.smali
+sed -i 's|a\.gdfsnt\.com|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/o/w89.smali
+sed -i 's|debuger\.snaptube\.app|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/o/w89.smali
+sed -i 's|dl-master\.snaptube\.app|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/com/snapdragon/customer/share/view/b.smali apk_work/smali*/com/snapdragon/customer/share/view/c.smali apk_work/smali*/o/tqa.smali
+sed -i 's|dl-st\.mb-cdn\.com|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/com/snapdragon/customer/utils/AppCoordinatorUtil.smali
+sed -i 's|www\.snaptubeapp\.com|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/com/snapdragon/customer/activity/DeepLinkActivity.smali apk_work/smali*/com/snapdragon/customer/fragment/WebViewFragment.smali apk_work/smali*/o/jm1.smali
+sed -i 's|snaptubeapp\.com|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/com/snapdragon/customer/activity/LandingActivity.smali apk_work/smali*/com/snapdragon/customer/*/YtbPlaylistTabFragment.smali apk_work/smali*/com/snapdragon/customer/fragment/VideoWebViewFragment.smali
 
 # Hard gate: none of the six retired hostnames may survive anywhere in decoded sources.
 RETIRED_HOSTS='a[.]gdfsnt[.]com|debuger[.]snaptube[.]app|dl-master[.]snaptube[.]app|dl-st[.]mb-cdn[.]com|www[.]snaptubeapp[.]com|(^|[^[:alnum:]_.])snaptubeapp[.]com'
