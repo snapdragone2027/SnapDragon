@@ -210,7 +210,7 @@ jobs:
           for f in group2_tab_response_search fbvideodown_tab_response_search in_tab_response_search sssgram_tab_response_search ssstik_tab_response_search group1_tab_response_search; do
             echo "=== $f ==="
             file "apk_work/assets/$f"
-            grep -aoE '.{0,80}snaptubeapp\\.com.{0,80}' "apk_work/assets/$f" | head -5 || true
+            grep -aoE '.{0,80}snaptubeapp\.com.{0,80}' "apk_work/assets/$f" | head -5 || true
           done
           bash scripts/verify-gates.sh apk_work unsigned_snapdragon.apk
 
