@@ -24,7 +24,7 @@ import com.snapdragon.customer.browser.BrowserPolicy
 import com.snapdragon.customer.data.SnapDatabase
 import com.snapdragon.customer.download.DownloadEngine
 import com.snapdragon.customer.download.DownloadStatusRepository
-import com.snapdragon.customer.extractor.HtmlMediaExtractor
+import com.snapdragon.customer.extractor.ExtractorCoordinator
 import com.snapdragon.customer.extractor.MediaCandidate
 import com.snapdragon.customer.player.VideoPlayer
 import com.snapdragon.customer.search.SearchHit
@@ -57,7 +57,7 @@ private fun SnapDragonApp() {
     var refreshDownloads by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val extractor = remember { HtmlMediaExtractor() }
+    val extractor = remember { ExtractorCoordinator() }
     val search = remember { WebSearch() }
     val downloads = remember { DownloadEngine(context) }
     val downloadStatus = remember { DownloadStatusRepository(context) }
