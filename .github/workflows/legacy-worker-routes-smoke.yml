@@ -1,0 +1,69 @@
+name: SnapDragon legacy Worker routes HTTP verification
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/legacy-worker-routes-smoke.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Curl every requested legacy route and print real HTTP responses
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://snapdragon.bbtt77290.workers.dev"
+
+          show_response() {
+            local path="$1" expected="$2" body headers status
+            body="$(mktemp)"
+            headers="$(mktemp)"
+            status="$(curl --connect-timeout 15 --max-time 30 -sS -o "$body" -D "$headers" -w '%{http_code}' "$BASE$path")"
+            printf '\n===== %s =====\n' "$path"
+            cat "$headers"
+            printf 'HTTP_STATUS: %s\n' "$status"
+            if [ -s "$body" ]; then
+              cat "$body"
+              printf '\n'
+            else
+              printf '(empty body)\n'
+            fi
+            test "$status" = "$expected"
+            cat "$headers" > /tmp/last-route-headers
+            cat "$body" > /tmp/last-route-body
+            rm -f "$body" "$headers"
+          }
+
+          show_response "/config/" "200"
+          jq -e '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and (.settings | type == "object") and (.capabilities | type == "object") and (.ads | type == "array")' /tmp/last-route-body >/dev/null
+
+          show_response "/sa" "204"
+          test ! -s /tmp/last-route-body
+
+          show_response "/debug" "200"
+          jq -e '.status == "ok"' /tmp/last-route-body >/dev/null
+
+          check_redirect() {
+            local path="$1" expected="$2"
+            show_response "$path" "302"
+            local actual
+            actual="$(awk 'BEGIN{IGNORECASE=1} /^location:/ {sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); value=$0} END{print value}' /tmp/last-route-headers)"
+            test "$actual" = "$expected"
+          }
+
+          APK_URL="https://github.com/snapdragone2027/SnapDragon/releases/latest/download/snapdragon_signed.apk"
+          check_redirect "/installer/snaptube/latest/snapdragon.apk" "$APK_URL"
+          check_redirect "/release2/customer/latest.apk" "$APK_URL"
+          check_redirect "/detail?id=smoke" "$BASE/"
+          check_redirect "/watch?id=smoke" "$BASE/"
+          check_redirect "/client-pages/YouTubePlayer.html" "$BASE/"
+          check_redirect "/list/playlist/smoke" "$BASE/"
+
+          echo "PASS: config JSON, telemetry 204, debug JSON, both APK redirects and all four deep-link redirects."
