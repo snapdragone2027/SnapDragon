@@ -115,6 +115,17 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       return withHeaders(new Response(null, { status: 204 }), origin, allowedOrigin);
     }
 
+    // Retired ad-SDK endpoints terminate here with explicit no-fill JSON.
+    // These routes never proxy to Pangle, InMobi, or any third-party ad network.
+    const noFillPaths = new Set(["/ssdk/v2/r", "/ssdk/sd/token", "/sdk"]);
+    if (noFillPaths.has(url.pathname) || ["/ssdk/v2/r/", "/ssdk/sd/token/", "/sdk/"].includes(url.pathname)) {
+      return withHeaders(
+        Response.json({ status: "no_fill", code: 200, data: null, ads: [] }),
+        origin,
+        allowedOrigin
+      );
+    }
+
     // /sa remains a privacy-filtered telemetry sink. /config/ is handled by the
     // same first-party JSON bootstrap as /api/app/config below.
     if (url.pathname === "/sa") {
