@@ -103,7 +103,7 @@ jobs:
           set -euo pipefail
           curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/health" | jq -e '.status == "ok"' >/dev/null
           curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/config" | jq -e --arg base "$SNAPDRAGON_API_BASE_URL" '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and .api_base_url == $base' >/dev/null
-          curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/release" | jq -e '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and (.version | test("^v[0-9]+$")) and (.apk_url | startswith("https://github.com/snapdragone2027/SnapDragon/releases/download/"))' >/dev/null
+          # Release metadata is created by this workflow after the signed APK is published.
           for placement in NATIVE_MYFILE_ALL_PLAY_LIST NATIVE_BROWSER_BANNER NATIVE_YOUTUBE_DETAILS_TOP_BANNER NATIVE_YOUTUBE_DETAILS_BANNER SEARCH_VIDEO_RESULT START_DOWNLOAD_INTERSTITIAL BANNER_VIDEO_INFO INTERSTITIAL_LAUNCH PHONE_BOOST_INTERSTITIAL CLEAN_INTERSTITIAL BATTERY_SAVER_INTERSTITIAL NATIVE_YOUTUBE_FEEDSTREAM MY_FILE_TASK DOWNLOAD_OUTSIDE_REWARD AUDIO_PREVIEW BATCH_DOWNLOAD_REWARD HOT_SPLASH my_files_banner browser_banner youtube_details_top_banner youtube_details_banner search_video_result start_download_interstitial download_start play_list; do
             expected_placement="$placement"
             case "$placement" in
