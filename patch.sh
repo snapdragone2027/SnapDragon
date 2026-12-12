@@ -25,13 +25,11 @@ test -f "scripts/rename-customer-namespace.py" || { echo "Missing namespace rena
 test -f "scripts/rebrand-customer-visible-strings.py" || { echo "Missing safe branding script" >&2; exit 1; }
 
 rm -f "$OUT_APK"
-# Reuse a completed Apktool decode when present; never delete a valid working tree.
-if [[ -s "$WORK_DIR/AndroidManifest.xml" && -d "$WORK_DIR/smali" ]]; then
-  echo "Reusing existing decoded APK tree: $WORK_DIR"
-else
-  rm -rf "$WORK_DIR"
-  run_apktool d "$APK" -o "$WORK_DIR" -f
-fi
+# Always decode the verified base APK from scratch; stale apk_work output is never reused.
+rm -rf -- "$WORK_DIR"
+run_apktool d "$APK" -o "$WORK_DIR" -f
+test -s "$WORK_DIR/AndroidManifest.xml" || { echo "Fresh Apktool decode did not produce AndroidManifest.xml" >&2; exit 1; }
+test -d "$WORK_DIR/smali" || { echo "Fresh Apktool decode did not produce the primary Smali tree" >&2; exit 1; }
 
 # Replace only the JavaScriptEnvironment class with the source extracted from the
 # newer APK. Keep its original multidex location and fully-qualified descriptor.
