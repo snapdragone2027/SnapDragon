@@ -78,6 +78,7 @@ private fun SnapDragonApp() {
     var query by remember { mutableStateOf("") }
     var searchMode by remember { mutableStateOf("YouTube") }
     var libraryMode by remember { mutableStateOf("History") }
+    var libraryRefresh by remember { mutableIntStateOf(0) }
     var pageTitle by remember { mutableStateOf("New page") }
     var candidates by remember { mutableStateOf<List<MediaCandidate>>(emptyList()) }
     var hits by remember { mutableStateOf<List<SearchHit>>(emptyList()) }
@@ -235,7 +236,7 @@ private fun SnapDragonApp() {
                                 page = if (raw.startsWith("http://") || raw.startsWith("https://")) raw
                                     else "https://www.google.com/search?q=" + java.net.URLEncoder.encode(raw, "UTF-8")
                             }, modifier = Modifier.weight(1f)) { Text("Go") }
-                            OutlinedButton(onClick = { database.addBookmark(page, pageTitle) }) {
+                            OutlinedButton(onClick = { database.addBookmark(page, pageTitle); libraryRefresh++ }) {
                                 Icon(Icons.Default.BookmarkAdd, contentDescription = "Save bookmark")
                             }
                         }
@@ -313,6 +314,7 @@ private fun SnapDragonApp() {
                                     shape = SegmentedButtonDefaults.itemShape(index, 2)) { Text(mode) }
                             }
                         }
+                        val libraryItemsVersion = libraryRefresh
                         LazyColumn {
                             if (libraryMode == "History") {
                                 items(database.history()) { (url, title) ->
@@ -329,7 +331,7 @@ private fun SnapDragonApp() {
                                             Text(bookmark.title.ifBlank { bookmark.url }, color = Color.White)
                                             Text(bookmark.url, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                         }
-                                        IconButton(onClick = { database.removeBookmark(bookmark.url); libraryMode = "Saved" }) {
+                                        IconButton(onClick = { database.removeBookmark(bookmark.url); libraryRefresh++ }) {
                                             Icon(Icons.Default.DeleteOutline, contentDescription = "Remove bookmark", tint = Color.LightGray)
                                         }
                                     }
