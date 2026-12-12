@@ -18,17 +18,9 @@ SUFFIXES = (
     "snaptube-br.com", "snaptube.tv", "snaptube-eb104.appspot.com",
     "snaptube-eb104.firebaseio.com",
 )
-suffix_bytes = b"|".join(re.escape(x.encode("ascii")) for x in SUFFIXES)
-ASCII_HOST_RE = re.compile(rb"(?i)(?:[a-z0-9-]+\.)*(?:" + suffix_bytes + rb")")
-def utf16_pattern(endian: str):
-    def encode(value: str) -> bytes:
-        return value.encode("utf-16le" if endian == "le" else "utf-16be")
-    label = rb"(?:[a-z0-9-]\x00)+" if endian == "le" else rb"(?:\x00[a-z0-9-])+"
-    dot = rb"\.\x00" if endian == "le" else rb"\x00\."
-    suffix = b"|".join(re.escape(encode(x)) for x in SUFFIXES)
-    return re.compile(rb"(?i)(?:" + label + dot + rb")*(?:" + suffix + rb")")
-UTF16LE_HOST_RE = utf16_pattern("le")
-UTF16BE_HOST_RE = utf16_pattern("be")
+ASCII_TOKENS = tuple(x.encode("ascii") for x in SUFFIXES)
+UTF16LE_TOKENS = tuple(x.encode("utf-16le") for x in SUFFIXES)
+UTF16BE_TOKENS = tuple(x.encode("utf-16be") for x in SUFFIXES)
 URL_RE = re.compile(r"""(?i)(?:https?|wss?)://[^\s"'<>\\]+""")
 SECRET_RE = re.compile(r"(?i)\b(token|secret|password|authorization|api[_-]?key|signature|sig)=([^&\s\"']+)")
 
@@ -44,8 +36,19 @@ def redact_line(line: str) -> str:
     line = URL_RE.sub(clean_url, line)
     return SECRET_RE.sub(lambda m: m.group(1) + "=<redacted>", line)
 
+def contains_any(raw: bytes, tokens: tuple[bytes, ...]) -> bool:
+    return any(token in raw for token in tokens)
+
 def has_legacy_bytes(raw: bytes) -> bool:
-    return bool(ASCII_HOST_RE.search(raw) or UTF16LE_HOST_RE.search(raw) or UTF16BE_HOST_RE.search(raw))
+    return (
+        contains_any(raw, ASCII_TOKENS)
+        or contains_any(raw, UTF16LE_TOKENS)
+        or contains_any(raw, UTF16BE_TOKENS)
+    )
+
+def has_legacy_text(line: str) -> bool:
+    low = line.lower()
+    return any(host in low for host in SUFFIXES)
 
 report = ["SnapTube-owned network call-site trace", f"Decoded root: {ROOT}"]
 method_count = 0
@@ -53,7 +56,7 @@ asset_count = 0
 candidate_files = 0
 read_errors = []
 
-for path in sorted(ROOT.rglob("*")):
+for path in ROOT.rglob("*"):
     if not path.is_file():
         continue
     rel = path.relative_to(ROOT).as_posix()
@@ -67,8 +70,7 @@ for path in sorted(ROOT.rglob("*")):
     candidate_files += 1
 
     if path.suffix.lower() == ".smali":
-        text = raw.decode("utf-8", errors="replace")
-        lines = text.splitlines()
+        lines = raw.decode("utf-8", errors="replace").splitlines()
         class_desc = next((line.split()[-1] for line in lines if line.startswith(".class ")), "")
         method_start = None
         body = []
@@ -81,7 +83,7 @@ for path in sorted(ROOT.rglob("*")):
             if method_start is not None:
                 body.append(line)
                 if line.strip() == ".end method":
-                    hits = [(n, value) for n, value in enumerate(body, start=method_start) if ASCII_HOST_RE.search(value.encode("utf-8", errors="ignore"))]
+                    hits = [(n, value) for n, value in enumerate(body, start=method_start) if has_legacy_text(value)]
                     if hits:
                         method_count += 1
                         report += [
@@ -100,21 +102,21 @@ for path in sorted(ROOT.rglob("*")):
                                 report += [f"{k+1}: {redact_line(lines[k])}" for k in range(lo, hi+1)]
                     method_start = None
                     body = []
-            elif ASCII_HOST_RE.search(line.encode("utf-8", errors="ignore")):
+            elif has_legacy_text(line):
                 outside_hits.append((idx, line))
         for idx, line in outside_hits:
             asset_count += 1
             report += ["", f"STATIC FIELD/CLASS STRING: {rel}:{idx+1}", f"  {redact_line(line.strip())}"]
     else:
-        if ASCII_HOST_RE.search(raw):
+        if contains_any(raw, ASCII_TOKENS):
             text = raw.decode("utf-8", errors="replace")
-        elif UTF16LE_HOST_RE.search(raw):
+        elif contains_any(raw, UTF16LE_TOKENS):
             text = raw.decode("utf-16le", errors="ignore")
         else:
             text = raw.decode("utf-16be", errors="ignore")
         lines = text.splitlines()
         for idx, line in enumerate(lines):
-            if any(host in line.lower() for host in SUFFIXES):
+            if has_legacy_text(line):
                 asset_count += 1
                 if asset_count <= 1600:
                     report += [
