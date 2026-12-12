@@ -196,6 +196,7 @@ jobs:
         run: bash patch.sh
 
       - name: Capture six asset diagnostics
+        id: six_asset_diag
         if: always() && hashFiles('apk_work/assets/group2_tab_response_search') != ''
         shell: bash
         run: |
