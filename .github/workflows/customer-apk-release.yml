@@ -195,59 +195,6 @@ jobs:
           SNAPDRAGON_VERSION_NAME: ${{ steps.release_version.outputs.release_tag }}
         run: bash patch.sh
 
-      - name: Capture six asset diagnostics
-        id: six_asset_diag
-        if: always() && hashFiles('apk_work/assets/group2_tab_response_search') != ''
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p diag
-          for f in group2_tab_response_search fbvideodown_tab_response_search in_tab_response_search sssgram_tab_response_search ssstik_tab_response_search group1_tab_response_search; do
-            file "apk_work/assets/$f" >> diag/types.txt
-            head -c 1000 "apk_work/assets/$f" > "diag/${f}.txt"
-          done
-
-      - name: Print six asset diagnostics to job summary
-        if: always() && hashFiles('diag/**') != ''
-        shell: bash
-        run: |
-          set -euo pipefail
-          {
-            echo "## Six-asset diagnostics"
-            echo
-            echo "Run: **#${GITHUB_RUN_NUMBER}**"
-            echo
-            echo "Each asset below includes its detected file type, captured byte count, a 128-byte hexadecimal preview, and Base64 for the complete captured first 1000 bytes."
-            echo
-            echo '### Detected file types'
-            printf '%s\n' '```text'
-            cat diag/types.txt
-            printf '%s\n' '```'
-            for f in group2_tab_response_search fbvideodown_tab_response_search in_tab_response_search sssgram_tab_response_search ssstik_tab_response_search group1_tab_response_search; do
-              path="diag/${f}.txt"
-              if [ ! -f "$path" ]; then
-                echo "::error::Missing diagnostic capture: $path"
-                exit 1
-              fi
-              echo
-              echo "### ${f}"
-              echo
-              echo "- Detected type: $(file -b "apk_work/assets/$f")"
-              echo "- Captured bytes: $(wc -c < "$path" | tr -d ' ')"
-              echo
-              echo "**Hex preview (first 128 bytes)**"
-              printf '%s\n' '```text'
-              od -An -tx1 -N128 "$path" | sed 's/^ *//'
-              printf '%s\n' '```'
-              echo
-              echo "**Base64 (complete captured content)**"
-              printf '%s\n' '```text'
-              base64 -w 76 "$path"
-              echo
-              printf '%s\n' '```'
-            done
-          } >> "$GITHUB_STEP_SUMMARY"
-
       - name: Capture retired network endpoint call-site diagnostics
         if: always() && hashFiles('apk_work/AndroidManifest.xml') != ''
         run: python3 scripts/report-legacy-network-hosts.py apk_work legacy-network-hosts.txt
@@ -257,17 +204,15 @@ jobs:
         run: python3 scripts/trace-retired-network-callers.py apk_work
 
       - name: Run project verification gates
-        run: bash scripts/verify-gates.sh apk_work unsigned_snapdragon.apk
-
-      - name: Upload retired network endpoint diagnostics
-        if: always() && hashFiles('legacy-network-hosts.txt') != ''
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: legacy-network-host-diagnostics-${{ github.run_number }}
-          path: legacy-network-hosts.txt
-          if-no-files-found: error
-          retention-days: 14
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in group2_tab_response_search fbvideodown_tab_response_search in_tab_response_search sssgram_tab_response_search ssstik_tab_response_search group1_tab_response_search; do
+            echo "=== $f ==="
+            file "apk_work/assets/$f"
+            grep -aoE '.{0,80}snaptubeapp\\.com.{0,80}' "apk_work/assets/$f" | head -5 || true
+          done
+          bash scripts/verify-gates.sh apk_work unsigned_snapdragon.apk
 
       - name: Hard-gate retired ad SDK network calls
         run: python3 scripts/audit-legacy-ad-call-sites.py apk_work
