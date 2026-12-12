@@ -6,7 +6,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: snapdragon-customer-apk-release
@@ -167,7 +167,7 @@ jobs:
       - name: Resolve next public release version
         id: release_version
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ -z "$GH_TOKEN" ]; then
@@ -302,7 +302,7 @@ jobs:
 
       - name: Publish the single signed APK to Releases
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.release_version.outputs.release_tag }}
         run: |
           set -euo pipefail
