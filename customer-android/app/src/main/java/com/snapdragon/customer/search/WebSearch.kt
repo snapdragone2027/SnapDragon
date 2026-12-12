@@ -8,7 +8,7 @@ import org.jsoup.Jsoup
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
-data class SearchHit(val title: String, val url: String, val snippet: String)
+data class SearchHit(val title: String, val url: String, val snippet: String, val thumbnailUrl: String? = null)
 
 class WebSearch(private val client: OkHttpClient = OkHttpClient()) {
     suspend fun search(query: String): List<SearchHit> = withContext(Dispatchers.IO) {

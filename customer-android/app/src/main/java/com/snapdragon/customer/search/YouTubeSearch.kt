@@ -29,8 +29,8 @@ class YouTubeSearch(private val client:OkHttpClient=OkHttpClient.Builder().follo
                 val views=readText(video.optJSONObject("viewCountText"))
                 val thumb=video.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
                 val image=thumb?.optJSONObject((thumb.length()-1).coerceAtLeast(0))?.optString("url").orEmpty()
-                val snippet=listOf(channel,duration,views,image).filter(String::isNotBlank).joinToString(" · ")
-                out[id]=SearchHit(title,"https://www.youtube.com/watch?v=$id",snippet)
+                val snippet=listOf(channel,duration,views).filter(String::isNotBlank).joinToString(" · ")
+                out[id]=SearchHit(title,"https://www.youtube.com/watch?v=$id",snippet,image.takeIf(String::isNotBlank))
             }
             out.values.toList()
         }

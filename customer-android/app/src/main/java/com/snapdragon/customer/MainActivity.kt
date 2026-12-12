@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import coil.compose.AsyncImage
 import com.snapdragon.customer.browser.BrowserPolicy
 import com.snapdragon.customer.data.SnapDatabase
 import com.snapdragon.customer.download.DownloadEngine
@@ -215,6 +216,13 @@ private fun SnapDragonApp() {
                                 loadUrl(page)
                             }
                         }, update = { if (it.url != page) it.loadUrl(page) }, modifier = Modifier.weight(1f).fillMaxWidth())
+                        LazyColumn(modifier = Modifier.heightIn(max = 220.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(candidates) { item -> CandidateCard(item, onPlay = { playing = item.mediaUrl }, onDownload = {
+                                runCatching { if (item.isAdaptive) com.snapdragon.customer.download.AdaptiveDownloadEngine.enqueue(context, item) else downloads.enqueue(item) }
+                                    .onSuccess { status = "Download queued."; refreshDownloads++ }
+                                    .onFailure { status = it.message ?: "Queue failed." }
+                            }) }
+                        }
                     }
                     "Downloads" -> {
                         Text("Download manager", color = Color.White, style = MaterialTheme.typography.headlineSmall)

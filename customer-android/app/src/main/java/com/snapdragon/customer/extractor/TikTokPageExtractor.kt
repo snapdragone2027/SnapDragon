@@ -32,7 +32,6 @@ class TikTokPageExtractor(
                 val root = runCatching { JSONObject(script.data()) }.getOrNull() ?: return@forEach
                 walk(root, 0) { obj ->
                     val description = obj.optString("desc").ifBlank { title }
-                    val author = obj.optJSONObject("author")?.optString("nickname").orEmpty()
                     val video = obj.optJSONObject("video") ?: obj
                     val cover = video.optString("cover").ifBlank { video.optString("originCover") }.ifBlank { thumbnail.orEmpty() }
                     val width = video.optInt("width").takeIf { it > 0 }
@@ -49,7 +48,7 @@ class TikTokPageExtractor(
                     }
                     listOf("playAddr", "play_addr", "downloadAddr", "download_addr").forEach { key ->
                         readUrls(video.opt(key)).forEach { url ->
-                            addCandidate(candidates, url, finalUrl, description, cover, width, height, null, author)
+                            addCandidate(candidates, url, finalUrl, description, cover, width, height, null, null)
                         }
                     }
                 }
