@@ -303,14 +303,14 @@ private fun SnapDragonApp() {
                                         } else if (record.status != "FAILED" && record.status != "REMOVED") {
                                             TextButton(onClick = {
                                                 runCatching {
-                                                    if (record.status == "PAUSED" || record.status == "QUEUED" || record.status == "STOPPED") {
+                                                    if (record.status == "PAUSED") {
                                                         com.snapdragon.customer.download.AdaptiveDownloadEngine.resume(context, record.id)
                                                     } else {
                                                         com.snapdragon.customer.download.AdaptiveDownloadEngine.pause(context, record.id)
                                                     }
                                                 }.onSuccess { refreshDownloads++ }
                                                     .onFailure { status = it.message ?: "Could not update download." }
-                                            }) { Text(if (record.status == "PAUSED" || record.status == "QUEUED" || record.status == "STOPPED") "Resume" else "Pause") }
+                                            }) { Text(if (record.status == "PAUSED") "Resume" else "Pause") }
                                         }
                                         if (record.status != "REMOVED") TextButton(onClick = {
                                             runCatching { com.snapdragon.customer.download.AdaptiveDownloadEngine.remove(context, record.id) }
