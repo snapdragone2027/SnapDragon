@@ -29,7 +29,7 @@ jobs:
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/octet-stream" \
             -o signed_v1.apk \
-            "https://github.com/snapdragone2027/SnapDragon/releases/download/v1/snapdragon_signed.apk"
+            "https://api.github.com/repos/snapdragone2027/SnapDragon/releases/assets/868394165"
           echo "APK size:"
           wc -c < signed_v1.apk
           echo "APK SHA-256:"
