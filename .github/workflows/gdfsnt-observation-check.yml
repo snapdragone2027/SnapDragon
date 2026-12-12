@@ -17,13 +17,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout SnapDragon working branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: rebase-new-base
           path: snapdragon
 
       - name: Checkout approved base APK source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: snapdragone2027/SnapDragon-APK-Analysis
           ref: main
