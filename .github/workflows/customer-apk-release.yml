@@ -192,6 +192,9 @@ jobs:
           SNAPDRAGON_VERSION_NAME: ${{ steps.release_version.outputs.release_tag }}
         run: bash patch.sh
 
+      - name: Run project verification gates
+        run: bash scripts/verify-gates.sh apk_work unsigned_snapdragon.apk
+
       - name: Hard-gate retired ad SDK network calls
         run: python3 scripts/audit-legacy-ad-call-sites.py apk_work
 
