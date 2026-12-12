@@ -453,6 +453,7 @@ jobs:
 
       - name: Upload pre-patch APK audit evidence
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: apk-prepatch-audit-${{ github.run_id }}
@@ -517,6 +518,7 @@ jobs:
 
       - name: Upload post-patch APK network audit evidence
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: apk-postpatch-audit-${{ github.run_id }}
