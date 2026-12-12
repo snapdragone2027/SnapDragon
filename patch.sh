@@ -439,6 +439,9 @@ else
   echo "No release version supplied; preserving original APK version metadata for validation build."
 fi
 
+# SnapDragon uses the current adapter contract regardless of its independent release versionCode.
+python3 scripts/patch-youtube-adapter-version-compat.py "$WORK_DIR"
+
 # Redirect SnapTube/TheJeu backend hosts to the SnapDragon Cloudflare Worker.
 # The patch file is a sed program; apply only to decoded Smali and XML files.
 SERVER_REDIRECT_PATCH="$(dirname "$0")/SNAPDRAGON_SERVER_REDIRECT.patch"
