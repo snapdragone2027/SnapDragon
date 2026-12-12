@@ -25,18 +25,29 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK 35
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Assemble customer debug APK
-        run: gradle --no-daemon :app:assembleDebug
+      - name: Verify no SnapTube service dependencies
+        run: |
+          if grep -RniE 'api\.snaptube|gdfsnt\.com|snaptube\.com|snaptubeapp' app/src/main; then
+            echo "SnapTube service or host reference found in customer app source."
+            exit 1
+          fi
         working-directory: customer-android
-      - name: Run unit tests
-        run: gradle --no-daemon :app:testDebugUnitTest
+      - name: Assemble, test and lint customer app
+        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
         working-directory: customer-android
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: snapdragon-customer-debug
-          path: customer-android/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+          name: snapdragon-customer-ci
+          path: |
+            customer-android/app/build/outputs/apk/debug/*.apk
+            customer-android/app/build/reports/tests/testDebugUnitTest/**
+            customer-android/app/build/reports/lint-results-debug.*
+          if-no-files-found: warn
           retention-days: 7
