@@ -29,6 +29,10 @@ import com.snapdragon.customer.extractor.MediaCandidate
 import com.snapdragon.customer.player.VideoPlayer
 import com.snapdragon.customer.search.SearchHit
 import com.snapdragon.customer.search.WebSearch
+import com.snapdragon.customer.remote.AdPlacement
+import com.snapdragon.customer.remote.AppRemoteConfig
+import com.snapdragon.customer.remote.RemoteAdSlot
+import com.snapdragon.customer.remote.SnapDragonApi
 import kotlinx.coroutines.launch
 
 private val Ink = Color(0xFF101114)
@@ -55,6 +59,7 @@ private fun SnapDragonApp() {
     var status by remember { mutableStateOf("Paste a public video page URL to inspect exposed media.") }
     var busy by remember { mutableStateOf(false) }
     var refreshDownloads by remember { mutableIntStateOf(0) }
+    var remoteConfig by remember { mutableStateOf(AppRemoteConfig(adsEnabled = false)) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val extractor = remember { ExtractorCoordinator() }
@@ -62,6 +67,9 @@ private fun SnapDragonApp() {
     val downloads = remember { DownloadEngine(context) }
     val downloadStatus = remember { DownloadStatusRepository(context) }
     val database = remember { SnapDatabase(context) }
+    LaunchedEffect(Unit) {
+        remoteConfig = runCatching { SnapDragonApi.config() }.getOrDefault(AppRemoteConfig(adsEnabled = false))
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = DragonRed, background = Ink, surface = Panel)) {
         Scaffold(containerColor = Ink, topBar = {
@@ -96,6 +104,9 @@ private fun SnapDragonApp() {
                     "Home" -> {
                         Text("Discover and save", style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
                         Text("Independent browser, search and media workspace.", color = Color.LightGray)
+                        if (remoteConfig.maintenanceMode) Text(remoteConfig.maintenanceMessage.ifBlank { "Service maintenance is active." },
+                            color = Color(0xFFFFC46B), modifier = Modifier.padding(vertical = 8.dp))
+                        RemoteAdSlot(AdPlacement.NATIVE_MYFILE_ALL_PLAY_LIST, remoteConfig.adsEnabled)
                         Spacer(Modifier.height(18.dp))
                         OutlinedTextField(value = address, onValueChange = { address = it }, modifier = Modifier.fillMaxWidth(),
                             label = { Text("Video page URL") }, singleLine = true)
@@ -138,6 +149,7 @@ private fun SnapDragonApp() {
                             }
                         }, enabled = query.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth()) { Text("Search") }
                         Text(status, color = Color.LightGray)
+                        RemoteAdSlot(AdPlacement.SEARCH_VIDEO_RESULT, remoteConfig.adsEnabled)
                         LazyColumn {
                             items(hits) { hit ->
                                 Column(Modifier.fillMaxWidth().clickable { page = hit.url; address = hit.url; tab = "Browser" }.padding(vertical = 12.dp)) {
@@ -157,6 +169,7 @@ private fun SnapDragonApp() {
                             page = if (raw.startsWith("http://") || raw.startsWith("https://")) raw
                                 else "https://www.google.com/search?q=" + java.net.URLEncoder.encode(raw, "UTF-8")
                         }, modifier = Modifier.fillMaxWidth()) { Text("Go") }
+                        RemoteAdSlot(AdPlacement.NATIVE_BROWSER_BANNER, remoteConfig.adsEnabled)
                         Spacer(Modifier.height(8.dp))
                         AndroidView(factory = { ctx ->
                             WebView(ctx).apply {

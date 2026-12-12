@@ -33,7 +33,7 @@ object SnapDragonApi {
             settings.optBoolean("force_update",false),json.optString("config_version","1"))
     }
 
-    suspend fun ads(placement:String):List<AdCampaign>=withContext(Dispatchers.IO) {
+    suspend fun ads(placement:String): List<AdCampaign> = withContext(Dispatchers.IO) {
         val json=get("$BASE_URL/api/app/ads?placement=$placement")
         val array=json.optJSONArray("ads")?:return@withContext emptyList()
         (0 until array.length()).mapNotNull { i ->
