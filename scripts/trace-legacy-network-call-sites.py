@@ -106,12 +106,12 @@ for path in sorted(ROOT.rglob("*")):
             asset_count += 1
             report += ["", f"STATIC FIELD/CLASS STRING: {rel}:{idx+1}", f"  {redact_line(line.strip())}"]
     else:
-        text = raw.decode("utf-8", errors="replace")
-        if not HOST_TEXT_MATCH := bool(ASCII_HOST_RE.search(raw)):
-            if UTF16LE_HOST_RE.search(raw):
-                text = raw.decode("utf-16le", errors="ignore")
-            elif UTF16BE_HOST_RE.search(raw):
-                text = raw.decode("utf-16be", errors="ignore")
+        if ASCII_HOST_RE.search(raw):
+            text = raw.decode("utf-8", errors="replace")
+        elif UTF16LE_HOST_RE.search(raw):
+            text = raw.decode("utf-16le", errors="ignore")
+        else:
+            text = raw.decode("utf-16be", errors="ignore")
         lines = text.splitlines()
         for idx, line in enumerate(lines):
             if any(host in line.lower() for host in SUFFIXES):
