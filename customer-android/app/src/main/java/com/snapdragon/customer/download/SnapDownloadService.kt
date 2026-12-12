@@ -5,14 +5,13 @@ import android.content.Context
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.cache.NoOpCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadNotificationHelper
 import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.scheduler.Scheduler
-import androidx.media3.exoplayer.scheduler.Requirements
-import androidx.media3.exoplayer.upstream.cache.NoOpCacheEvictor
-import androidx.media3.exoplayer.upstream.cache.SimpleCache
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -26,12 +25,10 @@ class SnapDownloadService : DownloadService(
 ) {
     override fun getDownloadManager(): DownloadManager = Holder.manager(this)
     override fun getScheduler(): Scheduler? = null
-    override fun getForegroundNotification(
-        downloads: MutableList<Download>,
-        notMetRequirements: Int
-    ): Notification = Holder.notifications(this).buildProgressNotification(
-        this, android.R.drawable.stat_sys_download, null, null, downloads, notMetRequirements
-    )
+    override fun getForegroundNotification(downloads: List<Download>, notMetRequirements: Int): Notification =
+        Holder.notifications(this).buildProgressNotification(
+            this, android.R.drawable.stat_sys_download, null, null, downloads, notMetRequirements
+        )
 
     private object Holder {
         @Volatile private var manager: DownloadManager? = null
@@ -45,10 +42,8 @@ class SnapDownloadService : DownloadService(
             val db = database ?: StandaloneDatabaseProvider(app).also { database = it }
             val directory = File(app.getExternalFilesDir(null) ?: app.filesDir, "adaptive-media-cache")
             val mediaCache = cache ?: SimpleCache(directory, NoOpCacheEvictor(), db).also { cache = it }
-            return DownloadManager(
-                app, db, mediaCache, DefaultHttpDataSource.Factory(),
-                Executors.newFixedThreadPool(3)
-            ).also {
+            return DownloadManager(app, db, mediaCache, DefaultHttpDataSource.Factory(),
+                Executors.newFixedThreadPool(3)).also {
                 it.maxParallelDownloads = 3
                 manager = it
             }
