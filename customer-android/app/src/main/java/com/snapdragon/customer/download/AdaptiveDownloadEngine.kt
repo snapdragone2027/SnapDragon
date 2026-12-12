@@ -1,0 +1,22 @@
+package com.snapdragon.customer.download
+
+import android.content.Context
+import android.net.Uri
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.offline.DownloadRequest
+import androidx.media3.exoplayer.offline.DownloadService
+import com.snapdragon.customer.extractor.MediaCandidate
+
+@UnstableApi
+object AdaptiveDownloadEngine {
+    fun enqueue(context: Context, candidate: MediaCandidate) {
+        require(candidate.isAdaptive) { "An HLS or DASH manifest is required." }
+        require(candidate.mediaUrl.startsWith("https://") || candidate.mediaUrl.startsWith("http://")) {
+            "Only HTTP(S) adaptive manifests can be downloaded."
+        }
+        val request = DownloadRequest.Builder(candidate.mediaUrl, Uri.parse(candidate.mediaUrl))
+            .setMimeType(candidate.mimeType ?: if (candidate.isHls) "application/x-mpegURL" else "application/dash+xml")
+            .build()
+        DownloadService.sendAddDownload(context, SnapDownloadService::class.java, request, false)
+    }
+}

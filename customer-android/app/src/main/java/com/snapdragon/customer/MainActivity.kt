@@ -117,7 +117,7 @@ private fun SnapDragonApp() {
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(candidates) { item ->
                                 CandidateCard(item, onPlay = { playing = item.mediaUrl }, onDownload = {
-                                    runCatching { downloads.enqueue(item) }
+                                    runCatching { if (item.isAdaptive) com.snapdragon.customer.download.AdaptiveDownloadEngine.enqueue(context, item) else downloads.enqueue(item) }
                                         .onSuccess { status = "Download queued (#$it)."; refreshDownloads++ }
                                         .onFailure { status = it.message ?: "Queue failed." }
                                 })
@@ -232,8 +232,8 @@ private fun CandidateCard(item: MediaCandidate, onPlay: () -> Unit, onDownload: 
             Text(when { item.isHls -> "HLS adaptive stream"; item.isDash -> "DASH adaptive stream"; else -> "Direct media" }, color = Color.LightGray)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onPlay) { Icon(Icons.Default.PlayArrow, null); Text("Play") }
-                Button(onClick = onDownload, enabled = !item.isAdaptive) {
-                    Icon(Icons.Default.Download, null); Text(if (item.isAdaptive) "Offline download pending" else "Download")
+                Button(onClick = onDownload) {
+                    Icon(Icons.Default.Download, null); Text(if (item.isAdaptive) "Download stream" else "Download")
                 }
             }
         }
