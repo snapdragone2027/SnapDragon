@@ -462,6 +462,44 @@ sed -i 's|dl-st\.mb-cdn\.com|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*
 sed -i 's|www\.snaptubeapp\.com|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/com/snapdragon/customer/activity/DeepLinkActivity.smali apk_work/smali*/com/snapdragon/customer/fragment/WebViewFragment.smali apk_work/smali*/o/jm1.smali
 sed -i 's|snaptubeapp\.com|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/com/snapdragon/customer/activity/LandingActivity.smali apk_work/smali*/com/snapdragon/customer/*/YtbPlaylistTabFragment.smali apk_work/smali*/com/snapdragon/customer/fragment/VideoWebViewFragment.smali
 
+# P0 follow-up: catch every remaining occurrence of these same two hosts,
+# including additional Smali call sites and manifest deep-link declarations.
+# Replace www first so it cannot become www.snapdragon... after the root replacement.
+python3 - "$WORK_DIR" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+replacements = (
+    ("www.snaptubeapp.com", "snapdragon.bbtt77290.workers.dev"),
+    ("snaptubeapp.com", "snapdragon.bbtt77290.workers.dev"),
+)
+changed_files = set()
+counts = {old: 0 for old, _ in replacements}
+for path in root.rglob("*"):
+    if not path.is_file() or path.suffix.lower() not in {".smali", ".xml", ".json"}:
+        continue
+    try:
+        source = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        continue
+    updated = source
+    for old, new in replacements:
+        count = updated.count(old)
+        if count:
+            counts[old] += count
+            updated = updated.replace(old, new)
+    if updated != source:
+        path.write_text(updated, encoding="utf-8")
+        changed_files.add(path)
+print("SnapTube app-domain follow-up replacements:")
+for host, count in counts.items():
+    print(f"  {host}: {count}")
+print(f"  files changed: {len(changed_files)}")
+for path in sorted(changed_files):
+    print(f"  {path.relative_to(root)}")
+PY
+
 # Hard gate: none of the six retired hostnames may survive anywhere in decoded sources.
 RETIRED_HOSTS='a[.]gdfsnt[.]com|debuger[.]snaptube[.]app|dl-master[.]snaptube[.]app|dl-st[.]mb-cdn[.]com|www[.]snaptubeapp[.]com|(^|[^[:alnum:]_.])snaptubeapp[.]com'
 if grep -r -n -E "$RETIRED_HOSTS" "$WORK_DIR" --include='*.smali' --include='*.xml' --include='*.json'; then
