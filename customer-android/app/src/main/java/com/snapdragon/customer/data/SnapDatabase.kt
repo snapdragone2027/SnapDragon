@@ -25,12 +25,19 @@ class SnapDatabase(context: Context) : SQLiteOpenHelper(context,"snapdragon.db",
         if(oldVersion<5) addUrlKeys(db)
     }
     private fun addUrlKeys(db:SQLiteDatabase) {
-        db.execSQL("ALTER TABLE history ADD COLUMN url_key TEXT")
-        db.execSQL("ALTER TABLE bookmarks ADD COLUMN url_key TEXT")
+        if (!hasColumn(db,"history","url_key")) db.execSQL("ALTER TABLE history ADD COLUMN url_key TEXT")
+        if (!hasColumn(db,"bookmarks","url_key")) db.execSQL("ALTER TABLE bookmarks ADD COLUMN url_key TEXT")
         fillUrlKeys(db,"history")
         fillUrlKeys(db,"bookmarks")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_history_url_key ON history(url_key)")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_bookmarks_url_key ON bookmarks(url_key)")
+    }
+    private fun hasColumn(db:SQLiteDatabase,table:String,column:String):Boolean {
+        db.rawQuery("PRAGMA table_info($table)",null).use { c ->
+            val nameIndex=c.getColumnIndexOrThrow("name")
+            while(c.moveToNext()) if(c.getString(nameIndex)==column) return true
+        }
+        return false
     }
     private fun fillUrlKeys(db:SQLiteDatabase,table:String) {
         val rows=mutableListOf<Pair<Long,String>>()
@@ -44,7 +51,7 @@ class SnapDatabase(context: Context) : SQLiteOpenHelper(context,"snapdragon.db",
     }
     private fun urlKey(url:String):String =
         java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     private fun encryptExistingUrls(db:SQLiteDatabase) {
         encryptColumn(db,"downloads","source_url")
