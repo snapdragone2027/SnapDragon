@@ -1,6 +1,8 @@
 package com.snapdragon.customer
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
@@ -32,6 +34,8 @@ import com.snapdragon.customer.search.WebSearch
 import com.snapdragon.customer.remote.AdPlacement
 import com.snapdragon.customer.remote.AppRemoteConfig
 import com.snapdragon.customer.remote.RemoteAdSlot
+import com.snapdragon.customer.remote.RemoteRelease
+import com.snapdragon.customer.remote.RemoteNotification
 import com.snapdragon.customer.remote.SnapDragonApi
 import kotlinx.coroutines.launch
 
@@ -60,6 +64,9 @@ private fun SnapDragonApp() {
     var busy by remember { mutableStateOf(false) }
     var refreshDownloads by remember { mutableIntStateOf(0) }
     var remoteConfig by remember { mutableStateOf(AppRemoteConfig(adsEnabled = false)) }
+    var remoteRelease by remember { mutableStateOf<RemoteRelease?>(null) }
+    var remoteNotifications by remember { mutableStateOf<List<RemoteNotification>>(emptyList()) }
+    var updateStatus by remember { mutableStateOf("Not checked") }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val extractor = remember { ExtractorCoordinator() }
@@ -239,7 +246,37 @@ private fun SnapDragonApp() {
                     }
                     else -> {
                         Text("Settings", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-                        Text("Independent local settings. No SnapTube account, updater or ad service is configured.", color = Color.LightGray)
+                        Text("SnapDragon account, updater and ad control use first-party services only.", color = Color.LightGray)
+                        Spacer(Modifier.height(12.dp))
+                        Text("App version: ${com.snapdragon.customer.BuildConfig.VERSION_NAME}", color = Color.LightGray)
+                        Button(onClick = {
+                            scope.launch {
+                                updateStatus = "Checking…"
+                                runCatching { SnapDragonApi.release() }
+                                    .onSuccess { remoteRelease = it; updateStatus = "Available: ${it.version}" }
+                                    .onFailure { updateStatus = it.message ?: "Update service unavailable" }
+                            }
+                        }) { Text("Check for updates") }
+                        Text(updateStatus, color = Color.LightGray)
+                        remoteRelease?.let { release ->
+                            Text(release.notes, color = Color.LightGray)
+                            Button(onClick = {
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.apkUrl))) }
+                            }) { Text("Download ${release.version}") }
+                        }
+                        Button(onClick = {
+                            scope.launch {
+                                remoteNotifications = runCatching { SnapDragonApi.notifications() }.getOrDefault(emptyList())
+                            }
+                        }) { Text("Refresh notifications") }
+                        remoteNotifications.forEach { notification ->
+                            Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(notification.title, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text(notification.body, color = Color.LightGray)
+                                }
+                            }
+                        }
                     }
                 }
             }

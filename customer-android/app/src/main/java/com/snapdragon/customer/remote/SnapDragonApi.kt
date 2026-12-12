@@ -18,6 +18,8 @@ data class AppRemoteConfig(
     val maintenanceMode:Boolean=false,val maintenanceMessage:String="",
     val adsEnabled:Boolean=true,val forceUpdate:Boolean=false,val configVersion:String="1"
 )
+data class RemoteRelease(val version:String,val apkUrl:String,val notes:String,val sha256:String?)
+data class RemoteNotification(val id:String,val title:String,val body:String,val createdAt:String)
 
 object SnapDragonApi {
     const val BASE_URL="https://snapdragon-cloud-platform-2026.bbtt77290.workers.dev"
@@ -42,6 +44,21 @@ object SnapDragonApi {
                 item.optString("placement"),item.optString("target_url").takeIf(String::isNotBlank),
                 item.optString("media_url").takeIf(String::isNotBlank),item.optString("media_type").takeIf(String::isNotBlank),
                 item.optString("type","native"),item.optInt("width_dp"),item.optInt("height_dp"))
+        }
+    }
+
+    suspend fun release():RemoteRelease = withContext(Dispatchers.IO) {
+        val json=get("$BASE_URL/api/app/release")
+        RemoteRelease(json.optString("version"),json.optString("apk_url"),json.optString("notes"),
+            json.optString("sha256").takeIf(String::isNotBlank))
+    }
+
+    suspend fun notifications(): List<RemoteNotification> = withContext(Dispatchers.IO) {
+        val json=get("$BASE_URL/api/app/notifications")
+        val items=json.optJSONArray("notifications")?:return@withContext emptyList()
+        (0 until items.length()).mapNotNull { i ->
+            val item=items.optJSONObject(i)?:return@mapNotNull null
+            RemoteNotification(item.optString("id"),item.optString("title"),item.optString("body"),item.optString("created_at"))
         }
     }
 
