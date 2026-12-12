@@ -103,7 +103,7 @@ jobs:
           set -euo pipefail
           curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/health" | jq -e '.status == "ok"' >/dev/null
           curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/config" | jq -e --arg base "$SNAPDRAGON_API_BASE_URL" '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and .api_base_url == $base' >/dev/null
-          curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/release" | jq -e '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and (.version | test("^v[0-9]+$")) and (.apk_url | startswith("https://github.com/xo6000/SnapDragon-Releases/releases/download/"))' >/dev/null
+          curl -fsS --retry 3 --retry-all-errors --retry-delay 2 "$SNAPDRAGON_API_BASE_URL/api/app/release" | jq -e '.app == "SnapDragon" and .package_name == "com.snapdragon.customer" and (.version | test("^v[0-9]+$")) and (.apk_url | startswith("https://github.com/snapdragone2027/SnapDragon/releases/download/"))' >/dev/null
           for placement in NATIVE_MYFILE_ALL_PLAY_LIST NATIVE_BROWSER_BANNER NATIVE_YOUTUBE_DETAILS_TOP_BANNER NATIVE_YOUTUBE_DETAILS_BANNER SEARCH_VIDEO_RESULT START_DOWNLOAD_INTERSTITIAL BANNER_VIDEO_INFO INTERSTITIAL_LAUNCH PHONE_BOOST_INTERSTITIAL CLEAN_INTERSTITIAL BATTERY_SAVER_INTERSTITIAL NATIVE_YOUTUBE_FEEDSTREAM MY_FILE_TASK DOWNLOAD_OUTSIDE_REWARD AUDIO_PREVIEW BATCH_DOWNLOAD_REWARD HOT_SPLASH my_files_banner browser_banner youtube_details_top_banner youtube_details_banner search_video_result start_download_interstitial download_start play_list; do
             expected_placement="$placement"
             case "$placement" in
@@ -174,10 +174,10 @@ jobs:
             echo "::error::Repository secret RELEASES_TOKEN is missing."
             exit 1
           fi
-          LATEST_TAG=$(GH_TOKEN="$GH_TOKEN" gh release list --repo xo6000/SnapDragon-Releases --limit 100 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+$' | sort -V | tail -n 1 || true)
+          LATEST_TAG=$(GH_TOKEN="$GH_TOKEN" gh release list --repo snapdragone2027/SnapDragon --limit 100 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+$' | sort -V | tail -n 1 || true)
           if [ -z "$LATEST_TAG" ]; then NEXT_NUMBER=1; else NEXT_NUMBER=$((${LATEST_TAG#v} + 1)); fi
           RELEASE_TAG="v${NEXT_NUMBER}"
-          if GH_TOKEN="$GH_TOKEN" gh release view "$RELEASE_TAG" --repo xo6000/SnapDragon-Releases >/dev/null 2>&1; then
+          if GH_TOKEN="$GH_TOKEN" gh release view "$RELEASE_TAG" --repo snapdragone2027/SnapDragon >/dev/null 2>&1; then
             echo "::error::Release $RELEASE_TAG already exists; refusing to overwrite it."
             exit 1
           fi
@@ -306,10 +306,10 @@ jobs:
           RELEASE_TAG: ${{ steps.release_version.outputs.release_tag }}
         run: |
           set -euo pipefail
-          gh release create "$RELEASE_TAG" snapdragon_signed.apk --repo xo6000/SnapDragon-Releases \
+          gh release create "$RELEASE_TAG" snapdragon_signed.apk --repo snapdragone2027/SnapDragon \
             --title "SnapDragon $RELEASE_TAG" \
             --notes "SnapDragon customer APK. Video extraction and downloads use the original on-device SnapTube engine and download manager. Ads are served from SnapDragon Admin. Built from private repository workflow run $GITHUB_RUN_NUMBER."
-          gh release view "$RELEASE_TAG" --repo xo6000/SnapDragon-Releases --json assets --jq '.assets[] | select(.name == "snapdragon_signed.apk") | .name' | grep -qx "snapdragon_signed.apk"
+          gh release view "$RELEASE_TAG" --repo snapdragone2027/SnapDragon --json assets --jq '.assets[] | select(.name == "snapdragon_signed.apk") | .name' | grep -qx "snapdragon_signed.apk"
 
       - name: Publish release metadata to SnapDragon D1
         env:
@@ -321,7 +321,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN"
-          APK_URL="https://github.com/xo6000/SnapDragon-Releases/releases/download/$RELEASE_TAG/snapdragon_signed.apk"
+          APK_URL="https://github.com/snapdragone2027/SnapDragon/releases/download/$RELEASE_TAG/snapdragon_signed.apk"
           APK_SHA256="$(sha256sum snapdragon_signed.apk | awk '{print $1}')"
           RELEASE_NOTES="SnapDragon customer APK. Video extraction and downloads use the original on-device SnapTube engine and download manager. Ads are served from SnapDragon Admin."
           SQL="INSERT INTO platform_app_releases (release_id,application_id,version_name,version_code,apk_url,sha256,release_notes,status,published_at) VALUES (lower(hex(randomblob(16))),'com.snapdragon.customer','$RELEASE_TAG',$RELEASE_CODE,'$APK_URL','$APK_SHA256','$RELEASE_NOTES','published',strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(application_id,version_code) DO UPDATE SET version_name=excluded.version_name,apk_url=excluded.apk_url,sha256=excluded.sha256,release_notes=excluded.release_notes,status='published',published_at=excluded.published_at"
