@@ -60,7 +60,7 @@ for path in files:
     )
     for start, end, signature in methods:
         focus = (
-            focused_class and re.search(r"->(?:H|M|N|M1|L1)\\(", signature)
+            focused_class and re.search(r"->(?:H|M|N|M1|L1)\(", signature)
         ) or (
             rel.startswith("smali") and "/com/pgl/ssdk/" in rel
             and any(sink.search(x) for x in lines[start:end+1])
