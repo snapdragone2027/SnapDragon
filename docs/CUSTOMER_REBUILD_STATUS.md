@@ -39,8 +39,9 @@
 - Device registration and push notifications are not implemented; the current Worker advertises these capabilities as disabled.
 - Admin Android/dashboard remain separate from this customer app.
 - YouTube decipher/PoToken, richer provider coverage, adaptive track selection, audio/video muxing, playlist workflows and full account flows remain outstanding.
-- The GitHub Actions workflow is prepared to assemble, test, lint and upload a debug APK. It has not run yet because the prepared commit chain has not been pushed to `rebase-new-base`.
-- No APK has yet been built, signed, installed or released.
+- GitHub Actions run `48912667371` completed successfully on `rebase-new-base`: `:app:assembleDebug`, `:app:testDebugUnitTest` and `:app:lintDebug` all passed (`BUILD SUCCESSFUL`).
+- The debug APK was produced on the runner. GitHub artifact upload was blocked because the repository Actions storage quota is exhausted, so no downloadable Actions artifact is available from this run.
+- No release-key-signed customer APK has been produced, installed or published. No release was created.
 
 ## Independence boundary
 Provider extraction connects directly to the provider's public page/CDN. App configuration, ads, update metadata and notifications connect to the SnapDragon Worker. No SnapTube server, key or service is in the app request path.
