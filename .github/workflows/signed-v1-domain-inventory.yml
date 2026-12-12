@@ -68,7 +68,7 @@ jobs:
 
           roots = Path("v1_decompiled")
           allowed = {".smali", ".xml", ".json", ".txt", ".js"}
-          url_re = re.compile(r"https?://[^\\s\"'<>\\)\\]}]+", re.I)
+          url_re = re.compile(r"""https?://[^\s"'<>)}\]]+""", re.I)
           rows = defaultdict(list)
           malformed = []
 
@@ -89,7 +89,7 @@ jobs:
           print("===== URL HOST -> FILE:LINE MAP =====")
           print("Distinct parseable URL hosts:", len(rows))
           for host in sorted(rows):
-              print(f"\n## {host} [{len(rows[host])} occurrence(s)]")
+              print(f"\\n## {host} [{len(rows[host])} occurrence(s)]")
               seen = set()
               for file, line_no, context in rows[host]:
                   item = (file, line_no, context)
@@ -98,7 +98,7 @@ jobs:
                   seen.add(item)
                   print(f"{file}:{line_no}: {context}")
 
-          print("\n===== MALFORMED URL TOKENS =====")
+          print("\\n===== MALFORMED URL TOKENS =====")
           for file, line_no, raw, context in malformed:
               print(f"{file}:{line_no}: token={raw} | {context}")
           print("===== FILE/LINE MAP COMPLETE =====")
