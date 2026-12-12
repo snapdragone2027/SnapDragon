@@ -337,7 +337,7 @@ private fun CandidateCard(item: MediaCandidate, onPlay: () -> Unit, onDownload: 
     Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
         Column(Modifier.padding(14.dp)) {
             Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text(when { item.isHls -> "HLS adaptive stream"; item.isDash -> "DASH adaptive stream"; else -> item.qualityLabel ?: item.height?.let { "${it}p direct media" } ?: "Direct media" }, color = Color.LightGray)
+            Text(when { item.isHls -> "HLS adaptive stream"; item.isDash -> "DASH adaptive stream"; item.audioOnly -> "Audio · ${item.qualityLabel ?: "best available"}"; else -> item.qualityLabel ?: item.height?.let { "${it}p direct media" } ?: "Direct media" }, color = Color.LightGray)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onPlay) { Icon(Icons.Default.PlayArrow, null); Text("Play") }
                 Button(onClick = onDownload) {

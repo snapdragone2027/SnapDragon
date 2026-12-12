@@ -39,11 +39,11 @@ class YouTubePageExtractor(
             val thumbnail=thumbs?.optJSONObject((thumbs.length()-1).coerceAtLeast(0))?.optString("url")
             val streaming=root.optJSONObject("streamingData")?:return@use emptyList()
             val out=linkedMapOf<String,MediaCandidate>()
-            fun add(url:String?,mime:String?,quality:String?,width:Int?,height:Int?,bitrate:Long?,hls:Boolean=false,dash:Boolean=false) {
+            fun add(url:String?,mime:String?,quality:String?,width:Int?,height:Int?,bitrate:Long?,hls:Boolean=false,dash:Boolean=false,audioOnly:Boolean=false) {
                 if(url.isNullOrBlank() || (!url.startsWith("https://") && !url.startsWith("http://"))) return
                 out.putIfAbsent(url,MediaCandidate(finalUrl,url,title,mime,id,
                     mapOf("Referer" to "https://www.youtube.com/","User-Agent" to request.header("User-Agent").orEmpty()),
-                    hls,dash,thumbnail,quality,width,height,bitrate))
+                    hls,dash,thumbnail,quality,width,height,bitrate,audioOnly))
             }
             listOf("formats","adaptiveFormats").forEach { key ->
                 val formats=streaming.optJSONArray(key)?:return@forEach
@@ -53,7 +53,7 @@ class YouTubePageExtractor(
                     val mime=format.optString("mimeType").substringBefore(';').takeIf(String::isNotBlank)
                     add(url,mime,format.optString("qualityLabel").takeIf(String::isNotBlank),
                         format.optInt("width").takeIf{it>0},format.optInt("height").takeIf{it>0},
-                        format.optLong("bitrate").takeIf{it>0})
+                        format.optLong("bitrate").takeIf{it>0},audioOnly=mime?.startsWith("audio/")==true)
                 }
             }
             add(streaming.optString("hlsManifestUrl").takeIf(String::isNotBlank),

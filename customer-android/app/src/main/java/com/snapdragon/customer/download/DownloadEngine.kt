@@ -34,6 +34,6 @@ class DownloadEngine(context: Context) {
             "video/webm" -> "webm"; "video/3gpp" -> "3gp"; "video/quicktime" -> "mov"; else -> "mp4"
         }
         val base = value.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().take(80).ifBlank { "SnapDragon_video" }
-        return if (base.substringAfterLast('.', "").lowercase() in setOf("mp4", "webm", "3gp", "mov", "mkv")) base else "$base.$extension"
+        return if (base.substringAfterLast('.', "").lowercase() in setOf("mp4", "webm", "3gp", "mov", "mkv", "m4a", "mp3")) base else "$base.$extension"
     }
 }

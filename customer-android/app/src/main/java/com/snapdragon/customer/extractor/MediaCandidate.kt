@@ -16,6 +16,7 @@ data class MediaCandidate(
     val width: Int? = null,
     val height: Int? = null,
     val bitrate: Long? = null,
+    val audioOnly: Boolean = false,
 ) {
     val isAdaptive: Boolean get() = isHls || isDash
 }
