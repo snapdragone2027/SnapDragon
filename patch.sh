@@ -520,6 +520,7 @@ if grep -n -E 'ssdk-(va|sg)\\.pangle\\.io|ads\\.inmobi\\.com' "$PANGLE_FILE" "$I
   exit 1
 fi
 echo "Targeted Pangle and InMobi SDK host redirects applied to exactly two Smali files."
+# [publish] Rebuild isolated Pangle/InMobi no-fill redirect validation.
 
 
 # Retired third-party SDKs are pruned by the reachability-based class cleanup above.
