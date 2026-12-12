@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only endpoint caller and network-sink tracing for decoded APKs."""
+"""Read-only endpoint caller and network-sink tracing for decoded APKs; includes focused full-method dumps."""
 from pathlib import Path
 import re
 import sys
