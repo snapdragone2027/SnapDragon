@@ -28,6 +28,51 @@ rm -f "$OUT_APK"
 # Always decode the verified base APK from scratch; stale apk_work output is never reused.
 rm -rf -- "$WORK_DIR"
 run_apktool d "$APK" -o "$WORK_DIR" -f
+
+# TEMP diagnostic only: inspect the real decoded protobuf asset before any patching.
+# Every diagnostic command is fail-open and must never block the APK build.
+if [ "${SNAPDRAGON_PROTOBUF_DEBUG:-0}" = "1" ]; then
+  echo "===== TEMP DEBUG: group2_tab_response_search protobuf structure ====="
+  DEBUG_ASSET="$WORK_DIR/assets/group2_tab_response_search"
+  if [ -s "$DEBUG_ASSET" ]; then
+    if command -v protoc >/dev/null 2>&1; then
+      echo "----- protoc --decode_raw BEGIN -----"
+      protoc --decode_raw < "$DEBUG_ASSET" || echo "[WARN] protoc --decode_raw failed; continuing patch.sh."
+      echo "----- protoc --decode_raw END -----"
+    else
+      echo "[WARN] protoc is not installed; skipping protobuf decode."
+    fi
+    echo "----- RAW MATCH OFFSETS / HEX CONTEXT BEGIN -----"
+    python3 - "$DEBUG_ASSET" <<'PY'
+from pathlib import Path
+import sys
+
+try:
+    path = Path(sys.argv[1])
+    data = path.read_bytes()
+    needle = b"snaptubeapp.com"
+    start = 0
+    count = 0
+    while True:
+        offset = data.find(needle, start)
+        if offset < 0:
+            break
+        count += 1
+        left = max(0, offset - 12)
+        right = min(len(data), offset + len(needle) + 12)
+        print(f"match {count}: offset={offset}, hex={data[left:right].hex(' ')}")
+        start = offset + 1
+    print(f"TOTAL={count}")
+except Exception as exc:
+    print(f"[WARN] match instrumentation failed: {type(exc).__name__}: {exc}")
+PY
+    echo "----- RAW MATCH OFFSETS / HEX CONTEXT END -----"
+  else
+    echo "[WARN] decoded asset missing or empty: $DEBUG_ASSET"
+  fi
+  echo "===== END TEMP DEBUG ====="
+fi
+
 test -s "$WORK_DIR/AndroidManifest.xml" || { echo "Fresh Apktool decode did not produce AndroidManifest.xml" >&2; exit 1; }
 test -d "$WORK_DIR/smali" || { echo "Fresh Apktool decode did not produce the primary Smali tree" >&2; exit 1; }
 

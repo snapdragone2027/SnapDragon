@@ -144,6 +144,12 @@ jobs:
           chmod +x apktool
           sudo mv apktool /usr/local/bin/apktool
 
+      - name: Install protobuf compiler for temporary asset diagnostics
+        run: |
+          if ! command -v protoc >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y protobuf-compiler || echo "::warning::protobuf-compiler installation failed; patch.sh diagnostic will skip protoc and continue."
+          fi
+
       - name: Install Pillow for customer brand assets
         run: python3 -m pip install --user Pillow
 
@@ -194,6 +200,7 @@ jobs:
           APK_PATH: base.apk
           SNAPDRAGON_VERSION_CODE: ${{ steps.release_version.outputs.version_code }}
           SNAPDRAGON_VERSION_NAME: ${{ steps.release_version.outputs.release_tag }}
+          SNAPDRAGON_PROTOBUF_DEBUG: "1"
         run: bash patch.sh
 
       - name: Capture retired network endpoint call-site diagnostics
