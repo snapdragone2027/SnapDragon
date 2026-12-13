@@ -64,27 +64,38 @@ jobs:
       - name: TEMP debug - locate and dump deep link activity
         run: |
           set -euo pipefail
-          f="$WORK_DIR/smali_classes4/com/snaptube/premium/activity/DeepLinkActivity.smali"
-          test -f "$f"
+          echo "=== Full inventory: snaptubeapp.com occurrences grouped by usage pattern ==="
 
-          echo "=== T0() full method ==="
-          start=$(grep -n '\.method public final T0(Landroid/net/Uri;)Landroid/content/Intent;' "$f" | head -1 | cut -d: -f1)
-          test -n "$start"
-          end=$(awk -v s="$start" 'NR>s && /\.end method/{print NR; exit}' "$f")
-          test -n "$end"
-          echo "=== T0() lines $start-$end ==="
-          sed -n "${start},${end}p" "$f"
+          echo "--- Category A: watch/video page URLs ---"
+          grep -rn 'snaptubeapp\.com/watch\|snaptubeapp\.com.*watch?v=' "$WORK_DIR" --include='*.smali' || true
 
-          echo "=== h1() full method ==="
-          start2=$(grep -n '\.method public final h1(Landroid/net/Uri;Ljava/lang/String;)Ljava/lang/String;' "$f" | head -1 | cut -d: -f1)
-          test -n "$start2"
-          end2=$(awk -v s="$start2" 'NR>s && /\.end method/{print NR; exit}' "$f")
-          test -n "$end2"
-          echo "=== h1() lines $start2-$end2 ==="
-          sed -n "${start2},${end2}p" "$f"
+          echo "--- Category B: search result pages ---"
+          search_files=$(grep -rln 'SearchResult\|MixedSearchFragment' "$WORK_DIR" --include='*.smali' || true)
+          if [ -n "$search_files" ]; then
+            # shellcheck disable=SC2086
+            grep -n 'snaptubeapp\.com' $search_files 2>/dev/null || true
+          fi
 
-          echo "=== all occurrences of snaptubeapp.com across all smali ==="
-          grep -rn "snaptubeapp\.com" "$WORK_DIR" --include="*.smali" || true
+          echo "--- Category C: list/feed pages (trending, channels, playlists, subscriptions) ---"
+          grep -rn 'snaptubeapp\.com/list' "$WORK_DIR" --include='*.smali' || true
+
+          echo "--- Category D: support/feedback (zendesk) ---"
+          grep -rn 'zendesk' "$WORK_DIR" --include='*.smali' 2>/dev/null | grep -i 'snaptubeapp' || true
+
+          echo "--- Category E: push notifications / FCM ---"
+          grep -rn 'snaptubeapp\.com' "$WORK_DIR/smali_classes4/com/snaptube/premium/push" 2>/dev/null || true
+
+          echo "--- Category F: licensing/anti-piracy related (flagged for review, do NOT touch blindly) ---"
+          grep -rn 'utm_source=crack\|snaptubeapp\.com' "$WORK_DIR" --include='*.smali' 2>/dev/null | grep -i 'cipher\|crack\|license\|drm' || true
+
+          echo "--- Category G: declared constants (single source of truth candidates) ---"
+          grep -rn 'INTERNAL_URL_HOST\|INTERNAL_URL_PREFIX\|\.field.*snaptubeapp' "$WORK_DIR" --include='*.smali' || true
+
+          echo "--- Category H: everything else not matched above ---"
+          grep -rln 'snaptubeapp\.com' "$WORK_DIR" --include='*.smali' > /tmp/all_files.txt || true
+          cat /tmp/all_files.txt
+          echo "TOTAL FILES: $(wc -l < /tmp/all_files.txt)"
+          echo "TOTAL OCCURRENCES: $(grep -rn 'snaptubeapp\.com' "$WORK_DIR" --include='*.smali' | wc -l)"
 
   release:
     # Exactly one signed customer build is made for an explicitly marked publish commit.
