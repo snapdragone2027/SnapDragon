@@ -157,6 +157,78 @@ def _rewrite_nodes(data: bytes, nodes):
     return out, count
 
 
+
+def _field_wire(data: bytes, node):
+    tag, _ = parse_varint(data, node[1], node[2])
+    return tag >> 3, tag & 7
+
+
+def _encode_length_field(data: bytes, node, payload: bytes) -> bytes:
+    return data[node[1]:node[2]] + encode_varint(len(payload)) + payload
+
+
+def _rewrite_tab_entry(payload: bytes):
+    """Rewrite only TabItem field 2 (the URI string), preserving all other wire bytes."""
+    nodes = parse_message(payload)
+    out, labels, urls, replaced = [], 0, 0, 0
+    for node in nodes:
+        if node[0] != "bytes":
+            finish = node[4] if node[0] == "group" else node[2]
+            out.append(payload[node[1]:finish])
+            continue
+        field, wire = _field_wire(payload, node)
+        value = payload[node[3]:node[4]]
+        if field == 1 and wire == 2:
+            labels += 1
+            out.append(payload[node[1]:node[4]])
+        elif field == 2 and wire == 2:
+            urls += 1
+            try:
+                value.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise ValueError("TabItem URI is not UTF-8") from exc
+            expected = b"intent://" + OLD_DOMAIN + b"/"
+            if not value.startswith(expected) or value.count(OLD_DOMAIN) != 1:
+                raise ValueError("TabItem URI does not match the expected SnapTube intent host")
+            rewritten_value = value.replace(OLD_DOMAIN, NEW_DOMAIN, 1)
+            out.append(_encode_length_field(payload, node, rewritten_value))
+            replaced += 1
+        else:
+            out.append(payload[node[1]:node[4]])
+    if labels != 1 or urls != 1 or replaced != 1:
+        raise ValueError(f"unexpected TabItem schema: labels={labels}, urls={urls}, replaced={replaced}")
+    rewritten = b"".join(out)
+    parse_message(rewritten)
+    return rewritten, replaced
+
+
+def patch_asset_bytes(data: bytes):
+    """Schema-aware rewrite: root field 1 = TabItem; TabItem field 2 = intent URI."""
+    nodes = parse_message(data)
+    out, entries, replaced = [], 0, 0
+    for node in nodes:
+        if node[0] == "bytes":
+            field, wire = _field_wire(data, node)
+            if field == 1 and wire == 2:
+                entries += 1
+                nested = data[node[3]:node[4]]
+                rewritten_nested, count = _rewrite_tab_entry(nested)
+                out.append(_encode_length_field(data, node, rewritten_nested))
+                replaced += count
+            else:
+                out.append(data[node[1]:node[4]])
+        else:
+            finish = node[4] if node[0] == "group" else node[2]
+            out.append(data[node[1]:finish])
+    if entries == 0 or replaced != entries:
+        raise ValueError(f"unexpected tab response structure: entries={entries}, replacements={replaced}")
+    rewritten = b"".join(out)
+    parse_message(rewritten)
+    if rewritten.count(OLD_DOMAIN) != 0 or rewritten.count(NEW_DOMAIN) != replaced:
+        raise ValueError("post-rewrite domain count verification failed")
+    return rewritten, replaced
+
+
 def patch_bytes(data: bytes):
     nodes = parse_message(data)
     parts, count = _rewrite_nodes(data, nodes)
@@ -353,8 +425,8 @@ def main(argv=None):
                 fp = os.path.join(root, name)
                 _regular_nonsymlink(fp, must_exist=True)
                 original = Path(fp).read_bytes()
-                patched, count = patch_bytes(original)
-                if count == 0: raise ValueError(f"no exact target payload in {name}")
+                patched, count = patch_asset_bytes(original)
+                if count == 0: raise ValueError(f"no valid TabItem URI targets in {name}")
                 results.append({"filepath": fp, "original_sha": sha256(original), "new_sha": sha256(patched), "new_data": patched, "count": count, "mode": stat.S_IMODE(os.stat(fp, follow_symlinks=False).st_mode)})
         except Exception as e:
             print(f"[!] preflight failed; no target files changed: {e}")
