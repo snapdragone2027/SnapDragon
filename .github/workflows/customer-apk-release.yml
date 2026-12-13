@@ -33,7 +33,10 @@ jobs:
       - name: Install Apktool
         run: |
           wget -q https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -O apktool.jar
-          printf '#!/bin/sh\\nexec java -jar "$GITHUB_WORKSPACE/apktool.jar" "$@"\\n' > apktool
+          cat > apktool <<'EOF'
+          #!/bin/sh
+          exec java -jar "$GITHUB_WORKSPACE/apktool.jar" "$@"
+          EOF
           chmod +x apktool
           sudo mv apktool /usr/local/bin/apktool
 
