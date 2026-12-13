@@ -1,0 +1,125 @@
+name: SnapDragon Protobuf v13 validation build
+
+on:
+  push:
+    branches: [v13-protobuf-patch-integration]
+    paths:
+      - 'patch.sh'
+      - 'scripts/patch_tab_response_v13.py'
+      - 'scripts/test_patch_tab_response_v13.py'
+      - '.github/workflows/protobuf-v13-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  protobuf-validation-build:
+    name: Decode, patch, rebuild unsigned APK (no release)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout SnapDragon integration branch
+        uses: actions/checkout@v4
+
+      - name: Verify APK analysis access token
+        env:
+          APK_ANALYSIS_TOKEN: ${{ secrets.APK_ANALYSIS_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$APK_ANALYSIS_TOKEN" || { echo "::error::Missing APK_ANALYSIS_TOKEN"; exit 1; }
+
+      - name: Checkout immutable base APK parts
+        uses: actions/checkout@v4
+        with:
+          repository: snapdragone2027/SnapDragon-APK-Analysis
+          ref: main
+          token: ${{ secrets.APK_ANALYSIS_TOKEN }}
+          path: apk-analysis
+          persist-credentials: false
+
+      - name: Assemble and verify source APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat apk-analysis/base.apk.part0 apk-analysis/base.apk.part1 apk-analysis/base.apk.part2 > base.apk
+          test "$(stat -c '%s' base.apk)" = "30409307"
+          echo "4b21af96d5d33ba856b3cc127ed9ee07e782cae67d8b6e5d0cc670da1ba6d7fb  base.apk" | sha256sum -c -
+
+      - name: Install Apktool
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y openjdk-17-jre-headless wget
+          wget -q https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -O apktool.jar
+          printf '#!/usr/bin/env bash\nexec java -jar "$GITHUB_WORKSPACE/apktool.jar" "$@"\n' > apktool
+          chmod +x apktool
+          sudo mv apktool /usr/local/bin/apktool
+
+      - name: Decode the verified base APK fresh
+        run: apktool d -f base.apk -o apk_work
+
+      - name: Verify patch.sh integration and run v13 unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Fq 'python3 scripts/patch_tab_response_v13.py "$WORK_DIR/assets"' patch.sh
+          python3 -m unittest -v scripts/test_patch_tab_response_v13.py
+
+      - name: Patch only the six decoded Protobuf assets
+        run: python3 scripts/patch_tab_response_v13.py apk_work/assets
+
+      - name: Verify and rebuild APK with patched assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import importlib.util, pathlib
+          root = pathlib.Path("apk_work/assets")
+          spec = importlib.util.spec_from_file_location("protobuf_v13", "scripts/patch_tab_response_v13.py")
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          total = 0
+          for name in module.TARGET_FILES:
+              data = (root / name).read_bytes()
+              module.parse_message(data)
+              expected = 6 if name == "in_tab_response_search" else 7
+              assert data.count(module.OLD_DOMAIN) == 0, name
+              assert data.count(module.NEW_DOMAIN) == expected, name
+              total += expected
+          assert total == 41, total
+          print("PASS: all six Protobuf messages parse; 41/41 hosts rewritten.")
+          PY
+          apktool b apk_work -o snapdragon-protobuf-v13-unsigned.apk
+          test -s snapdragon-protobuf-v13-unsigned.apk
+          python3 - <<'PY'
+          import importlib.util, pathlib, zipfile
+          spec = importlib.util.spec_from_file_location("protobuf_v13", "scripts/patch_tab_response_v13.py")
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          with zipfile.ZipFile("snapdragon-protobuf-v13-unsigned.apk") as apk:
+              total = 0
+              for name in module.TARGET_FILES:
+                  data = apk.read("assets/" + name)
+                  module.parse_message(data)
+                  expected = 6 if name == "in_tab_response_search" else 7
+                  assert data.count(module.OLD_DOMAIN) == 0, name
+                  assert data.count(module.NEW_DOMAIN) == expected, name
+                  total += expected
+              assert total == 41, total
+          print("PASS: rebuilt APK contains all six patched assets (41/41).")
+          PY
+          sha256sum snapdragon-protobuf-v13-unsigned.apk | tee snapdragon-protobuf-v13-unsigned.apk.sha256
+          stat -c 'Unsigned protobuf validation APK: %s bytes' snapdragon-protobuf-v13-unsigned.apk
+
+      - name: Upload unsigned validation artifact (no release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-protobuf-v13-unsigned
+          path: |
+            snapdragon-protobuf-v13-unsigned.apk
+            snapdragon-protobuf-v13-unsigned.apk.sha256
+          if-no-files-found: error
+          retention-days: 3
