@@ -61,28 +61,27 @@ jobs:
       - name: Unpack original APK for deep-link diagnostics
         run: apktool d base.apk -o "$WORK_DIR" -f
 
-      - name: Diagnostic Context Extraction (Search & CipherUtil)
+      - name: Diagnostic Context Extraction & Protobuf Validation
         shell: bash
         run: |
-          set -uo pipefail
-          echo "=== All 64 literal contexts (5 lines before, 10 after) ==="
-          grep -rn -B 5 -A 10 "snaptubeapp\\.com" "$WORK_DIR" --include='*.smali' || true
+          set -euo pipefail
+          WORK_DIR="${WORK_DIR:-apk_work}"
 
-          echo "=== CipherUtil.smali Context (utm_source=crack) ==="
+          echo "=== 1. CipherUtil.smali Context ==="
           while IFS= read -r file; do
             echo "--- $file ---"
             grep -n -B 15 -A 15 "utm_source=crack" "$file" || true
           done < <(find "$WORK_DIR" -type f -name 'CipherUtil.smali' -print)
 
-          echo "=== SearchResultCardBuilder & MixedSearchFragment URL Usage ==="
+          echo "=== 2. Search Components Context ==="
           for name in SearchResultCardBuilder.smali MixedSearchFragment.smali; do
             while IFS= read -r file; do
               echo "--- $file ---"
               grep -n -B 5 -A 10 "snaptubeapp\\.com" "$file" || true
-            done < <(find "$WORK_DIR" -type f -name "$name" -print)
+            done < <(find "$WORK_DIR" -type f -path "*/search/$name" -print)
           done
 
-          echo "=== Provider d.smali & f$a.smali Context ==="
+          echo "=== 3. Provider Components Context ==="
           for name in d.smali 'f$a.smali'; do
             while IFS= read -r file; do
               case "$file" in */provider/*)
@@ -92,23 +91,42 @@ jobs:
             done < <(find "$WORK_DIR" -type f -name "$name" -print)
           done
 
-          echo "=== Invocation targets in the search package (heuristic inventory) ==="
-          find "$WORK_DIR" -type f -path '*/com/snaptube/search/*.smali' -print0 |
-            xargs -0 -r grep -n -E '^[[:space:]]*invoke-[^ ]+[[:space:]]+.*(Url|Uri|Client)' || true
+          echo "=== 4. Search-package invocation inventory (heuristic only) ==="
+          while IFS= read -r file; do
+            matches="$(grep -n -B 2 -A 5 "snaptubeapp\\.com" "$file" || true)"
+            if [ -n "$matches" ]; then
+              printf '%s\\n' "--- $file ---" "$matches"
+            fi
+          done < <(find "$WORK_DIR" -type f -path '*/com/snaptube/search/*.smali' -print)
 
-          echo "=== Protobuf round-trip readiness (read-only; no asset mutation) ==="
-          proto="$WORK_DIR/assets/group2_tab_response_search"
-          if [ -s "$proto" ]; then
-            echo "--- Original first 64 bytes ---"
-            xxd -l 64 "$proto" || true
+          echo "=== 5. Protobuf validation ==="
+          PROTO_DIR="$WORK_DIR/assets"
+          PROTO_FILE="$PROTO_DIR/group2_tab_response_search"
+          if [ -s "$PROTO_FILE" ]; then
+            echo "--- Original asset metadata and first 64 bytes ---"
+            stat -c 'size_bytes=%s' "$PROTO_FILE"
+            sha256sum "$PROTO_FILE"
+            xxd -l 64 "$PROTO_FILE" || true
+
+            if [ -f scripts/patch_tab_response.py ]; then
+              echo "Found scripts/patch_tab_response.py; executing against decoded assets."
+              python3 scripts/patch_tab_response.py "$PROTO_DIR"
+              echo "--- Post-script asset metadata and first 64 bytes ---"
+              stat -c 'size_bytes=%s' "$PROTO_FILE"
+              sha256sum "$PROTO_FILE"
+              xxd -l 64 "$PROTO_FILE" || true
+              if grep -aRqF "snaptubeapp.com" "$PROTO_DIR"; then
+                echo "WARNING: raw snaptubeapp.com text remains in decoded assets."
+              else
+                echo "No raw ASCII snaptubeapp.com match remains in decoded assets."
+              fi
+            else
+              echo "ROUND_TRIP_NOT_RUN: scripts/patch_tab_response.py is absent from this branch."
+            fi
           else
-            echo "Asset missing or empty: $proto"
+            echo "WARNING: protobuf asset missing or empty: $PROTO_FILE"
           fi
-          if [ -f scripts/patch_tab_response.py ]; then
-            echo "patch_tab_response.py exists; round-trip execution still requires reviewing its schema and serializer."
-          else
-            echo "ROUND_TRIP_NOT_RUN: scripts/patch_tab_response.py is absent from this branch."
-          fi
+
           python3 -c 'import google.protobuf; print("python protobuf package: available")' 2>&1 ||
             echo "python protobuf package: unavailable"
 
