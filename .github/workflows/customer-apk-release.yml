@@ -588,3 +588,50 @@ jobs:
           LIVE_RELEASE="$(curl --connect-timeout 15 --max-time 30 -fsS "https://snapdragon.bbtt77290.workers.dev/api/app/release")"
           echo "$LIVE_RELEASE" | jq -e --arg version "$RELEASE_TAG" --arg url "$APK_URL" --arg sha "$APK_SHA256" '.version == $version and .apk_url == $url and .sha256 == $sha' >/dev/null
           echo "Published GitHub Release and D1 metadata are synchronized: $RELEASE_TAG ($APK_SHA256)."
+
+      - name: DIAG - force upgrade surface map
+        if: always()
+        run: |
+          set +e
+          echo "########## DIAG START ##########"
+
+          echo "===== A) All smali hits for upgrade/force/version keywords ====="
+          grep -rniE 'force.?upgrade|forceupdate|upgrade|must.?update|min.?version|minversion' \
+            apk_work/smali*/ 2>/dev/null | tee /tmp/diag_upgrade.txt
+          echo "--- total hits: $(wc -l < /tmp/diag_upgrade.txt 2>/dev/null)"
+
+          echo "===== B) Files containing 'upgrade.thejeu.com' or worker URL ====="
+          grep -rn 'upgrade\.thejeu\.com' apk_work/ 2>/dev/null | head -50
+          echo "--- worker URL hits ---"
+          grep -rn 'snapdragon\.bbtt77290\.workers\.dev' apk_work/smali*/ 2>/dev/null | head -50
+
+          echo "===== C) Every class that reads upgrade URL ====="
+          while read -r file line _; do
+            [ -z "$file" ] && continue
+            echo "----- $file : line $line -----"
+            sed -n "$((line-8)),$((line+8))p" "$file"
+          done < /tmp/diag_upgrade.txt
+
+          echo "===== D) Play Store fallback links (common force-upgrade pattern) ====="
+          grep -rnE 'play\.google\.com/store|market://details|com\.snaptube|com\.android\.vending' \
+            apk_work/smali*/ 2>/dev/null | head -60
+
+          echo "===== E) Update dialog strings in resources ====="
+          grep -rniE 'upgrade|update.*required|force.*update|new version' \
+            apk_work/res/values*/strings.xml 2>/dev/null | head -40
+
+          echo "===== F) AndroidManifest: any update/version receivers or services ====="
+          grep -niE 'upgrade|update|version' apk_work/AndroidManifest.xml 2>/dev/null | head -40
+
+          echo "===== G) Any SharedPreferences keys related to version/upgrade ====="
+          grep -rnE 'getSharedPreferences|edit\(\)\.put.*(version|upgrade|force)' \
+            apk_work/smali*/ 2>/dev/null | head -40
+
+          echo "===== H) Existing patch.sh upgrade-related lines (from repo, not apk) ====="
+          grep -niE 'upgrade|force|version' patch.sh 2>/dev/null | head -80
+
+          echo "===== I) What the CI audit checks for force-upgrade ====="
+          grep -niE 'force.?upgrade|forceupdate' \
+            .github/workflows/customer-apk-release.yml 2>/dev/null | head -40
+
+          echo "########## DIAG END ##########"
