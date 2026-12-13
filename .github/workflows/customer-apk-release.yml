@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   deep-link-diagnostic:
-    if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[deep-link-debug]') }}
+    if: ${{ github.event_name == 'push' && (contains(github.event.head_commit.message, '[deep-link-debug]') || contains(github.event.head_commit.message, '[deep-link-callers]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -118,6 +118,10 @@ jobs:
           else
             echo "IntentUtil.smali not found at expected path: $f"
           fi
+      - name: Trace literal methods and direct callers
+        if: contains(github.event.head_commit.message, '[deep-link-callers]')
+        run: python3 scripts/trace-snaptubeapp-literal-callers.py "$WORK_DIR"
+
   release:
     # Exactly one signed customer build is made for an explicitly marked publish commit.
     # Source APK access uses SOURCE_APK_TOKEN; legacy signing and Releases use the original release credentials.
