@@ -63,13 +63,28 @@ jobs:
 
       - name: TEMP debug - locate and dump deep link activity
         run: |
-          FOUND=$(find "$WORK_DIR" -iname "DeepLinkActivity.smali" -o -iname "LinkHandleActivity.smali")
-          echo "Found files:"
-          echo "$FOUND"
-          for f in $FOUND; do
-            echo "=== $f ==="
-            grep -n "getPath\\|getQueryParameter\\|getHost\\|Landroid/net/Uri\\|snaptubeapp\\|loadUrl\\|OkHttp\\|HttpURLConnection\\|equals" "$f" || true
-          done
+          set -euo pipefail
+          f="$WORK_DIR/smali_classes4/com/snaptube/premium/activity/DeepLinkActivity.smali"
+          test -f "$f"
+
+          echo "=== T0() full method ==="
+          start=$(grep -n '\.method public final T0(Landroid/net/Uri;)Landroid/content/Intent;' "$f" | head -1 | cut -d: -f1)
+          test -n "$start"
+          end=$(awk -v s="$start" 'NR>s && /\.end method/{print NR; exit}' "$f")
+          test -n "$end"
+          echo "=== T0() lines $start-$end ==="
+          sed -n "${start},${end}p" "$f"
+
+          echo "=== h1() full method ==="
+          start2=$(grep -n '\.method public final h1(Landroid/net/Uri;Ljava/lang/String;)Ljava/lang/String;' "$f" | head -1 | cut -d: -f1)
+          test -n "$start2"
+          end2=$(awk -v s="$start2" 'NR>s && /\.end method/{print NR; exit}' "$f")
+          test -n "$end2"
+          echo "=== h1() lines $start2-$end2 ==="
+          sed -n "${start2},${end2}p" "$f"
+
+          echo "=== all occurrences of snaptubeapp.com across all smali ==="
+          grep -rn "snaptubeapp\.com" "$WORK_DIR" --include="*.smali" || true
 
   release:
     # Exactly one signed customer build is made for an explicitly marked publish commit.
