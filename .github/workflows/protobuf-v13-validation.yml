@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   protobuf-validation-build:
@@ -115,12 +115,34 @@ jobs:
           sha256sum snapdragon-protobuf-v13-unsigned.apk | tee snapdragon-protobuf-v13-unsigned.apk.sha256
           stat -c 'Unsigned protobuf validation APK: %s bytes' snapdragon-protobuf-v13-unsigned.apk
 
-      - name: Upload unsigned validation artifact (no release)
-        uses: actions/upload-artifact@v4
-        with:
-          name: snapdragon-protobuf-v13-unsigned
-          path: |
-            snapdragon-protobuf-v13-unsigned.apk
-            snapdragon-protobuf-v13-unsigned.apk.sha256
-          if-no-files-found: error
-          retention-days: 3
+      - name: Store validated APK on dedicated Git branch (no release)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s snapdragon-protobuf-v13-unsigned.apk
+          test -s snapdragon-protobuf-v13-unsigned.apk.sha256
+          mkdir -p /tmp/snapdragon-v13-output
+          cp snapdragon-protobuf-v13-unsigned.apk snapdragon-protobuf-v13-unsigned.apk.sha256 /tmp/snapdragon-v13-output/
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads origin v13-validation-apk >/dev/null 2>&1; then
+            git fetch origin v13-validation-apk
+            git checkout -B v13-validation-apk FETCH_HEAD
+          else
+            git checkout --orphan v13-validation-apk
+          fi
+          git rm -rf . >/dev/null 2>&1 || true
+          git clean -fdx
+          cp /tmp/snapdragon-v13-output/snapdragon-protobuf-v13-unsigned.apk .
+          cp /tmp/snapdragon-v13-output/snapdragon-protobuf-v13-unsigned.apk.sha256 .
+          sha256sum -c snapdragon-protobuf-v13-unsigned.apk.sha256
+          git add snapdragon-protobuf-v13-unsigned.apk snapdragon-protobuf-v13-unsigned.apk.sha256
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --cached --quiet; then
+            echo "APK is unchanged; dedicated branch already contains this exact build."
+          else
+            git commit -m "Store validated unsigned Protobuf v13 APK"
+            git push origin HEAD:v13-validation-apk
+          fi
