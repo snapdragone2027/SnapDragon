@@ -95,7 +95,7 @@ jobs:
           while IFS= read -r file; do
             matches="$(grep -n -B 2 -A 5 "snaptubeapp\\.com" "$file" || true)"
             if [ -n "$matches" ]; then
-              printf '%s\\n' "--- $file ---" "$matches"
+              printf '%s\n' "--- $file ---" "$matches"
             fi
           done < <(find "$WORK_DIR" -type f -path '*/com/snaptube/search/*.smali' -print)
 
