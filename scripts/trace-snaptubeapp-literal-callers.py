@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Trace each snaptubeapp.com literal to its containing method and direct callers."""
+"""Trace each snaptubeapp.com literal to its containing Smali method and direct callers."""
 from pathlib import Path
 import re
 import sys
@@ -13,6 +13,7 @@ interesting_re = re.compile(r"const-string|invoke-|move-result|check-cast|new-in
 
 records = []
 method_index = {}
+call_index = {}
 for path in files:
     try:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -23,17 +24,14 @@ for path in files:
     class_path = parts[1] if len(parts) == 2 else rel
     class_desc = "L" + class_path[:-6] + ";"
     current = None
+    current_name = None
     body = []
     start = 0
 
     def save_method():
-        if current is None:
+        if current is None or current_name is None:
             return
-        match = method_name_re.search(current)
-        if not match:
-            return
-        name = match.group(1)
-        key = (class_desc, name)
+        key = (class_desc, current_name)
         method_index[key] = (rel, start, list(body))
         for no, line in body:
             if literal_re.search(line):
@@ -43,13 +41,21 @@ for path in files:
         if line.startswith(".method "):
             save_method()
             current = line.strip()
+            match = method_name_re.search(current)
+            current_name = match.group(1) if match else None
             start = no
             body = [(no, line)]
         elif current is not None:
             body.append((no, line))
+            call = invoke_re.search(line)
+            if call:
+                call_index.setdefault((call.group(1), call.group(2)), []).append(
+                    (rel, no, current, line.strip())
+                )
             if line.startswith(".end method"):
                 save_method()
                 current = None
+                current_name = None
                 body = []
     save_method()
 
@@ -73,25 +79,8 @@ for (owner, name), hits in sorted(groups.items()):
             print(f"    {n}: {line}")
         if len(selected) > 100:
             print(f"    ... {len(selected)-100} more relevant instructions omitted")
-
-    callers = []
-    for path in files:
-        try:
-            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-        except OSError:
-            continue
-        caller_method = "<outside method>"
-        for no, line in enumerate(lines, 1):
-            if line.startswith(".method "):
-                caller_method = line.strip()
-            match = invoke_re.search(line)
-            if match and match.group(1) == owner and match.group(2) == name:
-                if method_data and path.relative_to(root).as_posix() == method_data[0]:
-                    end = method_data[1] + len(method_data[2])
-                    if method_data[1] <= no <= end:
-                        continue
-                callers.append((path.relative_to(root).as_posix(), no, caller_method, line.strip()))
-    print(f"DIRECT_CALL_SITES={len(callers)}")
+    callers = call_index.get((owner, name), [])
+    print(f"  DIRECT_CALL_SITES={len(callers)}")
     for rel, no, caller, line in callers[:40]:
         print(f"    CALLER {rel}:{no} {caller}")
         print(f"      {line}")
