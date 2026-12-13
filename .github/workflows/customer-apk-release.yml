@@ -381,12 +381,113 @@ jobs:
           SNAPDRAGON_PROTOBUF_DEBUG: "1"
         run: bash patch.sh
 
+      - name: DIAG - force upgrade surface map
+        if: always()
+        run: |
+          set +e
+          echo "########## DIAG START ##########"
+
+          echo "===== A) All smali hits for upgrade/force/version keywords ====="
+          grep -rniE 'force.?upgrade|forceupdate|upgrade|must.?update|min.?version|minversion' \
+            apk_work/smali*/ 2>/dev/null | tee /tmp/diag_upgrade.txt
+          echo "--- total hits: $(wc -l < /tmp/diag_upgrade.txt 2>/dev/null)"
+
+          echo "===== B) Files containing 'upgrade.thejeu.com' or worker URL ====="
+          grep -rn 'upgrade\.thejeu\.com' apk_work/ 2>/dev/null | head -50
+          echo "--- worker URL hits ---"
+          grep -rn 'snapdragon\.bbtt77290\.workers\.dev' apk_work/smali*/ 2>/dev/null | head -50
+
+          echo "===== C) Every class that reads upgrade URL ====="
+          while read -r file line _; do
+            [ -z "$file" ] && continue
+            echo "----- $file : line $line -----"
+            sed -n "$((line-8)),$((line+8))p" "$file"
+          done < /tmp/diag_upgrade.txt
+
+          echo "===== D) Play Store fallback links (common force-upgrade pattern) ====="
+          grep -rnE 'play\.google\.com/store|market://details|com\.snaptube|com\.android\.vending' \
+            apk_work/smali*/ 2>/dev/null | head -60
+
+          echo "===== E) Update dialog strings in resources ====="
+          grep -rniE 'upgrade|update.*required|force.*update|new version' \
+            apk_work/res/values*/strings.xml 2>/dev/null | head -40
+
+          echo "===== F) AndroidManifest: any update/version receivers or services ====="
+          grep -niE 'upgrade|update|version' apk_work/AndroidManifest.xml 2>/dev/null | head -40
+
+          echo "===== G) Any SharedPreferences keys related to version/upgrade ====="
+          grep -rnE 'getSharedPreferences|edit\(\)\.put.*(version|upgrade|force)' \
+            apk_work/smali*/ 2>/dev/null | head -40
+
+          echo "===== H) Existing patch.sh upgrade-related lines (from repo, not apk) ====="
+          grep -niE 'upgrade|force|version' patch.sh 2>/dev/null | head -80
+
+          echo "===== I) What the CI audit checks for force-upgrade ====="
+          grep -niE 'force.?upgrade|forceupdate' \
+            .github/workflows/customer-apk-release.yml 2>/dev/null | head -40
+
+          echo "########## DIAG END ##########"
+
+      - name: DIAG2 - selfupgrade flow map
+        if: always()
+        run: |
+          set +e
+          echo "########## DIAG2 START ##########"
+
+          echo "===== 1) selfupgrade/a.smali (full) ====="
+          find apk_work -path '*selfupgrade/a.smali' -exec cat {} \;
+          echo "===== END 1 ====="
+
+          echo "===== 2) UpgradeConfig.smali (full) ====="
+          find apk_work -path '*incremental_upgrade/UpgradeConfig.smali' -exec cat {} \;
+          echo "===== END 2 ====="
+
+          echo "===== 3) UpgradeMeta.smali (full) ====="
+          find apk_work -path '*incremental_upgrade/UpgradeConfig$UpgradeMeta.smali' -exec cat {} \;
+          echo "===== END 3 ====="
+
+          echo "===== 4) Callers of ForceUpdateActivity ====="
+          grep -rn 'ForceUpdateActivity$a;->a(\|ForceUpdateActivity;->' apk_work/smali*/ | grep -v 'force/ForceUpdateActivity' | head -40
+          echo "===== END 4 ====="
+
+          echo "===== 5) Callers of selfupgrade/a->e(Z) ====="
+          grep -rn 'Lcom/.*/selfupgrade/a;->e(' apk_work/smali*/ | head -40
+          echo "===== END 5 ====="
+
+          echo "===== 6) Callers of AppCoordinatorUtil ====="
+          grep -rn 'AppCoordinatorUtil;->' apk_work/smali*/ | grep -v 'AppCoordinatorUtil.smali' | head -40
+          echo "===== END 6 ====="
+
+          echo "===== 7) Endpoints inside AppCoordinatorUtil ====="
+          grep -n 'const-string.*"http' apk_work/smali_classes4/com/***/customer/utils/AppCoordinatorUtil.smali 2>/dev/null | head -40
+          echo "===== END 7 ====="
+
+          echo "===== 8) isForceUpdate reads/defaults ====="
+          grep -rn 'isForceUpdate\|isStrictForceUpdate' apk_work/smali*/ | grep -v 'R\$' | head -60
+          echo "===== END 8 ====="
+
+          echo "===== 9) SharedPreferences around upgrade ====="
+          grep -rn 'getSharedPreferences.*upgrade\|"upgrade' apk_work/smali*/ | head -40
+          echo "===== END 9 ====="
+
+          echo "===== 10) BaseUpgradeActivity first 500 lines ====="
+          find apk_work -path '*selfupgrade/BaseUpgradeActivity.smali' -exec head -500 {} \;
+          echo "===== END 10 ====="
+
+          echo "########## DIAG2 END ##########"
+
+      - name: DIAG2 halt - intentional stop before sign
+        if: always()
+        run: |
+          echo "DIAG2 complete. Halting before sign. This run is diagnostic-only."
+          exit 1
+
       - name: Capture retired network endpoint call-site diagnostics
-        if: always() && hashFiles('apk_work/AndroidManifest.xml') != ''
+        if: success() && hashFiles('apk_work/AndroidManifest.xml') != ''
         run: python3 scripts/report-legacy-network-hosts.py apk_work legacy-network-hosts.txt
 
       - name: Trace retired endpoint callers and SDK initialization references
-        if: always() && hashFiles('apk_work/AndroidManifest.xml') != ''
+        if: success() && hashFiles('apk_work/AndroidManifest.xml') != ''
         run: python3 scripts/trace-retired-network-callers.py apk_work
 
       - name: Run project verification gates
@@ -503,191 +604,6 @@ jobs:
           print("SnapDragon package, branding, Firebase, updater, Admin ads client, and native download-path checks passed.")
           PY
 
-      - name: DIAG2 - selfupgrade flow map
-        if: always()
-        run: |
-          set +e
-          echo "########## DIAG2 START ##########"
-
-          echo "===== 1) selfupgrade/a.smali (full) ====="
-          find apk_work -path '*selfupgrade/a.smali' -exec cat {} \;
-          echo "===== END 1 ====="
-
-          echo "===== 2) UpgradeConfig.smali (full) ====="
-          find apk_work -path '*incremental_upgrade/UpgradeConfig.smali' -exec cat {} \;
-          echo "===== END 2 ====="
-
-          echo "===== 3) UpgradeMeta.smali (full) ====="
-          find apk_work -path '*incremental_upgrade/UpgradeConfig$UpgradeMeta.smali' -exec cat {} \;
-          echo "===== END 3 ====="
-
-          echo "===== 4) Callers of ForceUpdateActivity ====="
-          grep -rn 'ForceUpdateActivity$a;->a(\|ForceUpdateActivity;->' apk_work/smali*/ | grep -v 'force/ForceUpdateActivity' | head -40
-          echo "===== END 4 ====="
-
-          echo "===== 5) Callers of selfupgrade/a->e(Z) ====="
-          grep -rn 'Lcom/.*/selfupgrade/a;->e(' apk_work/smali*/ | head -40
-          echo "===== END 5 ====="
-
-          echo "===== 6) Callers of AppCoordinatorUtil ====="
-          grep -rn 'AppCoordinatorUtil;->' apk_work/smali*/ | grep -v 'AppCoordinatorUtil.smali' | head -40
-          echo "===== END 6 ====="
-
-          echo "===== 7) Endpoints inside AppCoordinatorUtil ====="
-          grep -n 'const-string.*"http' apk_work/smali_classes4/com/***/customer/utils/AppCoordinatorUtil.smali 2>/dev/null | head -40
-          echo "===== END 7 ====="
-
-          echo "===== 8) isForceUpdate reads/defaults ====="
-          grep -rn 'isForceUpdate\|isStrictForceUpdate' apk_work/smali*/ | grep -v 'R\        env:
-          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
-          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.KEY_PASS }}
-        run: bash sign.sh unsigned_snapdragon.apk
-
-      - name: Verify signed APK and release version
-        run: |
-          set -euo pipefail
-          apksigner verify --verbose snapdragon_signed.apk
-          EXPECTED="${{ steps.release_version.outputs.version_code }}"
-          ACTUAL=$(aapt dump badging snapdragon_signed.apk | sed -n "s/.*versionCode='\\([0-9]*\\)'.*/\\1/p" | head -n 1)
-          test -n "$ACTUAL"
-          test "$ACTUAL" = "$EXPECTED" || { echo "::error::APK versionCode $ACTUAL does not match release $EXPECTED"; exit 1; }
-          echo "Verified one signed APK with versionCode=$ACTUAL"
-
-      - name: Audit signed APK for all six retired SnapTube domains
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import zipfile
-          apk = "snapdragon_signed.apk"
-          forbidden = (
-              b"a.gdfsnt.com",
-              b"debuger.snaptube.app",
-              b"dl-master.snaptube.app",
-              b"dl-st.mb-cdn.com",
-              b"www.snaptubeapp.com",
-              b"snaptubeapp.com",
-          )
-          found = []
-          with zipfile.ZipFile(apk) as archive:
-              for entry in archive.infolist():
-                  if entry.is_dir():
-                      continue
-                  data = archive.read(entry).lower()
-                  for host in forbidden:
-                      if host in data:
-                          found.append((entry.filename, host.decode("ascii")))
-          if found:
-              for filename, host in found:
-                  print(f"FAIL: {host} remains in {filename}")
-              raise SystemExit("Signed APK contains one or more retired SnapTube domains.")
-          print("PASS: all six retired SnapTube domains are absent from every entry in the signed APK.")
-          PY
-
-      - name: Publish the single signed APK to Releases
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ steps.release_version.outputs.release_tag }}
-        run: |
-          set -euo pipefail
-          gh release create "$RELEASE_TAG" snapdragon_signed.apk --repo snapdragone2027/SnapDragon \
-            --title "SnapDragon $RELEASE_TAG" \
-            --notes "SnapDragon customer APK. Video extraction and downloads use the original on-device SnapTube engine and download manager. Ads are served from SnapDragon Admin. Built from private repository workflow run $GITHUB_RUN_NUMBER."
-          gh release view "$RELEASE_TAG" --repo snapdragone2027/SnapDragon --json assets --jq '.assets[] | select(.name == "snapdragon_signed.apk") | .name' | grep -qx "snapdragon_signed.apk"
-
-      - name: Publish release metadata to SnapDragon D1
-        if: github.ref == 'refs/heads/main'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: cef651ec4e60b143acc3066a3ffdb7af
-          D1_DATABASE_ID: 8362dc50-794f-4e15-8a92-f3609b311719
-          RELEASE_TAG: ${{ steps.release_version.outputs.release_tag }}
-          RELEASE_CODE: ${{ steps.release_version.outputs.version_code }}
-        run: |
-          set -euo pipefail
-          test -n "$CLOUDFLARE_API_TOKEN"
-          APK_URL="https://github.com/snapdragone2027/SnapDragon/releases/download/$RELEASE_TAG/snapdragon_signed.apk"
-          APK_SHA256="$(sha256sum snapdragon_signed.apk | awk '{print $1}')"
-          RELEASE_NOTES="SnapDragon customer APK. Video extraction and downloads use the original on-device SnapTube engine and download manager. Ads are served from SnapDragon Admin."
-          SQL="INSERT INTO platform_app_releases (release_id,application_id,version_name,version_code,apk_url,sha256,release_notes,status,published_at) VALUES (lower(hex(randomblob(16))),'com.snapdragon.customer','$RELEASE_TAG',$RELEASE_CODE,'$APK_URL','$APK_SHA256','$RELEASE_NOTES','published',strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(application_id,version_code) DO UPDATE SET version_name=excluded.version_name,apk_url=excluded.apk_url,sha256=excluded.sha256,release_notes=excluded.release_notes,status='published',published_at=excluded.published_at"
-          jq -n --arg sql "$SQL" '{sql:$sql}' > "$RUNNER_TEMP/release-d1-query.json"
-          curl --connect-timeout 15 --max-time 60 -fsS \
-            -X POST "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$D1_DATABASE_ID/query" \
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            -H "Content-Type: application/json" \
-            --data-binary @"$RUNNER_TEMP/release-d1-query.json" \
-            | jq -e '.success == true and .result[0].success == true' >/dev/null
-          LIVE_RELEASE="$(curl --connect-timeout 15 --max-time 30 -fsS "https://snapdragon.bbtt77290.workers.dev/api/app/release")"
-          echo "$LIVE_RELEASE" | jq -e --arg version "$RELEASE_TAG" --arg url "$APK_URL" --arg sha "$APK_SHA256" '.version == $version and .apk_url == $url and .sha256 == $sha' >/dev/null
-          echo "Published GitHub Release and D1 metadata are synchronized: $RELEASE_TAG ($APK_SHA256)."
-
-      - name: DIAG - force upgrade surface map
-        if: always()
-        run: |
-          set +e
-          echo "########## DIAG START ##########"
-
-          echo "===== A) All smali hits for upgrade/force/version keywords ====="
-          grep -rniE 'force.?upgrade|forceupdate|upgrade|must.?update|min.?version|minversion' \
-            apk_work/smali*/ 2>/dev/null | tee /tmp/diag_upgrade.txt
-          echo "--- total hits: $(wc -l < /tmp/diag_upgrade.txt 2>/dev/null)"
-
-          echo "===== B) Files containing 'upgrade.thejeu.com' or worker URL ====="
-          grep -rn 'upgrade\.thejeu\.com' apk_work/ 2>/dev/null | head -50
-          echo "--- worker URL hits ---"
-          grep -rn 'snapdragon\.bbtt77290\.workers\.dev' apk_work/smali*/ 2>/dev/null | head -50
-
-          echo "===== C) Every class that reads upgrade URL ====="
-          while read -r file line _; do
-            [ -z "$file" ] && continue
-            echo "----- $file : line $line -----"
-            sed -n "$((line-8)),$((line+8))p" "$file"
-          done < /tmp/diag_upgrade.txt
-
-          echo "===== D) Play Store fallback links (common force-upgrade pattern) ====="
-          grep -rnE 'play\.google\.com/store|market://details|com\.snaptube|com\.android\.vending' \
-            apk_work/smali*/ 2>/dev/null | head -60
-
-          echo "===== E) Update dialog strings in resources ====="
-          grep -rniE 'upgrade|update.*required|force.*update|new version' \
-            apk_work/res/values*/strings.xml 2>/dev/null | head -40
-
-          echo "===== F) AndroidManifest: any update/version receivers or services ====="
-          grep -niE 'upgrade|update|version' apk_work/AndroidManifest.xml 2>/dev/null | head -40
-
-          echo "===== G) Any SharedPreferences keys related to version/upgrade ====="
-          grep -rnE 'getSharedPreferences|edit\(\)\.put.*(version|upgrade|force)' \
-            apk_work/smali*/ 2>/dev/null | head -40
-
-          echo "===== H) Existing patch.sh upgrade-related lines (from repo, not apk) ====="
-          grep -niE 'upgrade|force|version' patch.sh 2>/dev/null | head -80
-
-          echo "===== I) What the CI audit checks for force-upgrade ====="
-          grep -niE 'force.?upgrade|forceupdate' \
-            .github/workflows/customer-apk-release.yml 2>/dev/null | head -40
-
-          echo "########## DIAG END ##########"
- | head -60
-          echo "===== END 8 ====="
-
-          echo "===== 9) SharedPreferences around upgrade ====="
-          grep -rn 'getSharedPreferences.*upgrade\|"upgrade' apk_work/smali*/ | head -40
-          echo "===== END 9 ====="
-
-          echo "===== 10) BaseUpgradeActivity first 500 lines ====="
-          find apk_work -path '*selfupgrade/BaseUpgradeActivity.smali' -exec head -500 {} \;
-          echo "===== END 10 ====="
-
-          echo "########## DIAG2 END ##########"
-
-      - name: DIAG2 halt - intentional stop before sign
-        if: always()
-        run: |
-          echo "DIAG2 complete. Halting before sign. This run is diagnostic-only."
-          exit 1
-
       - name: Sign APK
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
@@ -773,50 +689,3 @@ jobs:
           LIVE_RELEASE="$(curl --connect-timeout 15 --max-time 30 -fsS "https://snapdragon.bbtt77290.workers.dev/api/app/release")"
           echo "$LIVE_RELEASE" | jq -e --arg version "$RELEASE_TAG" --arg url "$APK_URL" --arg sha "$APK_SHA256" '.version == $version and .apk_url == $url and .sha256 == $sha' >/dev/null
           echo "Published GitHub Release and D1 metadata are synchronized: $RELEASE_TAG ($APK_SHA256)."
-
-      - name: DIAG - force upgrade surface map
-        if: always()
-        run: |
-          set +e
-          echo "########## DIAG START ##########"
-
-          echo "===== A) All smali hits for upgrade/force/version keywords ====="
-          grep -rniE 'force.?upgrade|forceupdate|upgrade|must.?update|min.?version|minversion' \
-            apk_work/smali*/ 2>/dev/null | tee /tmp/diag_upgrade.txt
-          echo "--- total hits: $(wc -l < /tmp/diag_upgrade.txt 2>/dev/null)"
-
-          echo "===== B) Files containing 'upgrade.thejeu.com' or worker URL ====="
-          grep -rn 'upgrade\.thejeu\.com' apk_work/ 2>/dev/null | head -50
-          echo "--- worker URL hits ---"
-          grep -rn 'snapdragon\.bbtt77290\.workers\.dev' apk_work/smali*/ 2>/dev/null | head -50
-
-          echo "===== C) Every class that reads upgrade URL ====="
-          while read -r file line _; do
-            [ -z "$file" ] && continue
-            echo "----- $file : line $line -----"
-            sed -n "$((line-8)),$((line+8))p" "$file"
-          done < /tmp/diag_upgrade.txt
-
-          echo "===== D) Play Store fallback links (common force-upgrade pattern) ====="
-          grep -rnE 'play\.google\.com/store|market://details|com\.snaptube|com\.android\.vending' \
-            apk_work/smali*/ 2>/dev/null | head -60
-
-          echo "===== E) Update dialog strings in resources ====="
-          grep -rniE 'upgrade|update.*required|force.*update|new version' \
-            apk_work/res/values*/strings.xml 2>/dev/null | head -40
-
-          echo "===== F) AndroidManifest: any update/version receivers or services ====="
-          grep -niE 'upgrade|update|version' apk_work/AndroidManifest.xml 2>/dev/null | head -40
-
-          echo "===== G) Any SharedPreferences keys related to version/upgrade ====="
-          grep -rnE 'getSharedPreferences|edit\(\)\.put.*(version|upgrade|force)' \
-            apk_work/smali*/ 2>/dev/null | head -40
-
-          echo "===== H) Existing patch.sh upgrade-related lines (from repo, not apk) ====="
-          grep -niE 'upgrade|force|version' patch.sh 2>/dev/null | head -80
-
-          echo "===== I) What the CI audit checks for force-upgrade ====="
-          grep -niE 'force.?upgrade|forceupdate' \
-            .github/workflows/customer-apk-release.yml 2>/dev/null | head -40
-
-          echo "########## DIAG END ##########"
