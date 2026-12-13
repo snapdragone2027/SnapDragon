@@ -97,6 +97,27 @@ jobs:
           echo "TOTAL FILES: $(wc -l < /tmp/all_files.txt)"
           echo "TOTAL OCCURRENCES: $(grep -rn 'snaptubeapp\.com' "$WORK_DIR" --include='*.smali' | wc -l)"
 
+
+          echo ""
+          echo "=== Does anything actually read IntentUtil's fields via sget? ==="
+          grep -rn "sget-object.*IntentUtil;->INTERNAL_URL" "$WORK_DIR" --include='*.smali' || true
+
+          echo ""
+          echo "=== Count independent snaptubeapp.com const-string literals ==="
+          grep -rn "const-string.*snaptubeapp\\.com" "$WORK_DIR" --include='*.smali' | wc -l
+
+          echo ""
+          echo "=== Category B refinement: snaptubeapp.com references in search package ==="
+          grep -rn "snaptubeapp\\.com" "$WORK_DIR/smali_classes5/com/snaptube/search" --include='*.smali' || true
+
+          echo ""
+          echo "=== IntentUtil.smali: fields and methods using INTERNAL_URL constants ==="
+          f="$WORK_DIR/smali_classes4/com/snaptube/dataadapter/plugin/push/impl/IntentUtil.smali"
+          if [ -f "$f" ]; then
+            grep -n "INTERNAL_URL\\|\\.method" "$f" || true
+          else
+            echo "IntentUtil.smali not found at expected path: $f"
+          fi
   release:
     # Exactly one signed customer build is made for an explicitly marked publish commit.
     # Source APK access uses SOURCE_APK_TOKEN; legacy signing and Releases use the original release credentials.
