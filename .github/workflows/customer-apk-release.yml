@@ -476,6 +476,23 @@ jobs:
 
           echo "########## DIAG2 END ##########"
 
+      - name: Upload DIAG2 artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diag2-smali-files
+          path: |
+            apk_work/smali*/com/**/selfupgrade/a.smali
+            apk_work/smali*/com/**/selfupgrade/incremental_upgrade/UpgradeConfig.smali
+            apk_work/smali*/com/**/selfupgrade/incremental_upgrade/UpgradeConfig$UpgradeMeta.smali
+            apk_work/smali*/com/**/selfupgrade/BaseUpgradeActivity.smali
+            apk_work/smali*/com/**/selfupgrade/force/ForceUpdateActivity.smali
+            apk_work/smali*/com/**/selfupgrade/force/a.smali
+            apk_work/smali*/com/**/selfupgrade/incremental_upgrade/b.smali
+            apk_work/smali*/com/**/utils/AppCoordinatorUtil.smali
+          retention-days: 3
+          if-no-files-found: warn
+
       - name: DIAG2 halt - intentional stop before sign
         if: always()
         run: |
