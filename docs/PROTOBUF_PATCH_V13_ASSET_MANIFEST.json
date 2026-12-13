@@ -1,0 +1,48 @@
+{
+  "source_apk_sha256": "4b21af96d5d33ba856b3cc127ed9ee07e782cae67d8b6e5d0cc670da1ba6d7fb",
+  "replacement_total": 41,
+  "assets": [
+    {
+      "file": "group1_tab_response_search",
+      "bytes": 1028,
+      "sha256": "b3ddcb67d237c170d66aa9c3f2ecf4ae5924f5a22986748270a0c1ef59e2f295",
+      "old_domain_count": 0,
+      "new_domain_count": 7
+    },
+    {
+      "file": "group2_tab_response_search",
+      "bytes": 1028,
+      "sha256": "4bca111b984e346771566bd6b1c410c5b1f8fdb8705bdf84d2ab423673f83702",
+      "old_domain_count": 0,
+      "new_domain_count": 7
+    },
+    {
+      "file": "fbvideodown_tab_response_search",
+      "bytes": 1028,
+      "sha256": "38dffea9c9efdebc9b09866dc73d1705b06552e42dc380ae09f31250f3787379",
+      "old_domain_count": 0,
+      "new_domain_count": 7
+    },
+    {
+      "file": "in_tab_response_search",
+      "bytes": 880,
+      "sha256": "21aebfa0129526e29e82d68491e2d3e453e63b182622fd045c9b303338f7e511",
+      "old_domain_count": 0,
+      "new_domain_count": 6
+    },
+    {
+      "file": "sssgram_tab_response_search",
+      "bytes": 1028,
+      "sha256": "4cb1ed35bc11e3310db8c835517a5846f309c10514fd4a954296967c189bfba9",
+      "old_domain_count": 0,
+      "new_domain_count": 7
+    },
+    {
+      "file": "ssstik_tab_response_search",
+      "bytes": 1028,
+      "sha256": "dbb56588092eb9250a268fe6b58edd7eeef8b6e73ea3d7102c5ae9fe2fbf708f",
+      "old_domain_count": 0,
+      "new_domain_count": 7
+    }
+  ]
+}

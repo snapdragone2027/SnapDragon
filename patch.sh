@@ -28,6 +28,34 @@ rm -f "$OUT_APK"
 # Always decode the verified base APK from scratch; stale apk_work output is never reused.
 rm -rf -- "$WORK_DIR"
 run_apktool d "$APK" -o "$WORK_DIR" -f
+
+# v13 schema-aware Protobuf host rewrite. Run only on the fresh Apktool decode.
+# Unit tests are a hard gate; any failure stops the build before asset modification.
+python3 -m unittest -v scripts/test_patch_tab_response_v13.py
+python3 scripts/patch_tab_response_v13.py "$WORK_DIR/assets"
+
+# Verify the exact six allowlisted assets and all 41 URI hosts after patching.
+python3 - "$WORK_DIR/assets" <<'PY'
+import importlib.util, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+script = pathlib.Path("scripts/patch_tab_response_v13.py").resolve()
+spec = importlib.util.spec_from_file_location("snapdragon_protobuf_v13", script)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+expected = {name: (6 if name == "in_tab_response_search" else 7) for name in module.TARGET_FILES}
+total = 0
+for name, count in expected.items():
+    data = (root / name).read_bytes()
+    module.parse_message(data)
+    actual_old = data.count(module.OLD_DOMAIN)
+    actual_new = data.count(module.NEW_DOMAIN)
+    if actual_old != 0 or actual_new != count:
+        raise SystemExit(f"FAIL {name}: old={actual_old}, new={actual_new}, expected={count}")
+    total += actual_new
+if total != 41:
+    raise SystemExit(f"FAIL expected 41 rewritten URI hosts, got {total}")
+print("PASS v13 Protobuf gate: 6 assets parsed; 41/41 URI hosts rewritten.")
+PY
 test -s "$WORK_DIR/AndroidManifest.xml" || { echo "Fresh Apktool decode did not produce AndroidManifest.xml" >&2; exit 1; }
 test -d "$WORK_DIR/smali" || { echo "Fresh Apktool decode did not produce the primary Smali tree" >&2; exit 1; }
 
