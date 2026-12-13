@@ -46,11 +46,29 @@ class ParserTests(unittest.TestCase):
   x=var(1,300)+fld(2,1)+b'abcdefgh'+ld(3,b'prefix'+v.OLD_DOMAIN)+fld(4,5)+b'WXYZ'
   y,n=v.patch_bytes(x); self.assertEqual(n,0); self.assertEqual(x,y)
 
+
+class AssetSchemaTests(unittest.TestCase):
+ def test_nested_tab_item_uri_rewrite(self):
+  uri=b"intent://"+v.OLD_DOMAIN+b"/watch?v=abc"
+  asset=ld(1,ld(1,b"Videos")+ld(2,uri))+var(3,9)
+  patched,count=v.patch_asset_bytes(asset)
+  self.assertEqual(count,1)
+  self.assertIn(b"intent://"+v.NEW_DOMAIN+b"/watch?v=abc",patched)
+  self.assertNotIn(v.OLD_DOMAIN,patched)
+  v.parse_message(patched)
+ def test_reject_domain_outside_uri_schema(self):
+  asset=ld(1,ld(1,b"Videos")+ld(2,b"https://"+v.OLD_DOMAIN+b"/watch"))
+  with self.assertRaises(ValueError): v.patch_asset_bytes(asset)
+ def test_reject_wrong_tab_item_field_numbers(self):
+  asset=ld(1,ld(1,b"Videos")+ld(3,b"intent://"+v.OLD_DOMAIN+b"/watch"))
+  with self.assertRaises(ValueError): v.patch_asset_bytes(asset)
+
 class TransactionTests(unittest.TestCase):
  def fixture(self,d):
   originals={}
   for i,name in enumerate(v.TARGET_FILES):
-   data=ld(1,v.OLD_DOMAIN)+var(2,i+1)
+   tab_item=ld(1,b"Videos")+ld(2,b"intent://"+v.OLD_DOMAIN+b"/watch?v="+str(i+1).encode())
+   data=ld(1,tab_item)+var(2,i+1)
    p=os.path.join(d,name); open(p,'wb').write(data); originals[p]=data
   return originals
  def test_end_to_end_six_files(self):
