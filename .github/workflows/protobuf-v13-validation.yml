@@ -1,4 +1,5 @@
 name: SnapDragon Protobuf v13 validation build
+run-name: Protobuf v13 validation — ${{ github.ref_name }}
 
 on:
   push:
