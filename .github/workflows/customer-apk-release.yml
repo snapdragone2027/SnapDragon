@@ -14,6 +14,60 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  deep-link-diagnostic:
+    if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[deep-link-debug]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      WORK_DIR: apk_work
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Apktool
+        run: |
+          wget -q https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -O apktool.jar
+          printf '#!/bin/sh\\nexec java -jar "$GITHUB_WORKSPACE/apktool.jar" "$@"\\n' > apktool
+          chmod +x apktool
+          sudo mv apktool /usr/local/bin/apktool
+
+      - name: Fetch verified source APK parts
+        uses: actions/checkout@v4
+        with:
+          repository: snapdragone2027/SnapDragon-APK-Analysis
+          ref: main
+          token: ${{ secrets.SOURCE_APK_TOKEN }}
+          path: source-apk
+
+      - name: Install verified source APK parts
+        run: |
+          set -euo pipefail
+          cp source-apk/base.apk.part0 base.apk.part0
+          cp source-apk/base.apk.part1 base.apk.part1
+          cp source-apk/base.apk.part2 base.apk.part2
+
+      - name: Assemble original APK
+        run: bash assemble-apk.sh
+
+      - name: Unpack original APK for deep-link diagnostics
+        run: apktool d base.apk -o "$WORK_DIR" -f
+
+      - name: TEMP debug - locate and dump deep link activity
+        run: |
+          FOUND=$(find "$WORK_DIR" -iname "DeepLinkActivity.smali" -o -iname "LinkHandleActivity.smali")
+          echo "Found files:"
+          echo "$FOUND"
+          for f in $FOUND; do
+            echo "=== $f ==="
+            grep -n "getPath\\|getQueryParameter\\|getHost\\|Landroid/net/Uri\\|snaptubeapp\\|loadUrl\\|OkHttp\\|HttpURLConnection\\|equals" "$f" || true
+          done
+
   release:
     # Exactly one signed customer build is made for an explicitly marked publish commit.
     # Source APK access uses SOURCE_APK_TOKEN; legacy signing and Releases use the original release credentials.
