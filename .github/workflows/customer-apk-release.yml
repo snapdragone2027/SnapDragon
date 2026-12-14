@@ -876,7 +876,7 @@ jobs:
           print("PASS: all six retired SnapTube domains are absent from every entry in the signed APK.")
           PY
 
-      # Signed APK is published directly as a GitHub Release asset.
+      # Signed APK is published directly as a GitHub Release asset; never use Actions artifact storage.
       # This avoids the Actions artifact-storage quota entirely.
 
       - name: Publish the single signed APK to Releases
