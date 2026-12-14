@@ -631,6 +631,40 @@ jobs:
           done
           echo "########## DIAG3 END ##########"
 
+      - name: DIAG4 snaptubeapp.com smali map
+        if: always()
+        run: |
+          set +e
+          echo "########## DIAG4 START ##########"
+
+          echo "===== 1) Total count in smali ====="
+          grep -rn 'snaptubeapp\.com' apk_work/smali*/ 2>/dev/null | wc -l
+
+          echo "===== 2) Files containing snaptubeapp.com (deduped) ====="
+          grep -rln 'snaptubeapp\.com' apk_work/smali*/ 2>/dev/null | sort -u
+
+          echo "===== 3) All occurrences with line numbers ====="
+          grep -rn 'snaptubeapp\.com' apk_work/smali*/ 2>/dev/null | head -200
+
+          echo "===== 4) Occurrences in xml/res ====="
+          grep -rn 'snaptubeapp\.com' apk_work/res/ 2>/dev/null | head -50
+
+          echo "===== 5) Occurrences in AndroidManifest.xml ====="
+          grep -n 'snaptubeapp\.com' apk_work/AndroidManifest.xml 2>/dev/null | head -50
+
+          echo "===== 6) Occurrences in assets ====="
+          grep -rao 'snaptubeapp\.com' apk_work/assets/ 2>/dev/null | head -50
+
+          echo "===== 7) Occurrences in smali_classes* (by tree) ====="
+          for d in apk_work/smali apk_work/smali_classes2 apk_work/smali_classes3 apk_work/smali_classes4 apk_work/smali_classes5 apk_work/smali_classes6 apk_work/smali_classes7 apk_work/smali_classes8 apk_work/smali_classes9; do
+            if [ -d "$d" ]; then
+              count=$(grep -r 'snaptubeapp\.com' "$d" 2>/dev/null | wc -l)
+              echo "$d: $count"
+            fi
+          done
+
+          echo "########## DIAG4 END ##########"
+
       - name: DIAG2 halt - intentional stop before sign
         if: always()
         run: |
