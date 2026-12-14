@@ -384,6 +384,12 @@ python3 scripts/rebrand-customer-visible-strings.py "$WORK_DIR"
 python3 scripts/apply-customer-brand-assets.py "$WORK_DIR"
 python3 scripts/rename-customer-namespace.py "$WORK_DIR"
 
+# Install blackboxprotobuf if not available
+python3 -m pip install --quiet --user blackboxprotobuf 2>/dev/null || true
+
+# Patch protobuf assets: replace snaptubeapp.com in tab_response_search files
+python3 scripts/patch_tab_response.py "$WORK_DIR/assets"
+
 # Repair and strictly validate activity-alias targets after customer namespace migration.
 # Resolve aliases only to activities actually declared in the manifest, then require
 # every alias to point into the SnapDragon namespace (never the legacy SnapTube namespace).

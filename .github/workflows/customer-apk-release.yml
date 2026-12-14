@@ -322,11 +322,12 @@ jobs:
           chmod +x apktool
           sudo mv apktool /usr/local/bin/apktool
 
-      - name: Install protobuf compiler for temporary asset diagnostics
+      - name: Install protobuf compiler and Python protobuf tools
         run: |
           if ! command -v protoc >/dev/null 2>&1; then
-            sudo apt-get update && sudo apt-get install -y protobuf-compiler || echo "::warning::protobuf-compiler installation failed; patch.sh diagnostic will skip protoc and continue."
+            sudo apt-get update && sudo apt-get install -y protobuf-compiler || echo "::warning::protobuf-compiler installation failed; continuing."
           fi
+          python3 -m pip install --user blackboxprotobuf
 
       - name: Install Pillow for customer brand assets
         run: python3 -m pip install --user Pillow
@@ -437,6 +438,59 @@ jobs:
                   raise SystemExit(f"ForceUpdateActivity referenced in unexpected method: {method_header}")
 
           print("Force-upgrade neutralization verified: s() returns false, n() is no-op, isStrictForceUpdate() returns false.")
+          PY
+ 
+      - name: Verify protobuf tab_response patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+
+          OLD = "snaptubeapp.com"
+          NEW = "snapdragon.bbtt77290.workers.dev"
+          FILES = [
+              "group2_tab_response_search",
+              "fbvideodown_tab_response_search",
+              "in_tab_response_search",
+              "sssgram_tab_response_search",
+              "ssstik_tab_response_search",
+              "group1_tab_response_search",
+          ]
+
+          assets = Path("apk_work/assets")
+          total_old = 0
+          total_new = 0
+          for name in FILES:
+              path = assets / name
+              if not path.is_file():
+                  raise SystemExit(f"Missing asset: {name}")
+              data = path.read_bytes()
+              old_count = data.count(OLD.encode())
+              new_count = data.count(NEW.encode())
+              total_old += old_count
+              total_new += new_count
+              print(f"{name}: old={old_count} new={new_count}")
+
+          if total_old != 0:
+              raise SystemExit(f"{total_old} occurrences of {OLD} remain across assets")
+          if total_new < 41:
+              raise SystemExit(f"Expected at least 41 new domain occurrences, found {total_new}")
+
+          for name in FILES:
+              path = assets / name
+              result = subprocess.run(
+                  ["protoc", "--decode_raw"],
+                  stdin=path.open("rb"),
+                  capture_output=True,
+                  text=True,
+              )
+              if result.returncode != 0:
+                  raise SystemExit(f"{name} is not valid protobuf: {result.stderr}")
+              print(f"{name}: valid protobuf ({len(result.stdout)} bytes decoded)")
+
+          print("Protobuf tab_response patch verified.")
           PY
 
       - name: DIAG - force upgrade surface map

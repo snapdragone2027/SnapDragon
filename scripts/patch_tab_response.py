@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Patch protobuf assets: replace snaptubeapp.com with Worker domain.
+
+Uses blackboxprotobuf for schema-less decode/encode, preserving protobuf
+semantics and updating all length prefixes correctly.
+"""
+import sys
+from pathlib import Path
+
+try:
+    import blackboxprotobuf
+except ImportError:
+    print("ERROR: blackboxprotobuf not installed. Run: pip install blackboxprotobuf", file=sys.stderr)
+    sys.exit(1)
+
+OLD = "snaptubeapp.com"
+NEW = "snapdragon.bbtt77290.workers.dev"
+
+FILES = [
+    "group2_tab_response_search",
+    "fbvideodown_tab_response_search",
+    "in_tab_response_search",
+    "sssgram_tab_response_search",
+    "ssstik_tab_response_search",
+    "group1_tab_response_search",
+]
+
+
+def replace_recursive(obj):
+    """Recursively replace OLD with NEW in all strings."""
+    if isinstance(obj, str):
+        return obj.replace(OLD, NEW)
+    if isinstance(obj, bytes):
+        return obj
+    if isinstance(obj, dict):
+        return {k: replace_recursive(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [replace_recursive(v) for v in obj]
+    return obj
+
+
+def count_occurrences(obj, needle):
+    if isinstance(obj, str):
+        return obj.count(needle)
+    if isinstance(obj, dict):
+        return sum(count_occurrences(v, needle) for v in obj.values())
+    if isinstance(obj, list):
+        return sum(count_occurrences(v, needle) for v in obj)
+    return 0
+
+
+def patch_file(path: Path) -> tuple:
+    original = path.read_bytes()
+    if OLD.encode() not in original:
+        return 0, 0
+
+    message, typedef = blackboxprotobuf.decode_message(original)
+    occurrences_before = count_occurrences(message, OLD)
+    if occurrences_before == 0:
+        return 0, 0
+
+    message = replace_recursive(message)
+    encoded = blackboxprotobuf.encode_message(message, typedef)
+
+    occurrences_after = encoded.count(OLD.encode())
+    if occurrences_after != 0:
+        raise SystemExit(f"{path.name}: {occurrences_after} occurrences of {OLD} remain after patch")
+
+    expected_new = occurrences_before
+    actual_new = encoded.count(NEW.encode())
+    if actual_new != expected_new:
+        raise SystemExit(
+            f"{path.name}: expected {expected_new} new domain occurrences, found {actual_new}"
+        )
+
+    path.write_bytes(encoded)
+    return occurrences_before, len(encoded) - len(original)
+
+
+def main():
+    if len(sys.argv) != 2:
+        raise SystemExit("Usage: patch_tab_response.py <apk_work/assets>")
+    assets_dir = Path(sys.argv[1])
+    if not assets_dir.is_dir():
+        raise SystemExit(f"Assets directory not found: {assets_dir}")
+
+    total_replacements = 0
+    for name in FILES:
+        path = assets_dir / name
+        if not path.is_file():
+            print(f"MISSING {name}, skipping")
+            continue
+        before, size_delta = patch_file(path)
+        if before > 0:
+            print(f"PATCHED {name}: {before} occurrences, {size_delta:+d} bytes")
+            total_replacements += before
+        else:
+            print(f"SKIPPED {name}: no occurrences of {OLD}")
+
+    print(f"Total replacements: {total_replacements}")
+    if total_replacements == 0:
+        raise SystemExit("No replacements made; expected at least one")
+
+
+if __name__ == "__main__":
+    main()
