@@ -492,6 +492,28 @@ else
 fi
 
 # SnapDragon uses the current adapter contract regardless of its independent release versionCode.
+# Print the exact factory method before and after the compatibility patch for run-level diagnosis.
+python3 - "$WORK_DIR" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+root = Path(sys.argv[1])
+files = sorted(root.glob("smali*/com/snaptube/dataadapter/plugin/YouTubeDataAdapterProxy$Factory.smali"))
+if len(files) != 1:
+    raise SystemExit("Factory diagnostic expected one class; found " + str(len(files)))
+source = files[0].read_text(encoding="utf-8")
+matches = list(re.finditer(r"(?m)^\.method public static create\([^\n]*$", source))
+if len(matches) != 1:
+    raise SystemExit("Factory diagnostic expected one create method; found " + str(len(matches)))
+start = matches[0].start()
+tail = source[matches[0].end():]
+end_match = re.search(r"(?m)^\.end method\s*$", tail)
+if not end_match:
+    raise SystemExit("Factory diagnostic found unterminated create method")
+print("=== YouTubeDataAdapterProxy$Factory.create BEFORE PATCH ===")
+print(source[start:matches[0].end() + end_match.end()])
+PY
 python3 scripts/patch-youtube-adapter-version-compat.py "$WORK_DIR"
 
 # Redirect SnapTube/TheJeu backend hosts to the SnapDragon Cloudflare Worker.

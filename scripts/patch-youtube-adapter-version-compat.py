@@ -1,73 +1,180 @@
 #!/usr/bin/env python3
-"""Keep SnapDragon on the current YouTube adapter API regardless of release version."""
+"""Patch the YouTube adapter factory without splitting invoke/move-result pairs."""
 from pathlib import Path
 import re
 import sys
 
-if len(sys.argv) != 2:
-    raise SystemExit("usage: patch-youtube-adapter-version-compat.py DECODED_DIR")
+INVOKE = "invoke-static {v6}, Lo/asa;->c(Landroid/content/Context;)I"
+AFTER_REMAP = re.compile(r"invoke-static \{(?:v6|p\d+)\}, Lo/asa;->c\(Landroid/content/Context;\)I")
+PACKAGE = "com.snapdragon.customer"
 
-root = Path(sys.argv[1])
-candidates = sorted(root.glob("smali*/com/snaptube/dataadapter/plugin/YouTubeDataAdapterProxy$Factory.smali"))
-if len(candidates) != 1:
-    raise SystemExit(
-        "YouTubeDataAdapterProxy.Factory location check failed: expected exactly one "
-        f"class, found {len(candidates)}: " + ", ".join(map(str, candidates))
-    )
 
-target = candidates[0]
-source = target.read_text(encoding="utf-8")
+def die(message):
+    raise SystemExit(message)
 
-# Namespace migration deliberately changes class descriptors before this patch,
-# while preserving physical Smali paths. Validate the factory entry without
-# assuming the dependency's exact parameter descriptor.
-factory_methods = re.findall(r"(?m)^\.method public static create\([^\n]*$", source)
-if len(factory_methods) != 1:
-    raise SystemExit(
-        "Expected exactly one public static YouTube adapter factory method; "
-        f"found {len(factory_methods)}"
-    )
 
-marker = "    invoke-static {v6}, Lo/asa;->c(Landroid/content/Context;)I\n\n    .line 93"
-if source.count(marker) != 1:
-    if 'const-string v8, "com.snapdragon.customer"' in source:
-        raise SystemExit("SnapDragon adapter compatibility guard already exists; refusing duplicate patch")
-    raise SystemExit("Expected versionCode lookup anchor was not found exactly once")
+def method_bounds(source):
+    starts = list(re.finditer(r"(?m)^\.method public static create\([^\n]*$", source))
+    if len(starts) != 1:
+        die(f"Expected exactly one public static create method; found {len(starts)}")
+    end = re.search(r"(?m)^\.end method\s*$", source[starts[0].end():])
+    if not end:
+        die("Factory create method is unterminated")
+    a = starts[0].start()
+    b = starts[0].end() + end.end()
+    return a, b, source[a:b]
 
-# The namespace pass has already rewritten these app-owned interface descriptors.
-for required in (
-    "Lcom/snapdragon/dataadapter/IYouTubeDataAdapterCompat;",
-    "Lcom/snapdragon/dataadapter/IYouTubeDataAdapter;",
-):
-    if required not in source:
-        raise SystemExit("Adapter factory structure changed unexpectedly; missing " + required)
 
-if ":cond_1" not in source:
-    raise SystemExit("Expected modern-adapter branch label :cond_1 was not found")
+def parameter_words(descriptor):
+    words = i = 0
+    while i < len(descriptor):
+        c = descriptor[i]
+        if c in "ZBSCIF":
+            words += 1
+            i += 1
+        elif c in "JD":
+            words += 2
+            i += 1
+        elif c == "L":
+            j = descriptor.find(";", i)
+            if j < 0:
+                die("Malformed object parameter descriptor")
+            words += 1
+            i = j + 1
+        elif c == "[":
+            i += 1
+            while i < len(descriptor) and descriptor[i] == "[":
+                i += 1
+            if i >= len(descriptor):
+                die("Malformed array parameter descriptor")
+            if descriptor[i] == "L":
+                j = descriptor.find(";", i)
+                if j < 0:
+                    die("Malformed array object parameter descriptor")
+                i = j + 1
+            else:
+                i += 1
+            words += 1
+        else:
+            die("Unsupported parameter descriptor: " + descriptor[i:])
+    return words
 
-replacement = (
-    "    invoke-static {v6}, Lo/asa;->c(Landroid/content/Context;)I\n\n"
-    "    # SnapDragon always consumes IYouTubeDataAdapter; its release versionCode is independent\n"
-    "    # of the legacy SnapTube API compatibility threshold.\n"
-    "    invoke-virtual {v6}, Landroid/content/Context;->getPackageName()Ljava/lang/String;\n"
-    "    move-result-object v7\n"
-    "    const-string v8, \"com.snapdragon.customer\"\n"
-    "    invoke-virtual {v8, v7}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z\n"
-    "    move-result v7\n"
-    "    if-nez v7, :cond_1\n\n"
-    "    .line 93"
-)
 
-updated = source.replace(marker, replacement, 1)
-if updated.count('const-string v8, "com.snapdragon.customer"') != 1:
-    raise SystemExit("SnapDragon package guard verification failed")
-if updated.count("if-nez v7, :cond_1") != 1:
-    raise SystemExit("SnapDragon modern-adapter branch verification failed")
-if updated.count("invoke-static {v6}, Lo/asa;->c(Landroid/content/Context;)I") != 1:
-    raise SystemExit("Version-code lookup was unexpectedly duplicated")
+def allocate(method, extra):
+    header = re.search(r"(?m)^\.method\s+([^\n]+)$", method)
+    signature = header.group(1).split()[-1]
+    params = re.search(r"\((.*?)\)", signature)
+    if not params:
+        die("Cannot parse method parameter descriptor")
+    ins = parameter_words(params.group(1))
+    loc = re.search(r"(?m)^(\s*)\.locals\s+(\d+)\s*$", method)
+    regs = re.search(r"(?m)^(\s*)\.registers\s+(\d+)\s*$", method)
+    if bool(loc) == bool(regs):
+        die("Method must have exactly one .locals or .registers directive")
+    if loc:
+        old_locals = int(loc.group(2))
+        old_total = old_locals + ins
+        new_locals = old_locals + extra
+        method = method[:loc.start(2)] + str(new_locals) + method[loc.end(2):]
+    else:
+        old_total = int(regs.group(2))
+        old_locals = old_total - ins
+        if old_locals < 0:
+            die("Invalid .registers count")
+        new_locals = old_locals + extra
+        new_total = old_total + extra
+        method = method[:regs.start(2)] + str(new_total) + method[regs.end(2):]
 
-target.write_text(updated, encoding="utf-8")
-print(
-    "SnapDragon package is pinned to the modern IYouTubeDataAdapter branch; "
-    "legacy package compatibility remains unchanged."
-)
+    def remap(match):
+        n = int(match.group(1))
+        return f"p{n-old_locals}" if old_locals <= n < old_total else match.group(0)
+
+    method = re.sub(r"\bv(\d+)\b", remap, method)
+    return method, old_locals, new_locals, new_locals + ins, old_total
+
+
+def next_executable(lines, index):
+    for i in range(index + 1, len(lines)):
+        s = lines[i].strip()
+        if not s or s.startswith("#") or s.startswith(".line "):
+            continue
+        return i, s
+    return None, None
+
+
+def main():
+    if len(sys.argv) != 2:
+        die("usage: patch-youtube-adapter-version-compat.py DECODED_DIR")
+    root = Path(sys.argv[1])
+    files = sorted(root.glob("smali*/com/snaptube/dataadapter/plugin/YouTubeDataAdapterProxy$Factory.smali"))
+    if len(files) != 1:
+        die(f"Expected exactly one YouTubeDataAdapterProxy$Factory.smali; found {len(files)}")
+    target = files[0]
+    source = target.read_text(encoding="utf-8")
+    for item in ("Lcom/snapdragon/dataadapter/IYouTubeDataAdapterCompat;",
+                 "Lcom/snapdragon/dataadapter/IYouTubeDataAdapter;"):
+        if item not in source:
+            die("Missing migrated adapter descriptor: " + item)
+    if ":cond_1" not in source:
+        die("Expected :cond_1 branch label is missing")
+    if f'"{PACKAGE}"' in source:
+        die("SnapDragon adapter compatibility guard already exists; refusing duplicate patch")
+
+    start, end, method = method_bounds(source)
+    lines = method.splitlines(keepends=True)
+    invokes = [i for i, line in enumerate(lines) if line.strip() == INVOKE]
+    if len(invokes) != 1:
+        die(f"Expected exactly one versionCode invoke; found {len(invokes)}")
+    invoke_i = invokes[0]
+    result_i, result_line = next_executable(lines, invoke_i)
+    if result_i is None or not re.fullmatch(r"move-result\s+v\d+", result_line):
+        die("VersionCode invoke is not immediately followed by move-result")
+
+    method, old_locals, new_locals, total_regs, old_total = allocate(method, 3)
+    context_source = f"p{6-old_locals}" if old_locals <= 6 < old_total else "v6"
+    lines = method.splitlines(keepends=True)
+    invokes = [i for i, line in enumerate(lines) if AFTER_REMAP.search(line)]
+    if len(invokes) != 1:
+        die("VersionCode invoke could not be located after register allocation")
+    invoke_i = invokes[0]
+    result_i, result_line = next_executable(lines, invoke_i)
+    if result_i is None or not re.fullmatch(r"move-result\s+v\d+", result_line):
+        die("Invoke/move-result adjacency changed during register allocation")
+
+    ctx, pkg, literal = old_locals, old_locals + 1, old_locals + 2
+    lines.insert(invoke_i, f"    move-object v{ctx}, {context_source}\n")
+    invoke_i += 1
+    result_i += 1
+    guard = [
+        f"    invoke-virtual {{v{ctx}}}, Landroid/content/Context;->getPackageName()Ljava/lang/String;\n",
+        f"    move-result-object v{pkg}\n",
+        f'    const-string v{literal}, "{PACKAGE}"\n',
+        f"    invoke-virtual {{v{literal}, v{pkg}}}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z\n",
+        f"    move-result v{pkg}\n",
+        f"    if-nez v{pkg}, :cond_1\n",
+    ]
+    lines[result_i + 1:result_i + 1] = guard
+    updated = "".join(lines)
+
+    check = updated.splitlines()
+    invoke_i = next(i for i, line in enumerate(check) if AFTER_REMAP.search(line))
+    _, following = next_executable(check, invoke_i)
+    if not following or not re.fullmatch(r"move-result\s+v\d+", following):
+        die("Verifier invariant failed: invoke-static must be immediately followed by move-result")
+    for match in re.finditer(r"\bv(\d+)\b", updated):
+        if int(match.group(1)) >= total_regs:
+            die("Register outside declared method register file: " + match.group(0))
+    if updated.count(f'const-string v{literal}, "{PACKAGE}"') != 1:
+        die("Package guard verification failed")
+    if updated.count(f"if-nez v{pkg}, :cond_1") != 1:
+        die("Modern-adapter branch verification failed")
+
+    target.write_text(source[:start] + updated + source[end:], encoding="utf-8")
+    print(f"Factory register allocation: .locals {old_locals} -> {new_locals}")
+    print("PASS: original invoke-static/move-result pair preserved.")
+    print("=== YouTubeDataAdapterProxy$Factory.create AFTER PATCH ===")
+    print(updated)
+
+
+if __name__ == "__main__":
+    main()
