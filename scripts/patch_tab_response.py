@@ -4,7 +4,6 @@
 Uses blackboxprotobuf for schema-less decode/encode, preserving protobuf
 semantics and updating all length prefixes correctly.
 """
-import json
 import sys
 from pathlib import Path
 
@@ -28,11 +27,11 @@ FILES = [
 
 
 def replace_recursive(obj):
-    """Recursively replace OLD with NEW in all strings."""
+    """Recursively replace OLD with NEW in all strings and bytes."""
     if isinstance(obj, str):
         return obj.replace(OLD, NEW)
     if isinstance(obj, bytes):
-        return obj
+        return obj.replace(OLD.encode(), NEW.encode())
     if isinstance(obj, dict):
         return {k: replace_recursive(v) for k, v in obj.items()}
     if isinstance(obj, list):
@@ -52,45 +51,15 @@ def count_occurrences(obj, needle):
     return 0
 
 
-def debug_dump(obj, depth=0, max_depth=3):
-    """Print structure of decoded protobuf for diagnostics."""
-    indent = "  " * depth
-    if isinstance(obj, dict):
-        for k, v in obj.items():
-            print(f"{indent}field {k}: {type(v).__name__}")
-            if depth < max_depth:
-                debug_dump(v, depth + 1, max_depth)
-            elif isinstance(v, (str, bytes)):
-                preview = v[:60] if isinstance(v, str) else v[:60]
-                print(f"{indent}  = {preview!r}")
-    elif isinstance(obj, list):
-        for i, v in enumerate(obj[:3]):
-            print(f"{indent}[{i}]: {type(v).__name__}")
-            if depth < max_depth:
-                debug_dump(v, depth + 1, max_depth)
-    elif isinstance(obj, (str, bytes)):
-        print(f"{indent}= {obj[:80]!r}")
-
 
 def patch_file(path: Path) -> tuple:
     original = path.read_bytes()
     if OLD.encode() not in original:
-        print(f"DEBUG {path.name}: OLD not in raw bytes (size={len(original)})")
         return 0, 0
 
     message, typedef = blackboxprotobuf.decode_message(original)
-    print(f"DEBUG {path.name}: decoded OK")
-    debug_dump(message, max_depth=3)
     occurrences_before = count_occurrences(message, OLD)
-    print(f"DEBUG {path.name}: count_occurrences(OLD) = {occurrences_before}")
-    # also try bytes
-    occurrences_bytes = count_occurrences(message, OLD.encode())
-    print(f"DEBUG {path.name}: count_occurrences(OLD as bytes) = {occurrences_bytes}")
-    try:
-        print(f"DEBUG {path.name}: JSON = {json.dumps(message, default=str)[:500]}")
-    except Exception as e:
-        print(f"DEBUG {path.name}: JSON dump failed: {e}")
-    if occurrences_before == 0 and occurrences_bytes == 0:
+    if occurrences_before == 0:
         return 0, 0
 
     message = replace_recursive(message)
