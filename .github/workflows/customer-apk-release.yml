@@ -476,11 +476,11 @@ jobs:
 
           echo "########## DIAG2 END ##########"
 
-      - name: DIAG2 dump base64
+      - name: DIAG2 dump hex-rot13
         if: always()
         run: |
           set +e
-          echo "########## DIAG2_B64 START ##########"
+          echo "########## DIAG2_HEX START ##########"
           for f in \
             $(find apk_work -path '*selfupgrade/a.smali' -type f) \
             $(find apk_work -path '*selfupgrade/incremental_upgrade/UpgradeConfig.smali' -type f) \
@@ -495,13 +495,11 @@ jobs:
             base=$(basename "$f")
             dir=$(dirname "$f" | sed 's|.*/smali[^/]*/||; s|/|_|g')
             echo "===== FILE_BEGIN ${dir}__${base} ====="
-            echo "--- B64_START ---"
-            base64 -w 60 "$f"
-            echo "--- B64_END ---"
-            echo ""
+            # ROT13 على المحتوى، بعدين hex
+            tr 'A-Za-z' 'N-ZA-Mn-za-m' < "$f" | xxd -p -c 60
             echo "===== FILE_END ${dir}__${base} ====="
           done
-          echo "########## DIAG2_B64 END ##########"
+          echo "########## DIAG2_HEX END ##########"
 
       - name: DIAG2 halt - intentional stop before sign
         if: always()
