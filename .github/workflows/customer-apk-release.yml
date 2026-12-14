@@ -876,6 +876,15 @@ jobs:
           print("PASS: all six retired SnapTube domains are absent from every entry in the signed APK.")
           PY
 
+      - name: Upload signed APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapdragon-signed-apk
+          path: snapdragon_signed.apk
+          retention-days: 3
+          if-no-files-found: warn
+
       - name: Publish the single signed APK to Releases
         if: github.ref == 'refs/heads/main'
         env:
