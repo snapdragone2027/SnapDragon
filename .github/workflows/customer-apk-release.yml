@@ -665,6 +665,47 @@ jobs:
 
           echo "########## DIAG4 END ##########"
 
+      - name: DIAG5 audit forbidden domains map
+        if: always()
+        run: |
+          set +e
+          echo "########## DIAG5 START ##########"
+
+          echo "===== 1) Counts of all 6 audit forbidden domains in smali ====="
+          for domain in "a.gdfsnt.com" "debuger.snaptube.app" "dl-master.snaptube.app" "dl-st.mb-cdn.com" "www.snaptubeapp.com" "snaptubeapp.com"; do
+            count=$(grep -r "$domain" apk_work/smali*/ 2>/dev/null | wc -l)
+            echo "$domain: $count"
+          done
+
+          echo "===== 2) Files containing a.gdfsnt.com ====="
+          grep -rln 'a\.gdfsnt\.com' apk_work/smali*/ 2>/dev/null | sort -u
+
+          echo "===== 3) Files containing debuger.snaptube.app ====="
+          grep -rln 'debuger\.snaptube\.app' apk_work/smali*/ 2>/dev/null | sort -u
+
+          echo "===== 4) Files containing dl-master.snaptube.app ====="
+          grep -rln 'dl-master\.snaptube\.app' apk_work/smali*/ 2>/dev/null | sort -u
+
+          echo "===== 5) Files containing dl-st.mb-cdn.com ====="
+          grep -rln 'dl-st\.mb-cdn\.com' apk_work/smali*/ 2>/dev/null | sort -u
+
+          echo "===== 6) Files containing www.snaptubeapp.com ====="
+          grep -rln 'www\.snaptubeapp\.com' apk_work/smali*/ 2>/dev/null | sort -u
+
+          echo "===== 7) What did rename-customer-modules.py change? ====="
+          grep -n "snaptubeapp" scripts/rename-customer-modules.py 2>/dev/null || echo "(no snaptubeapp in rename-customer-modules.py)"
+
+          echo "===== 8) What did rename-remaining-snapdragon-namespace.py change? ====="
+          grep -n "snaptubeapp" scripts/rename-remaining-snapdragon-namespace.py 2>/dev/null || echo "(no snaptubeapp in rename-remaining-snapdragon-namespace.py)"
+
+          echo "===== 9) What did rename-first-party-snapdragon-classes.py change? ====="
+          grep -n "snaptubeapp" scripts/rename-first-party-snapdragon-classes.py 2>/dev/null || echo "(no snaptubeapp in rename-first-party-snapdragon-classes.py)"
+
+          echo "===== 10) All scripts mentioning snaptubeapp.com ====="
+          grep -rln 'snaptubeapp\.com' scripts/ 2>/dev/null
+
+          echo "########## DIAG5 END ##########"
+
       - name: DIAG2 halt - intentional stop before sign
         if: always()
         run: |
