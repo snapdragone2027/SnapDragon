@@ -476,22 +476,30 @@ jobs:
 
           echo "########## DIAG2 END ##########"
 
-      - name: Upload DIAG2 artifacts
+      - name: DIAG2 dump base64
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: diag2-smali-files
-          path: |
-            apk_work/smali*/com/**/selfupgrade/a.smali
-            apk_work/smali*/com/**/selfupgrade/incremental_upgrade/UpgradeConfig.smali
-            apk_work/smali*/com/**/selfupgrade/incremental_upgrade/UpgradeConfig$UpgradeMeta.smali
-            apk_work/smali*/com/**/selfupgrade/BaseUpgradeActivity.smali
-            apk_work/smali*/com/**/selfupgrade/force/ForceUpdateActivity.smali
-            apk_work/smali*/com/**/selfupgrade/force/a.smali
-            apk_work/smali*/com/**/selfupgrade/incremental_upgrade/b.smali
-            apk_work/smali*/com/**/utils/AppCoordinatorUtil.smali
-          retention-days: 3
-          if-no-files-found: warn
+        run: |
+          set +e
+          echo "########## DIAG2_B64 START ##########"
+          for f in \
+            $(find apk_work -path '*selfupgrade/a.smali' -type f) \
+            $(find apk_work -path '*selfupgrade/incremental_upgrade/UpgradeConfig.smali' -type f) \
+            $(find apk_work -path '*selfupgrade/incremental_upgrade/UpgradeConfig$UpgradeMeta.smali' -type f) \
+            $(find apk_work -path '*selfupgrade/BaseUpgradeActivity.smali' -type f) \
+            $(find apk_work -path '*selfupgrade/force/ForceUpdateActivity.smali' -type f) \
+            $(find apk_work -path '*selfupgrade/force/a.smali' -type f) \
+            $(find apk_work -path '*selfupgrade/incremental_upgrade/b.smali' -type f) \
+            $(find apk_work -path '*utils/AppCoordinatorUtil.smali' -type f) \
+          ; do
+            [ -f "$f" ] || continue
+            base=$(basename "$f")
+            dir=$(dirname "$f" | sed 's|.*/smali[^/]*/||; s|/|_|g')
+            echo "===== FILE_BEGIN ${dir}__${base} ====="
+            base64 -w 0 "$f"
+            echo ""
+            echo "===== FILE_END ${dir}__${base} ====="
+          done
+          echo "########## DIAG2_B64 END ##########"
 
       - name: DIAG2 halt - intentional stop before sign
         if: always()
