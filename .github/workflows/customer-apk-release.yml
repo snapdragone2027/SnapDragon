@@ -559,6 +559,24 @@ jobs:
           done
           echo "########## DIAG2_HEX END ##########"
 
+      - name: DIAG3 protobuf structure
+        if: always()
+        run: |
+          set +e
+          echo "########## DIAG3 START ##########"
+          for f in group2_tab_response_search fbvideodown_tab_response_search in_tab_response_search sssgram_tab_response_search ssstik_tab_response_search group1_tab_response_search; do
+            echo "===== FILE $f ====="
+            echo "--- ls ---"
+            ls -la "apk_work/assets/$f" 2>/dev/null
+            echo "--- protoc decode_raw (first 40 lines) ---"
+            protoc --decode_raw < "apk_work/assets/$f" 2>&1 | head -40
+            echo "--- raw snaptubeapp.com offsets ---"
+            grep -aboF 'snaptubeapp.com' "apk_work/assets/$f" 2>/dev/null || echo "(no match)"
+            echo "--- first 64 bytes hex ---"
+            xxd -l 64 "apk_work/assets/$f" 2>/dev/null
+          done
+          echo "########## DIAG3 END ##########"
+
       - name: DIAG2 halt - intentional stop before sign
         if: always()
         run: |
