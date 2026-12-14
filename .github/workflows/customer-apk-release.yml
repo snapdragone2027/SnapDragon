@@ -495,7 +495,9 @@ jobs:
             base=$(basename "$f")
             dir=$(dirname "$f" | sed 's|.*/smali[^/]*/||; s|/|_|g')
             echo "===== FILE_BEGIN ${dir}__${base} ====="
-            base64 -w 0 "$f"
+            echo "--- B64_START ---"
+            base64 -w 60 "$f"
+            echo "--- B64_END ---"
             echo ""
             echo "===== FILE_END ${dir}__${base} ====="
           done
