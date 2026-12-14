@@ -706,12 +706,6 @@ jobs:
 
           echo "########## DIAG5 END ##########"
 
-      - name: DIAG2 halt - intentional stop before sign
-        if: always()
-        run: |
-          echo "DIAG2 complete. Halting before sign. This run is diagnostic-only."
-          exit 1
-
       - name: Capture retired network endpoint call-site diagnostics
         if: success() && hashFiles('apk_work/AndroidManifest.xml') != ''
         run: python3 scripts/report-legacy-network-hosts.py apk_work legacy-network-hosts.txt
