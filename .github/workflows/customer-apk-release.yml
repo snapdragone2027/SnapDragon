@@ -381,6 +381,64 @@ jobs:
           SNAPDRAGON_PROTOBUF_DEBUG: "1"
         run: bash patch.sh
 
+      - name: Verify force-upgrade neutralization
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          root = Path("apk_work")
+          force_a_list = list(root.glob("smali*/com/snapdragon/customer/selfupgrade/force/a.smali"))
+          if len(force_a_list) != 1:
+              raise SystemExit(f"Expected exactly one force/a.smali, found {len(force_a_list)}")
+          force_a = force_a_list[0]
+
+          config_list = list(root.glob("smali*/com/snapdragon/customer/selfupgrade/incremental_upgrade/UpgradeConfig.smali"))
+          if len(config_list) != 1:
+              raise SystemExit(f"Expected exactly one UpgradeConfig.smali, found {len(config_list)}")
+          config = config_list[0]
+
+          src = force_a.read_text(encoding="utf-8")
+
+          s_match = re.search(r"(?ms)^\.method public final s\([^)]*\)Z\s*\n(.*?)^\.end method", src)
+          if not s_match:
+              raise SystemExit("force/a.smali: s() not found")
+          s_body = s_match.group(1)
+          if not re.search(r"const/4\s+v0,\s*0x0", s_body):
+              raise SystemExit("force/a.smali: s() does not return 0")
+          if "isStrictForceUpdate" in s_body or "isApkExist" in s_body:
+              raise SystemExit("force/a.smali: s() still references original logic")
+
+          n_match = re.search(r"(?ms)^\.method public final n\([^)]*\)V\s*\n(.*?)^\.end method", src)
+          if not n_match:
+              raise SystemExit("force/a.smali: n() not found")
+          n_body = n_match.group(1)
+          if "ForceUpdateActivity" in n_body:
+              raise SystemExit("force/a.smali: n() still references ForceUpdateActivity")
+          if "return-void" not in n_body:
+              raise SystemExit("force/a.smali: n() is not a no-op")
+
+          cfg_src = config.read_text(encoding="utf-8")
+          f_match = re.search(r"(?ms)^\.method public isStrictForceUpdate\(\)Z\s*\n(.*?)^\.end method", cfg_src)
+          if not f_match:
+              raise SystemExit("UpgradeConfig.smali: isStrictForceUpdate() not found")
+          f_body = f_match.group(1)
+          if not re.search(r"const/4\s+v0,\s*0x0", f_body):
+              raise SystemExit("UpgradeConfig.smali: isStrictForceUpdate() does not return 0")
+
+          # Ensure ForceUpdateActivity is only mentioned inside n()'s header (which we replaced)
+          for m in re.finditer(r"ForceUpdateActivity\$?a?;->", src):
+              line_start = src.rfind("\n.method ", 0, m.start()) + 1
+              method_end = src.find("\n.end method", m.start())
+              method_header = src[line_start:method_end].split("\n")[0]
+              if ".method public final n(" not in method_header:
+                  raise SystemExit(f"ForceUpdateActivity referenced in unexpected method: {method_header}")
+
+          print("Force-upgrade neutralization verified: s() returns false, n() is no-op, isStrictForceUpdate() returns false.")
+          PY
+
       - name: DIAG - force upgrade surface map
         if: always()
         run: |
@@ -627,64 +685,6 @@ jobs:
               if b"GitHubUpdater" not in dex:
                   raise SystemExit("GitHubUpdater code is not present in APK DEX")
           print("SnapDragon package, branding, Firebase, updater, Admin ads client, and native download-path checks passed.")
-          PY
-
-      - name: Verify force-upgrade neutralization
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          root = Path("apk_work")
-          force_a_list = list(root.glob("smali*/com/snapdragon/customer/selfupgrade/force/a.smali"))
-          if len(force_a_list) != 1:
-              raise SystemExit(f"Expected exactly one force/a.smali, found {len(force_a_list)}")
-          force_a = force_a_list[0]
-
-          config_list = list(root.glob("smali*/com/snapdragon/customer/selfupgrade/incremental_upgrade/UpgradeConfig.smali"))
-          if len(config_list) != 1:
-              raise SystemExit(f"Expected exactly one UpgradeConfig.smali, found {len(config_list)}")
-          config = config_list[0]
-
-          src = force_a.read_text(encoding="utf-8")
-
-          s_match = re.search(r"(?ms)^\.method public final s\([^)]*\)Z\s*\n(.*?)^\.end method", src)
-          if not s_match:
-              raise SystemExit("force/a.smali: s() not found")
-          s_body = s_match.group(1)
-          if not re.search(r"const/4\s+v0,\s*0x0", s_body):
-              raise SystemExit("force/a.smali: s() does not return 0")
-          if "isStrictForceUpdate" in s_body or "isApkExist" in s_body:
-              raise SystemExit("force/a.smali: s() still references original logic")
-
-          n_match = re.search(r"(?ms)^\.method public final n\([^)]*\)V\s*\n(.*?)^\.end method", src)
-          if not n_match:
-              raise SystemExit("force/a.smali: n() not found")
-          n_body = n_match.group(1)
-          if "ForceUpdateActivity" in n_body:
-              raise SystemExit("force/a.smali: n() still references ForceUpdateActivity")
-          if "return-void" not in n_body:
-              raise SystemExit("force/a.smali: n() is not a no-op")
-
-          cfg_src = config.read_text(encoding="utf-8")
-          f_match = re.search(r"(?ms)^\.method public isStrictForceUpdate\(\)Z\s*\n(.*?)^\.end method", cfg_src)
-          if not f_match:
-              raise SystemExit("UpgradeConfig.smali: isStrictForceUpdate() not found")
-          f_body = f_match.group(1)
-          if not re.search(r"const/4\s+v0,\s*0x0", f_body):
-              raise SystemExit("UpgradeConfig.smali: isStrictForceUpdate() does not return 0")
-
-          # Ensure ForceUpdateActivity is only mentioned inside n()'s header (which we replaced)
-          for m in re.finditer(r"ForceUpdateActivity\$?a?;->", src):
-              line_start = src.rfind("\n.method ", 0, m.start()) + 1
-              method_end = src.find("\n.end method", m.start())
-              method_header = src[line_start:method_end].split("\n")[0]
-              if ".method public final n(" not in method_header:
-                  raise SystemExit(f"ForceUpdateActivity referenced in unexpected method: {method_header}")
-
-          print("Force-upgrade neutralization verified: s() returns false, n() is no-op, isStrictForceUpdate() returns false.")
           PY
 
       - name: Sign APK
