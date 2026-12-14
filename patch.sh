@@ -464,6 +464,9 @@ python3 scripts/rename-remaining-snapdragon-namespace.py "$WORK_DIR" reports/nam
 # first-party SnapDragon namespaces plus the app-owned Phoenix logger wrapper.
 python3 scripts/rename-first-party-snapdragon-classes.py "$WORK_DIR"
 
+# Neutralize SnapTube force-upgrade: ForceUpdateActivity must never be opened.
+python3 scripts/patch-force-upgrade.py "$WORK_DIR"
+
 # Keep the original on-device SnapTube extraction and direct-download flow from the base APK.
 
 # Align PhoenixApplication and any remaining customer manifest references with the renamed namespace.
