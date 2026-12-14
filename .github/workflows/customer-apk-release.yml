@@ -876,29 +876,24 @@ jobs:
           print("PASS: all six retired SnapTube domains are absent from every entry in the signed APK.")
           PY
 
-      - name: Upload signed APK
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: snapdragon-signed-apk
-          path: snapdragon_signed.apk
-          retention-days: 3
-          if-no-files-found: warn
+      # Signed APK is published directly as a GitHub Release asset.
+      # This avoids the Actions artifact-storage quota entirely.
 
       - name: Publish the single signed APK to Releases
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/phase3-p0-snaptubeapp-hosts'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.release_version.outputs.release_tag }}
         run: |
           set -euo pipefail
           gh release create "$RELEASE_TAG" snapdragon_signed.apk --repo snapdragone2027/SnapDragon \
+            --target "$GITHUB_SHA" \
             --title "SnapDragon $RELEASE_TAG" \
             --notes "SnapDragon customer APK. Video extraction and downloads use the original on-device SnapTube engine and download manager. Ads are served from SnapDragon Admin. Built from private repository workflow run $GITHUB_RUN_NUMBER."
           gh release view "$RELEASE_TAG" --repo snapdragone2027/SnapDragon --json assets --jq '.assets[] | select(.name == "snapdragon_signed.apk") | .name' | grep -qx "snapdragon_signed.apk"
 
       - name: Publish release metadata to SnapDragon D1
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/phase3-p0-snaptubeapp-hosts'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: cef651ec4e60b143acc3066a3ffdb7af
