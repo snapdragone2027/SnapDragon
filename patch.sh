@@ -416,6 +416,88 @@ python3 scripts/rebrand-customer-visible-strings.py "$WORK_DIR"
 python3 scripts/apply-customer-brand-assets.py "$WORK_DIR"
 python3 scripts/rename-customer-namespace.py "$WORK_DIR"
 
+# Force YouTube extraction through WEB_EMBEDDED only.
+# Run after customer namespace migration; the extractor namespace is intentionally unchanged.
+python3 - "$WORK_DIR" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+root = Path(sys.argv[1])
+candidates = sorted(root.glob("smali*/**/Youtube.smali"))
+candidates = [
+    path for path in candidates
+    if path.as_posix().endswith(
+        "/com/snaptube/extractor/pluginlib/sites/Youtube.smali"
+    )
+]
+if len(candidates) != 1:
+    raise SystemExit(
+        "YouTube selector safety check failed: expected exactly one "
+        f"Youtube.smali, found {len(candidates)}: {candidates}"
+    )
+
+target = candidates[0]
+source = target.read_text(encoding="utf-8")
+pattern = re.compile(
+    r"(?ms)^(?P<header>\\.method\\s+public(?:\\s+final)?\\s+i\\("
+    r"Lcom/snaptube/extractor/pluginlib/models/PageContext;"
+    r"\\)Ljava/util/LinkedList;)\\s*\\n"
+    r".*?^\\.end method\\s*$"
+)
+matches = list(pattern.finditer(source))
+if len(matches) != 1:
+    raise SystemExit(
+        "YouTube selector safety check failed: expected exactly one "
+        f"public i(PageContext) returning LinkedList, found {len(matches)}"
+    )
+
+header = matches[0].group("header")
+replacement = """{header}
+    .locals 2
+
+    new-instance v0, Ljava/util/LinkedList;
+    invoke-direct {{v0}}, Ljava/util/LinkedList;-><init>()V
+
+    sget-object v1, Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;->WEB_EMBEDDED:Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;
+    invoke-virtual {{v0, v1}}, Ljava/util/LinkedList;->add(Ljava/lang/Object;)Z
+
+    return-object v0
+.end method""".format(header=header)
+
+updated = source[:matches[0].start()] + replacement + source[matches[0].end():]
+method_match = pattern.search(updated)
+if not method_match:
+    raise SystemExit("YouTube selector post-patch method could not be re-read")
+method = method_match.group(0)
+if method.count("ClientConfig;->WEB_EMBEDDED:") != 1:
+    raise SystemExit("WEB_EMBEDDED selector validation failed")
+if "ClientConfig;->" in method.replace(
+    "ClientConfig;->WEB_EMBEDDED:", ""
+):
+    raise SystemExit("Unexpected alternate ClientConfig remains in selector")
+if ".locals 2" not in method:
+    raise SystemExit("Register-count validation failed: expected .locals 2")
+
+target.write_text(updated, encoding="utf-8")
+print("YouTube selector patched: WEB_EMBEDDED only.")
+print(f"Patched file: {target}")
+PY
+
+# Diagnostic: inspect ClientConfig definitions and the patched Youtube.i() selector.
+echo "===== YT CLIENT DIAG ====="
+while IFS= read -r f; do
+  echo "--- $f ---"
+  grep -n 'clientName\\|client_name\\|WEB_EMBEDDED\\|TV_API\\|ANDROID_VR' "$f" | head -40 || true
+done < <(find "$WORK_DIR" -path '*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali' -type f -print)
+
+echo "===== YT SELECTOR DIAG ====="
+while IFS= read -r f; do
+  echo "--- $f ---"
+  grep -n -A 12 -E '^\\.method public([[:space:]]+final)? i\\(Lcom/snaptube/extractor/pluginlib/models/PageContext;\\)Ljava/util/LinkedList;' "$f" || true
+done < <(find "$WORK_DIR" -path '*/com/snaptube/extractor/pluginlib/sites/Youtube.smali' -type f -print)
+echo "===== END YT CLIENT DIAG ====="
+
 # Install blackboxprotobuf if not available
 python3 -m pip install --quiet --user blackboxprotobuf 2>/dev/null || true
 
