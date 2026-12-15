@@ -29,6 +29,38 @@ rm -f "$OUT_APK"
 rm -rf -- "$WORK_DIR"
 run_apktool d "$APK" -o "$WORK_DIR" -f
 
+# TEMP YOUTUBE EXTRACTION DIAGNOSTIC.
+# Runs against the freshly decoded base APK before any overlay or patch changes.
+# Output is informational only; diagnostics must never fail the APK build.
+if [ "${SNAPDRAGON_YT_DIAG:-1}" = "1" ]; then
+  echo "########## YOUTUBE EXTRACTION DIAGNOSTIC ##########"
+
+  echo "===== 1) Unconfirmed_download ====="
+  grep -rn 'Unconfirmed_download' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null > "$TMP_DIR/yt_diag_unconfirmed.txt" || true
+  head -50 "$TMP_DIR/yt_diag_unconfirmed.txt" || true
+
+  echo "===== 2) Extraction classes ====="
+  grep -rln 'PluginProvider\|sites/Youtube\|youtube/Parser\|JavaScriptEnvironment\|BaseVideoUrlExtractor\|PoToken\|parsePlayerResponse\|YouTubeDataAdapterCompat\|YouTubeDataAdapter' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null > "$TMP_DIR/yt_diag_classes.txt" || true
+  sort -u "$TMP_DIR/yt_diag_classes.txt" > "$TMP_DIR/yt_diag_classes_sorted.txt" || true
+  head -60 "$TMP_DIR/yt_diag_classes_sorted.txt" || true
+
+  echo "===== 3) Extraction-related domains in smali (WHERE are they referenced?) ====="
+  grep -rn 'api\.thejeu\.com\|online-config\.thejeu\.com\|staging\.api\.snaptube\.app\|api\.snaptube\.app' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null > "$TMP_DIR/yt_diag_domains.txt" || true
+  head -80 "$TMP_DIR/yt_diag_domains.txt" || true
+
+  echo "===== 4) JavaScriptEnvironment.smali (first 120 lines) ====="
+  find "$WORK_DIR" -path '*JavaScriptEnvironment.smali' -exec head -120 {} \;
+
+  echo "===== 5) BaseVideoUrlExtractor.smali (first 120 lines) ====="
+  find "$WORK_DIR" -path '*BaseVideoUrlExtractor.smali' -exec head -120 {} \;
+
+  echo "===== 6) YouTubeDataAdapterCompat class + methods ====="
+  find "$WORK_DIR" -path '*YouTubeDataAdapterCompat.smali' -exec head -80 {} \;
+
+  echo "########## END YOUTUBE EXTRACTION DIAGNOSTIC ##########"
+fi
+
+
 # TEMP diagnostic only: inspect the real decoded protobuf asset before any patching.
 # Every diagnostic command is fail-open and must never block the APK build.
 if [ "${SNAPDRAGON_PROTOBUF_DEBUG:-0}" = "1" ]; then
