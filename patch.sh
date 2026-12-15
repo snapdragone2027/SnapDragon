@@ -417,28 +417,65 @@ python3 scripts/apply-customer-brand-assets.py "$WORK_DIR"
 python3 scripts/rename-customer-namespace.py "$WORK_DIR"
 
 # DIAG only: capture each YouTube client's configured name, version, and nearby device/User-Agent fields.
-echo "===== CLIENTCONFIG FULL STRUCTURE ====="
+# DIAG only: enumerate every ClientConfig enum constant and its constructor data.
+# Read-only inspection; does not modify ClientConfig.smali or YouTube.i().
+python3 - "$WORK_DIR" <<'PY'
+from pathlib import Path
+import re
+import sys
 
-echo "--- 1) File size + line count ---"
-wc -l "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali
-stat -c 'size_bytes=%s' "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali
+root = Path(sys.argv[1])
+files = sorted(root.glob("smali*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali"))
+if len(files) != 1:
+    raise SystemExit(
+        f"Expected 1 ClientConfig.smali, found {len(files)}: "
+        + ", ".join(str(path) for path in files)
+    )
 
-echo "--- 2) All method signatures ---"
-grep -n '^\.method' "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali
+path = files[0]
+smali_text = path.read_text(encoding="utf-8")
+print("===== CLIENTCONFIG ENUM CLIENTS DIAGNOSTIC =====")
+print(f"File: {path}")
+print(f"Lines: {len(smali_text.splitlines())}")
+print(f"Size: {len(smali_text.encode('utf-8'))} bytes")
 
-echo "--- 3) All field declarations ---"
-grep -n '^\.field' "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali
+print("\n===== CONSTRUCTOR SIGNATURES =====")
+constructors = re.findall(r"(?m)^\.method[^\n]*<init>[^\n]*$", smali_text)
+if not constructors:
+    print("[WARN] No constructor signatures found.")
+else:
+    for signature in constructors:
+        print(signature)
 
-echo "--- 4) All constructors (first 80 lines) ---"
-grep -n -A 80 '<init>' "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali | head -120
+print("\n===== ALL ENUM FIELDS (31 expected) =====")
+enum_pattern = (
+    r"(?m)^\.field public static final enum (\w+):"
+    r"Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;"
+)
+enum_fields = re.findall(enum_pattern, smali_text)
+for index, name in enumerate(enum_fields, 1):
+    print(f"{index}. {name}")
+print(f"ENUM_FIELD_COUNT={len(enum_fields)}")
+if len(enum_fields) != 31:
+    print(f"[WARN] Expected 31 enum fields; found {len(enum_fields)}.")
 
-echo "--- 5) First 100 lines of file ---"
-head -100 "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali
+print("\n===== CLINIT (first 600 lines) =====")
+clinit_match = re.search(
+    r"(?ms)^\.method static constructor <clinit>\(\)V.*?^\.end method\s*$",
+    smali_text,
+)
+if clinit_match:
+    clinit_lines = clinit_match.group(0).splitlines()
+    print("\n".join(clinit_lines[:600]))
+    print(f"CLINIT_TOTAL_LINES={len(clinit_lines)}")
+    print(f"CLINIT_LINES_PRINTED={min(600, len(clinit_lines))}")
+else:
+    print("clinit not found — listing all method signatures:")
+    for signature in re.findall(r"(?m)^\.method[^\n]*$", smali_text):
+        print(signature)
 
-echo "--- 6) All clientName + clientVersion occurrences (full context) ---"
-grep -n -B3 -A3 'clientName\|clientVersion\|client_name\|client_version' "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali
-
-echo "===== END CLIENTCONFIG FULL STRUCTURE ====="
+print("===== END CLIENTCONFIG ENUM CLIENTS DIAGNOSTIC =====")
+PY
 
 # Diagnose YouTube method signatures immediately before the i() matcher.
 echo "===== YOUTUBE ALL METHODS ====="
