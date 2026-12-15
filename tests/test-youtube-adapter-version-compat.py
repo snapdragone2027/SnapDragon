@@ -92,6 +92,13 @@ class AdapterPatchTest(unittest.TestCase):
         for register in re.findall(r"\bv(\d+)\b", method):
             self.assertLess(int(register), 12)
 
+    def test_patch_sh_keeps_real_adapter_interface_diagnostic(self):
+        patch_sh = (REPO / "patch.sh").read_text(encoding="utf-8")
+        self.assertIn("TEMP DIAG: print the real adapter class/interface declarations", patch_sh)
+        self.assertIn('"YouTubeDataAdapterCompat.smali"', patch_sh)
+        self.assertIn('"YouTubeDataAdapter.smali"', patch_sh)
+        self.assertIn('line.lstrip().startswith((".class ", ".super ", ".implements "))', patch_sh)
+
     def test_duplicate_guard_is_rejected(self):
         self.assertEqual(self.run_patch().returncode, 0)
         result = self.run_patch()
