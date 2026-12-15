@@ -440,10 +440,10 @@ if len(candidates) != 1:
 target = candidates[0]
 source = target.read_text(encoding="utf-8")
 pattern = re.compile(
-    r"(?ms)^(?P<header>\\.method\\s+public(?:\\s+final)?\\s+i\\("
+    r"(?ms)^(?P<header>\.method\s+public(?:\s+final)?\s+i\("
     r"Lcom/snaptube/extractor/pluginlib/models/PageContext;"
-    r"\\)Ljava/util/LinkedList;)\\s*\\n"
-    r".*?^\\.end method\\s*$"
+    r"\)Ljava/util/LinkedList;)\s*\n"
+    r".*?^\.end method\s*$"
 )
 matches = list(pattern.finditer(source))
 if len(matches) != 1:
@@ -488,13 +488,13 @@ PY
 echo "===== YT CLIENT DIAG ====="
 while IFS= read -r f; do
   echo "--- $f ---"
-  grep -n 'clientName\\|client_name\\|WEB_EMBEDDED\\|TV_API\\|ANDROID_VR' "$f" | head -40 || true
+  grep -n 'clientName\|client_name\|WEB_EMBEDDED\|TV_API\|ANDROID_VR' "$f" | head -40 || true
 done < <(find "$WORK_DIR" -path '*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali' -type f -print)
 
 echo "===== YT SELECTOR DIAG ====="
 while IFS= read -r f; do
   echo "--- $f ---"
-  grep -n -A 12 -E '^\\.method public([[:space:]]+final)? i\\(Lcom/snaptube/extractor/pluginlib/models/PageContext;\\)Ljava/util/LinkedList;' "$f" || true
+  grep -n -A 12 -E '^\.method public([[:space:]]+final)? i\(Lcom/snaptube/extractor/pluginlib/models/PageContext;\)Ljava/util/LinkedList;' "$f" || true
 done < <(find "$WORK_DIR" -path '*/com/snaptube/extractor/pluginlib/sites/Youtube.smali' -type f -print)
 echo "===== END YT CLIENT DIAG ====="
 
