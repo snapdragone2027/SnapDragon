@@ -416,6 +416,12 @@ python3 scripts/rebrand-customer-visible-strings.py "$WORK_DIR"
 python3 scripts/apply-customer-brand-assets.py "$WORK_DIR"
 python3 scripts/rename-customer-namespace.py "$WORK_DIR"
 
+# Diagnose YouTube method signatures immediately before the i() matcher.
+echo "===== YOUTUBE ALL METHODS ====="
+grep -n '^\.method' "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/sites/Youtube.smali 2>/dev/null > "$TMP_DIR/yt_methods.txt" || true
+head -60 "$TMP_DIR/yt_methods.txt"
+echo "===== END YOUTUBE ALL METHODS ====="
+
 # Use the three verified YouTube clients in priority order.
 # Run after customer namespace migration; the extractor namespace is intentionally unchanged.
 python3 - "$WORK_DIR" <<'PY'
@@ -463,10 +469,10 @@ for client in clients:
 target = youtube_files[0]
 source = target.read_text(encoding="utf-8")
 pattern = re.compile(
-    r"(?ms)^(?P<header>\\.method\\s+public(?:\\s+final)?\\s+i\\("
+    r"(?ms)^(?P<header>\.method\s+public(?:\s+final)?\s+i\("
     r"Lcom/snaptube/extractor/pluginlib/models/PageContext;"
-    r"\\)Ljava/util/LinkedList;)\\s*\\n"
-    r".*?^\\.end method\\s*$"
+    r"\)Ljava/util/LinkedList;)\s*\n"
+    r".*?^\.end method\s*$"
 )
 matches = list(pattern.finditer(source))
 if len(matches) != 1:
