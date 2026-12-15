@@ -514,7 +514,7 @@ if "WEB_EMBEDDED" in method:
     raise SystemExit("YouTube selector validation failed: WEB_EMBEDDED must be excluded")
 if method.count("Ljava/util/LinkedList;->add(Ljava/lang/Object;)Z") != 3:
     raise SystemExit("YouTube selector validation failed: expected exactly three LinkedList additions")
-if not re.search(r"(?m)^\\s*\\.locals 2\\s*$", method):
+if not re.search(r"(?m)^\s*\.locals 2\s*$", method):
     raise SystemExit("Register-count validation failed: expected .locals 2")
 
 target.write_text(updated, encoding="utf-8")
@@ -534,7 +534,7 @@ done < <(find "$WORK_DIR" -path '*/com/snaptube/extractor/pluginlib/youtube/Clie
 echo "===== YT SELECTOR DIAG ====="
 while IFS= read -r f; do
   echo "--- $f ---"
-  grep -n -A 18 -E '^\\.method public([[:space:]]+final)? i\\(Lcom/snaptube/extractor/pluginlib/models/PageContext;\\)Ljava/util/LinkedList;' "$f" || true
+  grep -n -A 18 -E '^\.method public([[:space:]]+final)? i\(Lcom/snaptube/extractor/pluginlib/models/PageContext;\)Ljava/util/LinkedList;' "$f" || true
 done < <(find "$WORK_DIR" -path '*/com/snaptube/extractor/pluginlib/sites/Youtube.smali' -type f -print)
 echo "===== END YT CLIENT DIAG ====="
 
