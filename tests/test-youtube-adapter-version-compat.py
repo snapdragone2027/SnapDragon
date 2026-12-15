@@ -142,6 +142,16 @@ class AdapterPatchTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("found 2", result.stderr)
 
+    def test_nonzero_compat_array_index_is_rejected(self):
+        original = self.target.read_text(encoding="utf-8")
+        self.target.write_text(original.replace(
+            "    aput-object v2, v1, v0\n",
+            "    aput-object v2, v1, v3\n", 1
+        ), encoding="utf-8")
+        result = self.run_patch()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("found 0", result.stderr)
+
     def test_patch_sh_keeps_real_adapter_interface_diagnostic(self):
         patch_sh = (REPO / "patch.sh").read_text(encoding="utf-8")
         self.assertIn("TEMP DIAG: print the real adapter class/interface declarations", patch_sh)
