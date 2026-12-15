@@ -459,21 +459,85 @@ print(f"ENUM_FIELD_COUNT={len(enum_fields)}")
 if len(enum_fields) != 31:
     print(f"[WARN] Expected 31 enum fields; found {len(enum_fields)}.")
 
-print("\n===== CLINIT (first 600 lines) =====")
+print("\\n===== ALL 31 CLIENTS: ENUM FIELD + EVERY CONSTRUCTOR STRING =====")
 clinit_match = re.search(
-    r"(?ms)^\.method static constructor <clinit>\(\)V.*?^\.end method\s*$",
+    r"(?ms)^\\.method static constructor <clinit>\\(\\)V.*?^\\.end method\\s*$",
     smali_text,
 )
-if clinit_match:
-    clinit_lines = clinit_match.group(0).splitlines()
-    print("\n".join(clinit_lines[:600]))
-    print(f"CLINIT_TOTAL_LINES={len(clinit_lines)}")
-    print(f"CLINIT_LINES_PRINTED={min(600, len(clinit_lines))}")
-else:
-    print("clinit not found — listing all method signatures:")
-    for signature in re.findall(r"(?m)^\.method[^\n]*$", smali_text):
-        print(signature)
+if not clinit_match:
+    raise SystemExit("ClientConfig <clinit>()V not found")
 
+clinit_lines = clinit_match.group(0).splitlines()
+print(f"CLINIT_TOTAL_LINES={len(clinit_lines)}")
+
+# Each enum allocation begins at new-instance ClientConfig and ends at the
+# sput-object that stores it in its static enum field. Preserve every string
+# literal exactly as encoded in the Smali; do not infer parameter positions.
+client_blocks = []
+for index, line in enumerate(clinit_lines):
+    if not re.search(
+        r"\\bnew-instance\\s+v\\d+,\\s+Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;",
+        line,
+    ):
+        continue
+
+    field_name = None
+    end_index = None
+    for cursor in range(index + 1, len(clinit_lines)):
+        store = re.search(
+            r"\\bsput-object\\s+v\\d+,\\s+Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;->(\\w+):",
+            clinit_lines[cursor],
+        )
+        if store:
+            field_name = store.group(1)
+            end_index = cursor
+            break
+        if re.search(r"\\bnew-instance\\s+v\\d+,\\s+Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;", clinit_lines[cursor]):
+            break
+
+    if field_name is None or end_index is None:
+        continue
+
+    block = clinit_lines[index:end_index + 1]
+    strings = []
+    for block_line in block:
+        match = re.search(
+            r'\\bconst-string(?:/jumbo)?\\s+(v\\d+),\\s+"((?:\\\\.|[^"\\\\])*)"',
+            block_line,
+        )
+        if match:
+            strings.append({"register": match.group(1), "value": match.group(2), "instruction": block_line.strip()})
+
+    constructor_calls = [
+        item.strip() for item in block
+        if "-><init>(" in item and "ClientConfig;" in item
+    ]
+    client_blocks.append({
+        "field": field_name,
+        "strings": strings,
+        "constructors": constructor_calls,
+        "start_line": index + 1,
+        "end_line": end_index + 1,
+    })
+
+print(f"CLIENT_BLOCK_COUNT={len(client_blocks)}")
+for number, client in enumerate(client_blocks, 1):
+    print(f"\\n[{number:02d}] ENUM={client['field']} CLINIT_LINES={client['start_line']}-{client['end_line']}")
+    print(f"CONSTRUCTOR_CALLS={client['constructors']}")
+    print(f"CONST_STRING_COUNT={len(client['strings'])}")
+    for string_index, item in enumerate(client["strings"], 1):
+        print(f"  STRING_{string_index}: register={item['register']} value={item['value']!r} instruction={item['instruction']}")
+
+print("\\n===== ENUM / CLINIT RECONCILIATION =====")
+print(f"ENUM_FIELD_COUNT={len(enum_fields)}")
+print(f"CLIENT_BLOCK_COUNT={len(client_blocks)}")
+block_fields = [client["field"] for client in client_blocks]
+missing_from_clinit = [name for name in enum_fields if name not in block_fields]
+unexpected_in_clinit = [name for name in block_fields if name not in enum_fields]
+print(f"MISSING_FROM_CLINIT={missing_from_clinit}")
+print(f"UNEXPECTED_IN_CLINIT={unexpected_in_clinit}")
+if len(enum_fields) != 31 or len(client_blocks) != 31 or missing_from_clinit or unexpected_in_clinit:
+    print("[WARN] Expected exactly 31 enum fields and 31 matching <clinit> allocations.")
 print("===== END CLIENTCONFIG ENUM CLIENTS DIAGNOSTIC =====")
 PY
 
