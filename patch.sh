@@ -416,7 +416,7 @@ python3 scripts/rebrand-customer-visible-strings.py "$WORK_DIR"
 python3 scripts/apply-customer-brand-assets.py "$WORK_DIR"
 python3 scripts/rename-customer-namespace.py "$WORK_DIR"
 
-# Force YouTube extraction through WEB_EMBEDDED only.
+# Use the three verified YouTube clients in priority order.
 # Run after customer namespace migration; the extractor namespace is intentionally unchanged.
 python3 - "$WORK_DIR" <<'PY'
 from pathlib import Path
@@ -424,26 +424,44 @@ import re
 import sys
 
 root = Path(sys.argv[1])
-candidates = sorted(root.glob("smali*/**/Youtube.smali"))
-candidates = [
-    path for path in candidates
+youtube_files = sorted(root.glob("smali*/**/Youtube.smali"))
+youtube_files = [
+    path for path in youtube_files
     if path.as_posix().endswith(
         "/com/snaptube/extractor/pluginlib/sites/Youtube.smali"
     )
 ]
-if len(candidates) != 1:
+if len(youtube_files) != 1:
     raise SystemExit(
         "YouTube selector safety check failed: expected exactly one "
-        f"Youtube.smali, found {len(candidates)}: {candidates}"
+        f"Youtube.smali, found {len(youtube_files)}: {youtube_files}"
     )
 
-target = candidates[0]
+config_files = sorted(root.glob("smali*/**/ClientConfig.smali"))
+if len(config_files) != 1:
+    raise SystemExit(
+        "ClientConfig safety check failed: expected exactly one ClientConfig.smali, "
+        f"found {len(config_files)}: {config_files}"
+    )
+config_source = config_files[0].read_text(encoding="utf-8")
+clients = ("TV_EMBEDDED", "TV_API", "ANDROID_VR")
+for client in clients:
+    field_pattern = re.compile(
+        r"(?m)^\\.field[^\\n]*\\b" + re.escape(client)
+        + r":Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;"
+    )
+    if not field_pattern.search(config_source):
+        raise SystemExit(
+            f"Required YouTube client is absent from ClientConfig.smali: {client}"
+        )
+
+target = youtube_files[0]
 source = target.read_text(encoding="utf-8")
 pattern = re.compile(
-    r"(?ms)^(?P<header>\.method\s+public(?:\s+final)?\s+i\("
+    r"(?ms)^(?P<header>\\.method\\s+public(?:\\s+final)?\\s+i\\("
     r"Lcom/snaptube/extractor/pluginlib/models/PageContext;"
-    r"\)Ljava/util/LinkedList;)\s*\n"
-    r".*?^\.end method\s*$"
+    r"\\)Ljava/util/LinkedList;)\\s*\\n"
+    r".*?^\\.end method\\s*$"
 )
 matches = list(pattern.finditer(source))
 if len(matches) != 1:
@@ -459,7 +477,13 @@ replacement = """{header}
     new-instance v0, Ljava/util/LinkedList;
     invoke-direct {{v0}}, Ljava/util/LinkedList;-><init>()V
 
-    sget-object v1, Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;->WEB_EMBEDDED:Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;
+    sget-object v1, Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;->TV_EMBEDDED:Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;
+    invoke-virtual {{v0, v1}}, Ljava/util/LinkedList;->add(Ljava/lang/Object;)Z
+
+    sget-object v1, Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;->TV_API:Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;
+    invoke-virtual {{v0, v1}}, Ljava/util/LinkedList;->add(Ljava/lang/Object;)Z
+
+    sget-object v1, Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;->ANDROID_VR:Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;
     invoke-virtual {{v0, v1}}, Ljava/util/LinkedList;->add(Ljava/lang/Object;)Z
 
     return-object v0
@@ -470,31 +494,36 @@ method_match = pattern.search(updated)
 if not method_match:
     raise SystemExit("YouTube selector post-patch method could not be re-read")
 method = method_match.group(0)
-if method.count("ClientConfig;->WEB_EMBEDDED:") != 1:
-    raise SystemExit("WEB_EMBEDDED selector validation failed")
-if "ClientConfig;->" in method.replace(
-    "ClientConfig;->WEB_EMBEDDED:", ""
-):
-    raise SystemExit("Unexpected alternate ClientConfig remains in selector")
-if ".locals 2" not in method:
+positions = [method.find("ClientConfig;->" + client + ":") for client in clients]
+if any(position < 0 for position in positions):
+    raise SystemExit("YouTube selector validation failed: one or more required clients are missing")
+if positions != sorted(positions) or len(set(positions)) != 3:
+    raise SystemExit("YouTube selector validation failed: client priority order is incorrect")
+if "WEB_EMBEDDED" in method:
+    raise SystemExit("YouTube selector validation failed: WEB_EMBEDDED must be excluded")
+if method.count("Ljava/util/LinkedList;->add(Ljava/lang/Object;)Z") != 3:
+    raise SystemExit("YouTube selector validation failed: expected exactly three LinkedList additions")
+if not re.search(r"(?m)^\\s*\\.locals 2\\s*$", method):
     raise SystemExit("Register-count validation failed: expected .locals 2")
 
 target.write_text(updated, encoding="utf-8")
-print("YouTube selector patched: WEB_EMBEDDED only.")
+print("YouTube selector patched and verified: TV_EMBEDDED -> TV_API -> ANDROID_VR.")
+print(".locals 2; exactly three LinkedList additions; WEB_EMBEDDED excluded.")
+print(f"ClientConfig verified: {config_files[0]}")
 print(f"Patched file: {target}")
 PY
 
-# Diagnostic: inspect ClientConfig definitions and the patched Youtube.i() selector.
+# Diagnostic: inspect the three configured YouTube clients and patched selector.
 echo "===== YT CLIENT DIAG ====="
 while IFS= read -r f; do
   echo "--- $f ---"
-  grep -n 'clientName\|client_name\|WEB_EMBEDDED\|TV_API\|ANDROID_VR' "$f" | head -40 || true
+  grep -n 'clientName\|TV_EMBEDDED\|TV_API\|ANDROID_VR\|WEB_EMBEDDED' "$f" | head -60 || true
 done < <(find "$WORK_DIR" -path '*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali' -type f -print)
 
 echo "===== YT SELECTOR DIAG ====="
 while IFS= read -r f; do
   echo "--- $f ---"
-  grep -n -A 12 -E '^\.method public([[:space:]]+final)? i\(Lcom/snaptube/extractor/pluginlib/models/PageContext;\)Ljava/util/LinkedList;' "$f" || true
+  grep -n -A 18 -E '^\\.method public([[:space:]]+final)? i\\(Lcom/snaptube/extractor/pluginlib/models/PageContext;\\)Ljava/util/LinkedList;' "$f" || true
 done < <(find "$WORK_DIR" -path '*/com/snaptube/extractor/pluginlib/sites/Youtube.smali' -type f -print)
 echo "===== END YT CLIENT DIAG ====="
 
