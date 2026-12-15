@@ -520,6 +520,7 @@ python3 scripts/patch-youtube-adapter-version-compat.py "$WORK_DIR"
 python3 - "$WORK_DIR" <<'PY'
 from pathlib import Path
 import re
+import re as _re
 import sys
 
 root = Path(sys.argv[1])
@@ -542,7 +543,8 @@ if ":cond_1" not in method:
 if len(re.findall(r"(?m)^\s*if-eqz v\d+, :cond_1\s*$", method)) != 1:
     raise SystemExit("Post-patch factory must contain exactly one if-eqz to :cond_1")
 compat = method.find("Lcom/snapdragon/dataadapter/IYouTubeDataAdapterCompat;")
-cond = method.find(":cond_1")
+cond_match = _re.search(r"\n\s*:cond_1\s*\n", method)
+cond = cond_match.start() if cond_match else -1
 legacy = method.find("Lcom/snapdragon/dataadapter/IYouTubeDataAdapter;")
 if not (0 <= compat < cond < legacy):
     raise SystemExit("Factory routing order is not Compat fall-through then legacy adapter at :cond_1")

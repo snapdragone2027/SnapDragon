@@ -510,8 +510,11 @@ jobs:
           grep -rn 'snapdragon\.bbtt77290\.workers\.dev' apk_work/smali*/ 2>/dev/null | head -50
 
           echo "===== C) Every class that reads upgrade URL ====="
-          while read -r file line _; do
+          while IFS=: read -r file line rest; do
             [ -z "$file" ] && continue
+            case "$line" in
+              ''|*[!0-9]*) continue ;;
+            esac
             echo "----- $file : line $line -----"
             sed -n "$((line-8)),$((line+8))p" "$file"
           done < /tmp/diag_upgrade.txt
