@@ -416,6 +416,18 @@ python3 scripts/rebrand-customer-visible-strings.py "$WORK_DIR"
 python3 scripts/apply-customer-brand-assets.py "$WORK_DIR"
 python3 scripts/rename-customer-namespace.py "$WORK_DIR"
 
+# DIAG only: capture each YouTube client's configured name, version, and nearby device/User-Agent fields.
+echo "===== YOUTUBE CLIENT VERSION DIAG ====="
+
+grep -n -B12 -A12 -E \
+'clientVersion|client_version|clientName|ANDROID_VR|IOS_API|IOS_CREATOR|IOS_MUSIC|TVHTML5|WEB_EMBEDDED' \
+"$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali 2>/dev/null \
+> "$TMP_DIR/yt_client_version_diag.txt" || true
+
+head -240 "$TMP_DIR/yt_client_version_diag.txt"
+
+echo "===== END YOUTUBE CLIENT VERSION DIAG ====="
+
 # Diagnose YouTube method signatures immediately before the i() matcher.
 echo "===== YOUTUBE ALL METHODS ====="
 grep -n '^\.method' "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/sites/Youtube.smali 2>/dev/null > "$TMP_DIR/yt_methods.txt" || true
