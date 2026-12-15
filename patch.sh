@@ -417,16 +417,28 @@ python3 scripts/apply-customer-brand-assets.py "$WORK_DIR"
 python3 scripts/rename-customer-namespace.py "$WORK_DIR"
 
 # DIAG only: capture each YouTube client's configured name, version, and nearby device/User-Agent fields.
-echo "===== YOUTUBE CLIENT VERSION DIAG ====="
+echo "===== CLIENTCONFIG FULL STRUCTURE ====="
 
-grep -n -B12 -A12 -E \
-'clientVersion|client_version|clientName' \
-"$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali 2>/dev/null \
-> "$TMP_DIR/yt_client_version_diag.txt" || true
+echo "--- 1) File size + line count ---"
+wc -l "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali
+stat -c 'size_bytes=%s' "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali
 
-cat "$TMP_DIR/yt_client_version_diag.txt"
+echo "--- 2) All method signatures ---"
+grep -n '^\.method' "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali
 
-echo "===== END YOUTUBE CLIENT VERSION DIAG ====="
+echo "--- 3) All field declarations ---"
+grep -n '^\.field' "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali
+
+echo "--- 4) All constructors (first 80 lines) ---"
+grep -n -A 80 '<init>' "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali | head -120
+
+echo "--- 5) First 100 lines of file ---"
+head -100 "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali
+
+echo "--- 6) All clientName + clientVersion occurrences (full context) ---"
+grep -n -B3 -A3 'clientName\|clientVersion\|client_name\|client_version' "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali
+
+echo "===== END CLIENTCONFIG FULL STRUCTURE ====="
 
 # Diagnose YouTube method signatures immediately before the i() matcher.
 echo "===== YOUTUBE ALL METHODS ====="
