@@ -103,50 +103,110 @@ def next_executable(lines, index):
 
 
 def add_legacy_interface_to_compat_proxy(method, index_reg):
-    """Make the SnapDragon Compat proxy implement both old and Compat interfaces."""
-    lines = method.splitlines(keepends=True)
-    compat = "const-class v2, Lcom/snapdragon/dataadapter/IYouTubeDataAdapterCompat;"
-    legacy = "Lcom/snapdragon/dataadapter/IYouTubeDataAdapter;"
-    compat_rows = [i for i, line in enumerate(lines) if line.strip() == compat]
-    if len(compat_rows) != 1:
-        die(f"Expected exactly one Compat interface entry in proxy array; found {len(compat_rows)}")
-    class_i = compat_rows[0]
-    arrays = [i for i in range(class_i) if lines[i].strip() == "new-array v1, v1, [Ljava/lang/Class;"]
-    if not arrays:
-        die("Could not locate the interface array allocated for the Compat proxy")
-    array_i = arrays[-1]
-    aputs = [i for i in range(class_i + 1, len(lines))
-             if lines[i].strip() == "aput-object v2, v1, v0"]
-    if len(aputs) != 1:
-        die(f"Expected one Compat interface array insertion; found {len(aputs)}")
-    aput_i = aputs[0]
-    proxy_i = next((i for i in range(aput_i + 1, len(lines))
-                    if "Ljava/lang/reflect/Proxy;->newProxyInstance(" in lines[i]), None)
-    if proxy_i is None:
+    """Add the legacy interface only to the Compat proxy's fall-through array."""
+    branch_matches = list(re.finditer(
+        r"(?m)^[ \t]*if-eqz\s+v\d+,\s*:cond_1\s*(?:\r?\n|$)", method
+    ))
+    if len(branch_matches) != 1:
+        die(f"Expected exactly one if-eqz branch to :cond_1; found {len(branch_matches)}")
+
+    label_matches = list(re.finditer(r"(?m)^[ \t]*:cond_1[ \t]*$", method))
+    if len(label_matches) != 1:
+        die(f"Expected exactly one standalone :cond_1 label; found {len(label_matches)}")
+
+    branch, label = branch_matches[0], label_matches[0]
+    if branch.end() > label.start():
+        die("Compat fall-through section ends before its :cond_1 target")
+
+    section = method[branch.end():label.start()]
+    compat_desc = "Lcom/snapdragon/dataadapter/IYouTubeDataAdapterCompat;"
+    legacy_desc = "Lcom/snapdragon/dataadapter/IYouTubeDataAdapter;"
+    arrays = list(re.finditer(
+        r"(?m)^[ \t]*new-array\s+(v\d+),\s*(v\d+),\s*\[Ljava/lang/Class;[ \t]*$",
+        section
+    ))
+    candidates = []
+    for array in arrays:
+        array_reg, size_reg = array.group(1), array.group(2)
+        tail = section[array.end():]
+        class_pattern = (
+            rf"(?m)^[ \t]*const-class\s+(v\d+),\s*{re.escape(compat_desc)}[ \t]*$"
+        )
+        class_matches = list(re.finditer(class_pattern, tail))
+        for class_index, class_match in enumerate(class_matches):
+            class_reg = class_match.group(1)
+            next_class_start = (
+                class_matches[class_index + 1].start()
+                if class_index + 1 < len(class_matches) else len(tail)
+            )
+            after_class = tail[class_match.end():next_class_start]
+            aput_pattern = (
+                rf"(?m)^[ \t]*aput-object\s+{re.escape(class_reg)},"
+                rf"\s*{re.escape(array_reg)},\s*v0[ \t]*$"
+            )
+            for _ in re.finditer(aput_pattern, after_class):
+                candidates.append((array, size_reg, class_reg))
+
+    if len(candidates) != 1:
+        die(f"Expected exactly one Compat interface array insertion in fall-through section; found {len(candidates)}")
+
+    array, size_reg, class_reg = candidates[0]
+    proxy_match = re.search(r"Ljava/lang/reflect/Proxy;->newProxyInstance\(", section[array.end():])
+    if not proxy_match:
         die("Compat interface array is not connected to Proxy.newProxyInstance")
-    if any(legacy in line for line in lines[array_i:proxy_i]):
+    proxy_abs = array.end() + proxy_match.start()
+    if legacy_desc in section[array.start():proxy_abs]:
         die("Legacy interface is already present in the Compat proxy array")
 
-    lines.insert(array_i, "    const/4 v1, 0x2\n")
-    aput_i += 1
-    additions = [
-        f"    const-class v2, {legacy}\n",
-        f"    const/4 v{index_reg}, 0x1\n",
-        f"    aput-object v2, v1, v{index_reg}\n",
-    ]
-    lines[aput_i + 1:aput_i + 1] = additions
-    updated = "".join(lines)
+    if index_reg < 0 or index_reg > 255:
+        die(f"Invalid allocated register for interface index one: v{index_reg}")
+    index_const = f"const/4 v{index_reg}, 0x1" if index_reg <= 15 else f"const/16 v{index_reg}, 0x1"
+    size_const = f"const/4 {size_reg}, 0x2" if int(size_reg[1:]) <= 15 else f"const/16 {size_reg}, 0x2"
 
-    array_start = updated.index("new-array v1, v1, [Ljava/lang/Class;")
-    proxy_start = updated.index("Ljava/lang/reflect/Proxy;->newProxyInstance(", array_start)
-    interface_array = updated[array_start:proxy_start]
-    if "const/4 v1, 0x2" not in updated[max(0, array_start - 40):array_start]:
-        die("Compat proxy interface array must have length two")
-    if compat not in interface_array or legacy not in interface_array:
-        die("Compat proxy must declare both legacy and Compat interfaces")
-    if f"aput-object v2, v1, v{index_reg}" not in interface_array:
+    # Resize only the Compat array, before new-array reads its size register.
+    array_abs = branch.end() + array.start()
+    method = method[:array_abs] + "    " + size_const + "\n" + method[array_abs:]
+
+    # Recompute offsets, then append the legacy class at index one after Compat index zero.
+    branch = re.search(r"(?m)^[ \t]*if-eqz\s+v\d+,\s*:cond_1\s*(?:\r?\n|$)", method)
+    label = re.search(r"(?m)^[ \t]*:cond_1[ \t]*$", method)
+    section = method[branch.end():label.start()]
+    class_pattern = (
+        rf"(?m)^[ \t]*const-class\s+{re.escape(class_reg)},"
+        rf"\s*{re.escape(compat_desc)}[ \t]*$"
+    )
+    class_line = re.search(class_pattern, section)
+    if not class_line:
+        die("Compat class literal disappeared while resizing its array")
+    after_class = section[class_line.end():]
+    aput_line = re.search(
+        rf"(?m)^[ \t]*aput-object\s+{re.escape(class_reg)},"
+        rf"\s*{re.escape(array.group(1))},\s*v0[ \t]*$",
+        after_class
+    )
+    if not aput_line:
+        die("Compat interface index-zero insertion disappeared while resizing its array")
+    insert_at = branch.end() + class_line.end() + aput_line.end()
+    additions = (
+        f"\n    const-class {class_reg}, {legacy_desc}"
+        f"\n    {index_const}"
+        f"\n    aput-object {class_reg}, {array.group(1)}, v{index_reg}"
+    )
+    method = method[:insert_at] + additions + method[insert_at:]
+
+    # Verify the fall-through; the :cond_1 legacy branch is outside this slice.
+    branch = re.search(r"(?m)^[ \t]*if-eqz\s+v\d+,\s*:cond_1\s*(?:\r?\n|$)", method)
+    label = re.search(r"(?m)^[ \t]*:cond_1[ \t]*$", method)
+    section = method[branch.end():label.start()]
+    compat_pos = section.find(compat_desc)
+    legacy_entry = section.find(f"const-class {class_reg}, {legacy_desc}")
+    if compat_pos < 0 or legacy_entry <= compat_pos:
+        die("Compat fall-through must contain Compat then legacy interface entries")
+    if f"aput-object {class_reg}, {array.group(1)}, v{index_reg}" not in section:
         die("Legacy interface was not inserted at array index one")
-    return updated
+    if size_const not in section:
+        die("Compat proxy interface array must have length two")
+    return method
 
 
 def main():
