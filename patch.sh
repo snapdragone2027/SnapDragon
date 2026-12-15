@@ -566,17 +566,32 @@ if not end_match:
 method = source[matches[0].start():matches[0].end() + end_match.end()]
 print("=== YouTubeDataAdapterProxy$Factory.create AFTER PATCH ===")
 print(method)
-if ":cond_1" not in method:
-    raise SystemExit("Post-patch factory is missing :cond_1")
-if len(re.findall(r"(?m)^\s*if-eqz v\d+, :cond_1\s*$", method)) != 1:
-    raise SystemExit("Post-patch factory must contain exactly one if-eqz to :cond_1")
-compat = method.find("Lcom/snapdragon/dataadapter/IYouTubeDataAdapterCompat;")
 cond_match = _re.search(r"\n\s*:cond_1\s*\n", method)
-cond = cond_match.start() if cond_match else -1
-legacy = method.find("Lcom/snapdragon/dataadapter/IYouTubeDataAdapter;")
-if not (0 <= compat < cond < legacy):
-    raise SystemExit("Factory routing order is not Compat fall-through then legacy adapter at :cond_1")
-print("PASS: equals=true falls through to Compat; equals=false branches to :cond_1 and legacy adapter.")
+if not cond_match:
+    raise SystemExit("Standalone :cond_1 label not found")
+cond = cond_match.start()
+
+fall_through = method[:cond]
+legacy_section = method[cond:]
+
+compat = fall_through.find("Lcom/snapdragon/dataadapter/IYouTubeDataAdapterCompat;")
+legacy_in_fallthrough = fall_through.find("Lcom/snapdragon/dataadapter/IYouTubeDataAdapter;")
+
+if compat < 0:
+    raise SystemExit("Compat interface not found in fall-through")
+if legacy_in_fallthrough < 0:
+    raise SystemExit("Legacy interface not found in fall-through (new proxy must declare both)")
+if not (compat < legacy_in_fallthrough):
+    raise SystemExit("Compat must come before legacy in proxy interface array")
+
+if "Lcom/snapdragon/dataadapter/youtube/YouTubeDataAdapter;" not in legacy_section:
+    raise SystemExit("Original legacy YouTubeDataAdapter class missing in :cond_1")
+if "Lcom/snapdragon/dataadapter/IYouTubeDataAdapter;" not in legacy_section:
+    raise SystemExit("Original legacy IYouTubeDataAdapter proxy missing in :cond_1")
+if "Ljava/lang/reflect/Proxy;->newProxyInstance(" not in legacy_section:
+    raise SystemExit("Original legacy newProxyInstance missing in :cond_1")
+
+print("Factory routing verified: Compat path declares both interfaces; legacy :cond_1 preserved.")
 PY
 
 # Redirect SnapTube/TheJeu backend hosts to the SnapDragon Cloudflare Worker.
