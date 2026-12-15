@@ -41,7 +41,14 @@ class AdapterPatchTest(unittest.TestCase):
             "    check-cast p0, Lcom/snapdragon/dataadapter/IYouTubeDataAdapter;\n"
             "    goto :done\n"
             "    :cond_1\n"
-            "    const-class v1, Lcom/snapdragon/dataadapter/IYouTubeDataAdapter;\n"
+            "    const/4 v1, 0x1\n"
+            "    new-array v1, v1, [Ljava/lang/Class;\n"
+            "    const-class v2, Lcom/snapdragon/dataadapter/IYouTubeDataAdapter;\n"
+            "    aput-object v2, v1, v0\n"
+            "    new-instance v0, Lcom/snapdragon/dataadapter/plugin/LegacyYouTubeDataAdapterProxy;\n"
+            "    invoke-static {p0, v1, v0}, Ljava/lang/reflect/Proxy;->newProxyInstance(Ljava/lang/ClassLoader;[Ljava/lang/Class;Ljava/lang/reflect/InvocationHandler;)Ljava/lang/Object;\n"
+            "    move-result-object v1\n"
+            "    check-cast v1, Lcom/snapdragon/dataadapter/IYouTubeDataAdapter;\n"
             "    :done\n"
             "    return-object v1\n"
             ".end method\n",
@@ -97,14 +104,43 @@ class AdapterPatchTest(unittest.TestCase):
         assert label_match is not None, "Missing standalone :cond_1 label"
         cond_1_start = label_match.start()
         fall_through = smali[fall_through_start:cond_1_start]
-        assert "IYouTubeDataAdapterCompat" in fall_through, "SnapDragon path must use IYouTubeDataAdapterCompat"
+        compat_pos = fall_through.find("IYouTubeDataAdapterCompat;")
+        legacy_entry = fall_through.find("const-class v2, Lcom/snapdragon/dataadapter/IYouTubeDataAdapter;")
+        assert compat_pos >= 0, "SnapDragon fall-through must use IYouTubeDataAdapterCompat"
+        assert legacy_entry > compat_pos, "SnapDragon fall-through must add IYouTubeDataAdapter after Compat"
+        assert "aput-object v2, v1, v10" in fall_through, "Legacy interface must be inserted at array index one"
 
-        # :cond_1 is the non-SnapDragon path and must retain the legacy adapter.
+        # :cond_1 is the non-SnapDragon path and its original proxy must remain unchanged.
         cond_1_section = smali[cond_1_start:]
         assert "IYouTubeDataAdapter;" in cond_1_section, "Non-SnapDragon path must use IYouTubeDataAdapter"
+        assert "new-array v1, v1, [Ljava/lang/Class;" in cond_1_section
+        assert "aput-object v2, v1, v0" in cond_1_section
+        assert "LegacyYouTubeDataAdapterProxy" in cond_1_section
+        assert "Ljava/lang/reflect/Proxy;->newProxyInstance(" in cond_1_section
 
         for register in re.findall(r"\bv(\d+)\b", method):
             self.assertLess(int(register), 13)
+
+    def test_missing_compat_array_insertion_is_rejected(self):
+        original = self.target.read_text(encoding="utf-8")
+        self.target.write_text(original.replace(
+            "    aput-object v2, v1, v0\n", "    nop\n", 1
+        ), encoding="utf-8")
+        result = self.run_patch()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("found 0", result.stderr)
+
+    def test_duplicate_compat_array_insertions_are_rejected(self):
+        original = self.target.read_text(encoding="utf-8")
+        needle = (
+            "    const-class v2, Lcom/snapdragon/dataadapter/IYouTubeDataAdapterCompat;\n"
+            "    aput-object v2, v1, v0\n"
+        )
+        self.assertIn(needle, original)
+        self.target.write_text(original.replace(needle, needle + needle), encoding="utf-8")
+        result = self.run_patch()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("found 2", result.stderr)
 
     def test_patch_sh_keeps_real_adapter_interface_diagnostic(self):
         patch_sh = (REPO / "patch.sh").read_text(encoding="utf-8")
