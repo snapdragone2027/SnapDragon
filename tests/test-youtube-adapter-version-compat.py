@@ -31,11 +31,9 @@ class AdapterPatchTest(unittest.TestCase):
             "    move-result v0\n"
             "    .line 93\n"
             "    const-class v1, Lcom/snapdragon/dataadapter/IYouTubeDataAdapterCompat;\n"
-            "    const-string v2, \"COMPAT_PATH\"\n"
             "    goto :done\n"
             "    :cond_1\n"
             "    const-class v1, Lcom/snapdragon/dataadapter/IYouTubeDataAdapter;\n"
-            "    const-string v2, \"OLD_ADAPTER_PATH\"\n"
             "    :done\n"
             "    return-object v1\n"
             ".end method\n",
@@ -75,17 +73,19 @@ class AdapterPatchTest(unittest.TestCase):
         branch_i = next(i for i, line in enumerate(lines) if re.fullmatch(r"\s*if-eqz v\d+, :cond_1", line))
         self.assertRegex(lines[branch_i].strip(), r"^if-eqz v\d+, :cond_1$")
         cond_i = next(i for i, line in enumerate(lines) if line.strip() == ":cond_1")
-        compat_i = next(i for i, line in enumerate(lines) if '"COMPAT_PATH"' in line)
-        old_i = next(i for i, line in enumerate(lines) if '"OLD_ADAPTER_PATH"' in line)
-        self.assertLess(branch_i, compat_i)
-        self.assertLess(compat_i, cond_i)
-        self.assertLess(cond_i, old_i)
+        smali = method
+        assert "if-eqz" in smali, "Branch must use if-eqz (SnapDragon falls through to Compat)"
+        assert "if-nez" not in smali, "Old if-nez must not remain"
 
-        # if-eqz: equals=true (1) falls through to Compat; false (0) jumps to :cond_1.
-        for equals_result, expected_marker in ((1, "COMPAT_PATH"), (0, "OLD_ADAPTER_PATH")):
-            selected = branch_i + 1 if equals_result != 0 else cond_i + 1
-            _, instruction = self.next_executable(lines, selected)
-            self.assertIn(expected_marker, instruction)
+        # After if-eqz and before :cond_1, SnapDragon falls through to Compat.
+        fall_through_start = smali.index("if-eqz")
+        cond_1_start = smali.index(":cond_1")
+        fall_through = smali[fall_through_start:cond_1_start]
+        assert "IYouTubeDataAdapterCompat" in fall_through, "SnapDragon path must use IYouTubeDataAdapterCompat"
+
+        # :cond_1 is the non-SnapDragon path and must retain the legacy adapter.
+        cond_1_section = smali[cond_1_start:]
+        assert "IYouTubeDataAdapter;" in cond_1_section, "Non-SnapDragon path must use IYouTubeDataAdapter"
 
         for register in re.findall(r"\bv(\d+)\b", method):
             self.assertLess(int(register), 12)
