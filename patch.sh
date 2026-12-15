@@ -422,7 +422,12 @@ grep -n '^\.method' "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/sites/Yo
 head -60 "$TMP_DIR/yt_methods.txt"
 echo "===== END YOUTUBE ALL METHODS ====="
 
-# Use the three verified YouTube clients in priority order.
+echo "===== CLIENTCONFIG ACTUAL FIELDS ====="
+grep -n '\.field public static final.*ClientConfig;' \
+  "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali 2>/dev/null || true
+echo "===== END CLIENTCONFIG ACTUAL FIELDS DIAG ====="
+
+# Build the available YouTube fallback chain dynamically from ClientConfig enum fields.
 # Run after customer namespace migration; the extractor namespace is intentionally unchanged.
 python3 - "$WORK_DIR" <<'PY'
 from pathlib import Path
@@ -443,28 +448,39 @@ if len(youtube_files) != 1:
         f"Youtube.smali, found {len(youtube_files)}: {youtube_files}"
     )
 
-config_files = sorted(root.glob("smali*/**/ClientConfig.smali"))
-if len(config_files) != 1:
+client_config_files = sorted(
+    root.glob("smali*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali")
+)
+if len(client_config_files) != 1:
     raise SystemExit(
-        "ClientConfig safety check failed: expected exactly one ClientConfig.smali, "
-        f"found {len(config_files)}: {config_files}"
+        f"Expected exactly one ClientConfig.smali, found {len(client_config_files)}: "
+        f"{client_config_files}"
     )
-config_source = config_files[0].read_text(encoding="utf-8")
-print("===== CLIENTCONFIG FIELDS =====")
-for line_number, line in enumerate(config_source.splitlines(), 1):
-    if ".field public static final" in line and "ClientConfig;" in line:
-        print(f"{line_number}:{line}")
-print("===== END CLIENTCONFIG FIELDS =====")
-clients = ("TV_EMBEDDED", "TV_API", "ANDROID_VR")
-for client in clients:
-    field_pattern = re.compile(
-        r"(?m)^\.field[^\n]*\b" + re.escape(client)
-        + r":Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;"
-    )
-    if not field_pattern.search(config_source):
-        raise SystemExit(
-            f"Required YouTube client is absent from ClientConfig.smali: {client}"
-        )
+client_config_path = client_config_files[0]
+client_config_source = client_config_path.read_text(encoding="utf-8")
+
+available_clients = re.findall(
+    r"\.field public static final enum (\w+):Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;",
+    client_config_source
+)
+print(f"Available clients ({len(available_clients)}): {available_clients}")
+
+preferred_clients = [
+    "TV_SIMPLY", "TV_DOWNGRADED", "ONESIE_TV_API",
+    "YOUTUBEWEB_EMBED_PLAYER", "ANDROID_VR_UPGRADED",
+    "ANDROID_TESTSUITE", "ANDROID_PRODUCER", "ANDROID_CREATOR",
+    "IOS_CREATOR", "IOS_MUSIC", "VISIONOS", "DESKTOP",
+    "WEB_SAFARI", "WEB_CREATOR", "WEB_MUSIC_API",
+    "REEL_API_ANDROID", "YOUTUBEWEB_HTML_MOBILE", "YOUTUBEWEB_HTML_PC",
+]
+
+final_clients = [client for client in preferred_clients if client in available_clients]
+missing_clients = [client for client in preferred_clients if client not in available_clients]
+print(f"Final clients to patch ({len(final_clients)}): {final_clients}")
+print(f"Missing clients (skipped): {missing_clients}")
+
+if len(final_clients) < 1:
+    raise SystemExit(f"No valid clients found. Available: {available_clients}")
 
 target = youtube_files[0]
 source = target.read_text(encoding="utf-8")
@@ -482,45 +498,52 @@ if len(matches) != 1:
     )
 
 header = matches[0].group("header")
-replacement = """{header}
-    .locals 2
-
-    new-instance v0, Ljava/util/LinkedList;
-    invoke-direct {{v0}}, Ljava/util/LinkedList;-><init>()V
-
-    sget-object v1, Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;->TV_EMBEDDED:Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;
-    invoke-virtual {{v0, v1}}, Ljava/util/LinkedList;->add(Ljava/lang/Object;)Z
-
-    sget-object v1, Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;->TV_API:Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;
-    invoke-virtual {{v0, v1}}, Ljava/util/LinkedList;->add(Ljava/lang/Object;)Z
-
-    sget-object v1, Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;->ANDROID_VR:Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;
-    invoke-virtual {{v0, v1}}, Ljava/util/LinkedList;->add(Ljava/lang/Object;)Z
-
-    return-object v0
-.end method""".format(header=header)
+lines = [
+    header,
+    "    .locals 2",
+    "",
+    "    new-instance v0, Ljava/util/LinkedList;",
+    "    invoke-direct {v0}, Ljava/util/LinkedList;-><init>()V",
+    "",
+]
+for client in final_clients:
+    lines.append(
+        "    sget-object v1, "
+        "Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;->"
+        f"{client}:Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;"
+    )
+    lines.append(
+        "    invoke-virtual {v0, v1}, "
+        "Ljava/util/LinkedList;->add(Ljava/lang/Object;)Z"
+    )
+    lines.append("")
+lines.extend(["    return-object v0", ".end method"])
+replacement = "\n".join(lines)
 
 updated = source[:matches[0].start()] + replacement + source[matches[0].end():]
-method_match = pattern.search(updated)
-if not method_match:
-    raise SystemExit("YouTube selector post-patch method could not be re-read")
-method = method_match.group(0)
-positions = [method.find("ClientConfig;->" + client + ":") for client in clients]
-if any(position < 0 for position in positions):
-    raise SystemExit("YouTube selector validation failed: one or more required clients are missing")
-if positions != sorted(positions) or len(set(positions)) != 3:
-    raise SystemExit("YouTube selector validation failed: client priority order is incorrect")
-if "WEB_EMBEDDED" in method:
-    raise SystemExit("YouTube selector validation failed: WEB_EMBEDDED must be excluded")
-if method.count("Ljava/util/LinkedList;->add(Ljava/lang/Object;)Z") != 3:
-    raise SystemExit("YouTube selector validation failed: expected exactly three LinkedList additions")
+method_matches = list(pattern.finditer(updated))
+if len(method_matches) != 1:
+    raise SystemExit("YouTube selector post-patch method could not be uniquely re-read")
+method = method_matches[0].group(0)
+actual_order = re.findall(
+    r"ClientConfig;->(\w+):Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;",
+    method
+)
+if actual_order != final_clients:
+    raise SystemExit(
+        "YouTube selector validation failed: generated client order differs "
+        f"from selected order: {actual_order} != {final_clients}"
+    )
+if method.count("Ljava/util/LinkedList;->add(Ljava/lang/Object;)Z") != len(final_clients):
+    raise SystemExit("YouTube selector validation failed: LinkedList addition count mismatch")
 if not re.search(r"(?m)^\s*\.locals 2\s*$", method):
     raise SystemExit("Register-count validation failed: expected .locals 2")
 
 target.write_text(updated, encoding="utf-8")
-print("YouTube selector patched and verified: TV_EMBEDDED -> TV_API -> ANDROID_VR.")
-print(".locals 2; exactly three LinkedList additions; WEB_EMBEDDED excluded.")
-print(f"ClientConfig verified: {config_files[0]}")
+print(f"Patched Youtube.i() with {len(final_clients)} clients")
+print(f"Final client order verified: {actual_order}")
+print(".locals 2; LinkedList additions verified.")
+print(f"ClientConfig verified: {client_config_path}")
 print(f"Patched file: {target}")
 PY
 
