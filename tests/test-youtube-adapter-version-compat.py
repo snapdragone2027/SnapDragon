@@ -30,7 +30,15 @@ class AdapterPatchTest(unittest.TestCase):
             "    invoke-static {v6}, Lo/asa;->c(Landroid/content/Context;)I\n"
             "    move-result v0\n"
             "    .line 93\n"
-            "    const-class v1, Lcom/snapdragon/dataadapter/IYouTubeDataAdapterCompat;\n"
+            "    const/4 v0, 0x0\n"
+            "    new-array v1, v1, [Ljava/lang/Class;\n"
+            "    const-class v2, Lcom/snapdragon/dataadapter/IYouTubeDataAdapterCompat;\n"
+            "    aput-object v2, v1, v0\n"
+            "    new-instance v0, Lcom/snapdragon/dataadapter/plugin/YouTubeDataAdapterProxy;\n"
+            "    invoke-static {p0, v1, v0}, Ljava/lang/reflect/Proxy;->newProxyInstance(Ljava/lang/ClassLoader;[Ljava/lang/Class;Ljava/lang/reflect/InvocationHandler;)Ljava/lang/Object;\n"
+            "    move-result-object p0\n"
+            "    check-cast p0, Lcom/snapdragon/dataadapter/IYouTubeDataAdapterCompat;\n"
+            "    check-cast p0, Lcom/snapdragon/dataadapter/IYouTubeDataAdapter;\n"
             "    goto :done\n"
             "    :cond_1\n"
             "    const-class v1, Lcom/snapdragon/dataadapter/IYouTubeDataAdapter;\n"
@@ -64,11 +72,17 @@ class AdapterPatchTest(unittest.TestCase):
         invoke_i = next(i for i, line in enumerate(lines) if line.strip() == "invoke-static {v6}, Lo/asa;->c(Landroid/content/Context;)I")
         _, following = self.next_executable(lines, invoke_i + 1)
         self.assertEqual(following, "move-result v0")
-        self.assertIn("    .locals 10", method)
+        self.assertIn("    .locals 11", method)
         self.assertIn("move-object v7, v6", method)
         self.assertIn("move-object v4, p0", method)
         self.assertIn("move-object v5, p1", method)
         self.assertIn('const-string v9, "com.snapdragon.customer"', method)
+        self.assertIn("const/4 v1, 0x2", method)
+        self.assertIn("const-class v2, Lcom/snapdragon/dataadapter/IYouTubeDataAdapterCompat;", method)
+        self.assertIn("const-class v2, Lcom/snapdragon/dataadapter/IYouTubeDataAdapter;", method)
+        self.assertIn("const/4 v10, 0x1", method)
+        self.assertIn("aput-object v2, v1, v10", method)
+        self.assertIn("check-cast p0, Lcom/snapdragon/dataadapter/IYouTubeDataAdapter;", method)
 
         branch_i = next(i for i, line in enumerate(lines) if re.fullmatch(r"\s*if-eqz v\d+, :cond_1", line))
         self.assertRegex(lines[branch_i].strip(), r"^if-eqz v\d+, :cond_1$")
@@ -90,7 +104,7 @@ class AdapterPatchTest(unittest.TestCase):
         assert "IYouTubeDataAdapter;" in cond_1_section, "Non-SnapDragon path must use IYouTubeDataAdapter"
 
         for register in re.findall(r"\bv(\d+)\b", method):
-            self.assertLess(int(register), 12)
+            self.assertLess(int(register), 13)
 
     def test_patch_sh_keeps_real_adapter_interface_diagnostic(self):
         patch_sh = (REPO / "patch.sh").read_text(encoding="utf-8")
