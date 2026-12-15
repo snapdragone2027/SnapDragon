@@ -546,6 +546,22 @@ if len(enum_fields) != 31 or len(client_blocks) != 31 or missing_from_clinit or 
 print("===== END CLIENTCONFIG ENUM CLIENTS DIAGNOSTIC =====")
 PY
 
+# DIAG only: locate the 22 enum clients whose allocations are outside ClientConfig.<clinit>.
+# Search every decoded Smali tree first, then print focused references in the YouTube package.
+echo "===== SEARCH FOR MISSING CLIENTS IN ALL SMALI ====="
+for client in ANDROID_API ANDROID_CREATOR ANDROID_MUSIC_API ANDROID_PRODUCER ANDROID_TESTSUITE ANDROID_VR ANDROID_VR_UPGRADED DESKTOP IOS_API IOS_CREATOR IOS_MUSIC MWEB ONESIE_ANDROID_API ONESIE_ANDROID_X86 ONESIE_MWEB ONESIE_TV_API REEL_API_ANDROID TV_API TV_DOWNGRADED TV_SIMPLY VISIONOS WEB_SAFARI; do
+  echo "--- $client ---"
+  grep -rln "$client" "$WORK_DIR"/smali*/ 2>/dev/null | head -5
+done
+echo "===== END ====="
+
+echo "===== DETAILS FOR EACH MISSING CLIENT ====="
+for client in ANDROID_API ANDROID_CREATOR ANDROID_MUSIC_API ANDROID_PRODUCER ANDROID_TESTSUITE ANDROID_VR ANDROID_VR_UPGRADED DESKTOP IOS_API IOS_CREATOR IOS_MUSIC MWEB ONESIE_ANDROID_API ONESIE_ANDROID_X86 ONESIE_MWEB ONESIE_TV_API REEL_API_ANDROID TV_API TV_DOWNGRADED TV_SIMPLY VISIONOS WEB_SAFARI; do
+  echo "===== CLIENT: $client ====="
+  grep -rn "$client" "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ 2>/dev/null | head -10
+done
+echo "===== END ====="
+
 # Diagnose YouTube method signatures immediately before the i() matcher.
 echo "===== YOUTUBE ALL METHODS ====="
 grep -n '^\.method' "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/sites/Youtube.smali 2>/dev/null > "$TMP_DIR/yt_methods.txt" || true
