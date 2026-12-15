@@ -694,6 +694,31 @@ print(f"Patched file: {target}")
 PY
 
 # Diagnostic: inspect the three configured YouTube clients and patched selector.
+# DIAG v16: extract constructor strings for every known ClientConfig subclass.
+# Diagnostic-only: do not modify client definitions, versions, or selector behavior.
+echo "===== EXTRACT ALL 31 CLIENT NAMES + VERSIONS ====="
+for client in ANDROID_API ANDROID_CREATOR ANDROID_MUSIC_API ANDROID_PRODUCER ANDROID_TESTSUITE ANDROID_VR ANDROID_VR_UPGRADED DESKTOP IOS_API IOS_CREATOR IOS_MUSIC MWEB ONESIE_ANDROID_API ONESIE_ANDROID_X86 ONESIE_MWEB ONESIE_TV_API REEL_API_ANDROID TV_API TV_DOWNGRADED TV_SIMPLY VISIONOS WEB_SAFARI; do
+  echo "--- $client ---"
+  matches="$(find "$WORK_DIR" -type f -name "ClientConfig\$client.smali" -print 2>/dev/null | sort)"
+  if [ -n "$matches" ]; then
+    while IFS= read -r CLASSFILE; do
+      [ -n "$CLASSFILE" ] || continue
+      echo "Found: $CLASSFILE"
+      grep -n 'const-string\|invoke-direct.*<init>' "$CLASSFILE" | head -20 || true
+    done <<EOF_CLIENT_FILES
+$matches
+EOF_CLIENT_FILES
+  else
+    echo "Not found: ClientConfig\$client.smali"
+    while IFS= read -r CONFIGFILE; do
+      [ -n "$CONFIGFILE" ] || continue
+      echo "Fallback context: $CONFIGFILE"
+      grep -n -B5 -A20 "$client" "$CONFIGFILE" | head -40 || true
+    done < <(find "$WORK_DIR" -path '*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali' -type f -print)
+  fi
+done
+echo "===== END EXTRACT ALL 31 CLIENT NAMES + VERSIONS ====="
+
 echo "===== YT CLIENT DIAG ====="
 while IFS= read -r f; do
   echo "--- $f ---"
