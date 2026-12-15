@@ -79,7 +79,9 @@ class AdapterPatchTest(unittest.TestCase):
 
         # After if-eqz and before :cond_1, SnapDragon falls through to Compat.
         fall_through_start = smali.index("if-eqz")
-        cond_1_start = smali.index(":cond_1")
+        label_match = re.search(r"\n\s*:cond_1\s*\n", smali)
+        assert label_match is not None, "Missing standalone :cond_1 label"
+        cond_1_start = label_match.start()
         fall_through = smali[fall_through_start:cond_1_start]
         assert "IYouTubeDataAdapterCompat" in fall_through, "SnapDragon path must use IYouTubeDataAdapterCompat"
 
