@@ -444,10 +444,15 @@ if len(config_files) != 1:
         f"found {len(config_files)}: {config_files}"
     )
 config_source = config_files[0].read_text(encoding="utf-8")
+print("===== CLIENTCONFIG FIELDS =====")
+for line_number, line in enumerate(config_source.splitlines(), 1):
+    if ".field public static final" in line and "ClientConfig;" in line:
+        print(f"{line_number}:{line}")
+print("===== END CLIENTCONFIG FIELDS =====")
 clients = ("TV_EMBEDDED", "TV_API", "ANDROID_VR")
 for client in clients:
     field_pattern = re.compile(
-        r"(?m)^\\.field[^\\n]*\\b" + re.escape(client)
+        r"(?m)^\.field[^\n]*\b" + re.escape(client)
         + r":Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;"
     )
     if not field_pattern.search(config_source):
