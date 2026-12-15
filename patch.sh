@@ -459,9 +459,9 @@ print(f"ENUM_FIELD_COUNT={len(enum_fields)}")
 if len(enum_fields) != 31:
     print(f"[WARN] Expected 31 enum fields; found {len(enum_fields)}.")
 
-print("\\n===== ALL 31 CLIENTS: ENUM FIELD + EVERY CONSTRUCTOR STRING =====")
+print("\n===== ALL 31 CLIENTS: ENUM FIELD + EVERY CONSTRUCTOR STRING =====")
 clinit_match = re.search(
-    r"(?ms)^\\.method static constructor <clinit>\\(\\)V.*?^\\.end method\\s*$",
+    r"(?ms)^\.method static constructor <clinit>\(\)V.*?^\.end method\s*$",
     smali_text,
 )
 if not clinit_match:
@@ -470,13 +470,11 @@ if not clinit_match:
 clinit_lines = clinit_match.group(0).splitlines()
 print(f"CLINIT_TOTAL_LINES={len(clinit_lines)}")
 
-# Each enum allocation begins at new-instance ClientConfig and ends at the
-# sput-object that stores it in its static enum field. Preserve every string
-# literal exactly as encoded in the Smali; do not infer parameter positions.
+# Pair each enum allocation with its sput-object field and retain every string.
 client_blocks = []
 for index, line in enumerate(clinit_lines):
     if not re.search(
-        r"\\bnew-instance\\s+v\\d+,\\s+Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;",
+        r"\bnew-instance\s+v\d+,\s+Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;",
         line,
     ):
         continue
@@ -485,14 +483,17 @@ for index, line in enumerate(clinit_lines):
     end_index = None
     for cursor in range(index + 1, len(clinit_lines)):
         store = re.search(
-            r"\\bsput-object\\s+v\\d+,\\s+Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;->(\\w+):",
+            r"\bsput-object\s+v\d+,\s+Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;->(\w+):",
             clinit_lines[cursor],
         )
         if store:
             field_name = store.group(1)
             end_index = cursor
             break
-        if re.search(r"\\bnew-instance\\s+v\\d+,\\s+Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;", clinit_lines[cursor]):
+        if re.search(
+            r"\bnew-instance\s+v\d+,\s+Lcom/snaptube/extractor/pluginlib/youtube/ClientConfig;",
+            clinit_lines[cursor],
+        ):
             break
 
     if field_name is None or end_index is None:
@@ -502,11 +503,15 @@ for index, line in enumerate(clinit_lines):
     strings = []
     for block_line in block:
         match = re.search(
-            r'\\bconst-string(?:/jumbo)?\\s+(v\\d+),\\s+"((?:\\\\.|[^"\\\\])*)"',
+            r'\bconst-string(?:/jumbo)?\s+(v\d+),\s+"([^"]*)"',
             block_line,
         )
         if match:
-            strings.append({"register": match.group(1), "value": match.group(2), "instruction": block_line.strip()})
+            strings.append({
+                "register": match.group(1),
+                "value": match.group(2),
+                "instruction": block_line.strip(),
+            })
 
     constructor_calls = [
         item.strip() for item in block
@@ -522,13 +527,13 @@ for index, line in enumerate(clinit_lines):
 
 print(f"CLIENT_BLOCK_COUNT={len(client_blocks)}")
 for number, client in enumerate(client_blocks, 1):
-    print(f"\\n[{number:02d}] ENUM={client['field']} CLINIT_LINES={client['start_line']}-{client['end_line']}")
+    print(f"\n[{number:02d}] ENUM={client['field']} CLINIT_LINES={client['start_line']}-{client['end_line']}")
     print(f"CONSTRUCTOR_CALLS={client['constructors']}")
     print(f"CONST_STRING_COUNT={len(client['strings'])}")
     for string_index, item in enumerate(client["strings"], 1):
         print(f"  STRING_{string_index}: register={item['register']} value={item['value']!r} instruction={item['instruction']}")
 
-print("\\n===== ENUM / CLINIT RECONCILIATION =====")
+print("\n===== ENUM / CLINIT RECONCILIATION =====")
 print(f"ENUM_FIELD_COUNT={len(enum_fields)}")
 print(f"CLIENT_BLOCK_COUNT={len(client_blocks)}")
 block_fields = [client["field"] for client in client_blocks]
