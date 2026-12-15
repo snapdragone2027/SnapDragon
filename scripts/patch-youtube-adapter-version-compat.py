@@ -151,7 +151,7 @@ def main():
         f'    const-string v{literal}, "{PACKAGE}"\n',
         f"    invoke-virtual {{v{literal}, v{pkg}}}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z\n",
         f"    move-result v{pkg}\n",
-        f"    if-nez v{pkg}, :cond_1\n",
+        f"    if-eqz v{pkg}, :cond_1\n",
     ]
     lines[result_i + 1:result_i + 1] = guard
     updated = "".join(lines)
@@ -166,8 +166,8 @@ def main():
             die("Register outside declared method register file: " + match.group(0))
     if updated.count(f'const-string v{literal}, "{PACKAGE}"') != 1:
         die("Package guard verification failed")
-    if updated.count(f"if-nez v{pkg}, :cond_1") != 1:
-        die("Modern-adapter branch verification failed")
+    if updated.count(f"if-eqz v{pkg}, :cond_1") != 1:
+        die("SnapDragon fall-through / legacy cond_1 branch verification failed")
 
     target.write_text(source[:start] + updated + source[end:], encoding="utf-8")
     print(f"Factory register allocation: .locals {old_locals} -> {new_locals}")

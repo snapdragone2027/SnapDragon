@@ -516,6 +516,39 @@ print(source[start:matches[0].end() + end_match.end()])
 PY
 python3 scripts/patch-youtube-adapter-version-compat.py "$WORK_DIR"
 
+# Print and validate the complete factory method after the compatibility patch.
+python3 - "$WORK_DIR" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+root = Path(sys.argv[1])
+files = sorted(root.glob("smali*/com/snaptube/dataadapter/plugin/YouTubeDataAdapterProxy$Factory.smali"))
+if len(files) != 1:
+    raise SystemExit("Factory post-patch diagnostic expected one class; found " + str(len(files)))
+source = files[0].read_text(encoding="utf-8")
+matches = list(re.finditer(r"(?m)^\.method public static create\([^\n]*$", source))
+if len(matches) != 1:
+    raise SystemExit("Factory post-patch diagnostic expected one create method; found " + str(len(matches)))
+tail = source[matches[0].end():]
+end_match = re.search(r"(?m)^\.end method\s*$", tail)
+if not end_match:
+    raise SystemExit("Factory post-patch diagnostic found unterminated create method")
+method = source[matches[0].start():matches[0].end() + end_match.end()]
+print("=== YouTubeDataAdapterProxy$Factory.create AFTER PATCH ===")
+print(method)
+if ":cond_1" not in method:
+    raise SystemExit("Post-patch factory is missing :cond_1")
+if len(re.findall(r"(?m)^\s*if-eqz v\d+, :cond_1\s*$", method)) != 1:
+    raise SystemExit("Post-patch factory must contain exactly one if-eqz to :cond_1")
+compat = method.find("Lcom/snapdragon/dataadapter/IYouTubeDataAdapterCompat;")
+cond = method.find(":cond_1")
+legacy = method.find("Lcom/snapdragon/dataadapter/IYouTubeDataAdapter;")
+if not (0 <= compat < cond < legacy):
+    raise SystemExit("Factory routing order is not Compat fall-through then legacy adapter at :cond_1")
+print("PASS: equals=true falls through to Compat; equals=false branches to :cond_1 and legacy adapter.")
+PY
+
 # Redirect SnapTube/TheJeu backend hosts to the SnapDragon Cloudflare Worker.
 # The patch file is a sed program; apply only to decoded Smali and XML files.
 SERVER_REDIRECT_PATCH="$(dirname "$0")/SNAPDRAGON_SERVER_REDIRECT.patch"
