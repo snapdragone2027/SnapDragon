@@ -420,11 +420,11 @@ python3 scripts/rename-customer-namespace.py "$WORK_DIR"
 echo "===== YOUTUBE CLIENT VERSION DIAG ====="
 
 grep -n -B12 -A12 -E \
-'clientVersion|client_version|clientName|ANDROID_VR|IOS_API|IOS_CREATOR|IOS_MUSIC|TVHTML5|WEB_EMBEDDED' \
+'clientVersion|client_version|clientName' \
 "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ClientConfig.smali 2>/dev/null \
 > "$TMP_DIR/yt_client_version_diag.txt" || true
 
-head -240 "$TMP_DIR/yt_client_version_diag.txt"
+cat "$TMP_DIR/yt_client_version_diag.txt"
 
 echo "===== END YOUTUBE CLIENT VERSION DIAG ====="
 
