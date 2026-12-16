@@ -612,21 +612,20 @@ available_clients = re.findall(
 print(f"Available clients ({len(available_clients)}): {available_clients}")
 
 preferred_clients = [
-    "TV_SIMPLY", "TV_DOWNGRADED", "ONESIE_TV_API",
-    "YOUTUBEWEB_EMBED_PLAYER", "ANDROID_VR_UPGRADED",
-    "ANDROID_TESTSUITE", "ANDROID_PRODUCER", "ANDROID_CREATOR",
-    "IOS_CREATOR", "IOS_MUSIC", "VISIONOS", "DESKTOP",
-    "WEB_SAFARI", "WEB_CREATOR", "WEB_MUSIC_API",
-    "REEL_API_ANDROID", "YOUTUBEWEB_HTML_MOBILE", "YOUTUBEWEB_HTML_PC",
+    "ANDROID_VR_UPGRADED",
+    "ANDROID_API",
+    "IOS_API",
 ]
 
-final_clients = [client for client in preferred_clients if client in available_clients]
 missing_clients = [client for client in preferred_clients if client not in available_clients]
-print(f"Final clients to patch ({len(final_clients)}): {final_clients}")
-print(f"Missing clients (skipped): {missing_clients}")
+if missing_clients:
+    raise SystemExit(f"Required YouTube clients are missing: {missing_clients}")
 
-if len(final_clients) < 1:
-    raise SystemExit(f"No valid clients found. Available: {available_clients}")
+final_clients = preferred_clients
+print(f"Final clients to patch ({len(final_clients)}): {final_clients}")
+
+if len(final_clients) != 3:
+    raise SystemExit(f"YouTube selector validation failed: expected exactly 3 clients, got {len(final_clients)}")
 
 target = youtube_files[0]
 source = target.read_text(encoding="utf-8")
