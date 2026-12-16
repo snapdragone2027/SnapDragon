@@ -105,6 +105,50 @@ PY
   echo "===== END TEMP DEBUG ====="
 fi
 
+echo "===== POTOKEN DIAG ====="
+
+echo "--- 1) Search all PoToken-related files ---"
+find "$WORK_DIR" -type f \( -name '*BotGuard*' -o -name '*PoToken*' -o -name '*PotToken*' -o -name '*GetPot*' \) > "$TMP_DIR/potoken_files.txt" 2>/dev/null || true
+cat "$TMP_DIR/potoken_files.txt"
+
+echo "--- 2) Search GetPot references ---"
+grep -rn 'GetPot\|getPot\|jnn-pa\|BoqService\|\$rpc' \
+"$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ \
+--include="*.smali" > "$TMP_DIR/getpot_refs.txt" 2>/dev/null || true
+head -50 "$TMP_DIR/getpot_refs.txt"
+
+echo "--- 3) Search PoToken provider references ---"
+grep -rn 'getPoTokenProvider\|addPoToken\|addPlayerPoToken' \
+"$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ \
+--include="*.smali" > "$TMP_DIR/potoken_refs.txt" 2>/dev/null || true
+head -40 "$TMP_DIR/potoken_refs.txt"
+
+echo "--- 4) Parser.smali streamingData section ---"
+PARSER_FILE=$(find "$WORK_DIR" -path '*/youtube/Parser.smali' 2>/dev/null | head -1)
+if [ -n "$PARSER_FILE" ]; then
+  echo "Parser: $PARSER_FILE"
+  grep -n -B5 -A20 'streamingData\|adaptiveFormats\|formats' "$PARSER_FILE" > "$TMP_DIR/parser_streaming.txt" 2>/dev/null || true
+  head -100 "$TMP_DIR/parser_streaming.txt"
+else
+  echo "[WARN] Parser.smali not found"
+fi
+
+echo "--- 5) BotGuard/PoToken class contents (ROT13 + hex) ---"
+if [ -f "$TMP_DIR/potoken_files.txt" ]; then
+  echo "=== BOTGUARD_FILES_B64_START ==="
+  while IFS= read -r f; do
+    [ -f "$f" ] || continue
+    base=$(basename "$f")
+    dir=$(dirname "$f" | sed 's|.*/smali[^/]*/||; s|/|_|g')
+    echo "===== FILE_BEGIN \${dir}__\${base} ====="
+    tr 'A-Za-z' 'N-ZA-Mn-za-m' < "$f" | xxd -p -c 60
+    echo "===== FILE_END \${dir}__\${base} ====="
+  done < "$TMP_DIR/potoken_files.txt"
+  echo "=== BOTGUARD_FILES_B64_END ==="
+fi
+
+echo "===== END POTOKEN DIAG ====="
+
 test -s "$WORK_DIR/AndroidManifest.xml" || { echo "Fresh Apktool decode did not produce AndroidManifest.xml" >&2; exit 1; }
 test -d "$WORK_DIR/smali" || { echo "Fresh Apktool decode did not produce the primary Smali tree" >&2; exit 1; }
 
