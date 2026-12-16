@@ -212,6 +212,73 @@ else
 fi
 echo "===== END BASEPOTOKEN ANALYSIS ====="
 
+echo "===== POTOKEN WEBVIEW B CLASS ====="
+
+FILE=$(find "$WORK_DIR" -path '*BaseJsPatchPoTokenWebView\$b.smali' 2>/dev/null | head -1)
+if [ -n "$FILE" ]; then
+  echo "FILE: $FILE"
+  echo "LINES: $(wc -l < "$FILE")"
+  echo "--- Methods ---"
+  grep -n '^\.method' "$FILE"
+  echo "--- Const strings ---"
+  grep -n 'const-string' "$FILE"
+  echo "--- All invoke-* ---"
+  grep -n 'invoke-' "$FILE" | head -100
+else
+  echo "WARNING: BaseJsPatchPoTokenWebView\$b.smali not found"
+fi
+echo "===== END ====="
+
+echo "===== POTOKEN MAIN WEBVIEW CLASS ====="
+
+FILE=$(find "$WORK_DIR" -path '*PoTokenWebView.smali' 2>/dev/null | head -1)
+if [ -n "$FILE" ]; then
+  echo "FILE: $FILE"
+  echo "LINES: $(wc -l < "$FILE")"
+  echo "--- Methods ---"
+  grep -n '^\.method' "$FILE"
+  echo "--- Const strings ---"
+  grep -n 'const-string' "$FILE"
+else
+  echo "WARNING: PoTokenWebView.smali not found"
+fi
+echo "===== END ====="
+
+echo "===== BASE JS PATCH IMPORTANT METHODS ====="
+
+FILE=$(find "$WORK_DIR" -path '*BaseJsPatchPoTokenWebView.smali' 2>/dev/null | head -1)
+if [ -n "$FILE" ]; then
+  for method in 'U(' 'Y(' 'x(' 't0(' 'y(' 's0(' 'c0('; do
+    echo "===== METHOD $method ====="
+    grep -n -A 60 "\.method public.*${method}" "$FILE" | head -80
+  done
+else
+  echo "WARNING: BaseJsPatchPoTokenWebView.smali not found"
+fi
+echo "===== END METHODS ====="
+
+echo "===== YOUTUBE HOST AND URL SEARCH ====="
+
+grep -rn 'youtube\.com\|youtubei\|youtu\.be\|googleapis\|jnn-pa\|/youtubei/\|googlevideo' "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ 2>/dev/null | head -40
+
+echo "===== END YOUTUBE URL SEARCH ====="
+
+echo "===== PARSER POTOKEN METHODS ====="
+
+PARSER=$(find "$WORK_DIR" -path '*Parser.smali' 2>/dev/null | head -1)
+if [ -n "$PARSER" ]; then
+  echo "PARSER FILE: $PARSER"
+  echo "LINES: $(wc -l < "$PARSER")"
+  for method in 'addPoToken' 'addPlayerPoToken' 'getPoTokenProvider'; do
+    echo "===== PARSER: $method ====="
+    grep -n -A 40 "\.method.*${method}" "$PARSER" | head -60
+  done
+else
+  echo "WARNING: Parser.smali not found"
+fi
+echo "===== END PARSER POTOKEN METHODS ====="
+
+
 
 
 test -s "$WORK_DIR/AndroidManifest.xml" || { echo "Fresh Apktool decode did not produce AndroidManifest.xml" >&2; exit 1; }
