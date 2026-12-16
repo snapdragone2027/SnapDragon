@@ -149,6 +149,24 @@ fi
 
 echo "===== END POTOKEN DIAG ====="
 
+echo "===== BASEPOTOKEN WEBVIEW ====="
+
+FILE=$(find "$WORK_DIR" -path '*BaseJsPatchPoTokenWebView.smali' 2>/dev/null | head -1)
+if [ -n "$FILE" ] && [ -f "$FILE" ]; then
+  echo "FILE: $FILE"
+  echo "LINES: $(wc -l < "$FILE")"
+  echo "SIZE: $(stat -c 'size_bytes=%s' "$FILE")"
+
+  echo "=== CONTENT_HEX_START ==="
+  tr 'A-Za-z' 'N-ZA-Mn-za-m' < "$FILE" | xxd -p -c 60
+  echo "=== CONTENT_HEX_END ==="
+else
+  echo "BaseJsPatchPoTokenWebView.smali NOT FOUND"
+fi
+
+echo "===== END BASEPOTOKEN WEBVIEW ====="
+
+
 test -s "$WORK_DIR/AndroidManifest.xml" || { echo "Fresh Apktool decode did not produce AndroidManifest.xml" >&2; exit 1; }
 test -d "$WORK_DIR/smali" || { echo "Fresh Apktool decode did not produce the primary Smali tree" >&2; exit 1; }
 
