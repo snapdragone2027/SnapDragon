@@ -166,6 +166,53 @@ fi
 
 echo "===== END BASEPOTOKEN WEBVIEW ====="
 
+# BASEPOTOKEN ANALYSIS: concise source-level diagnostic (informational only).
+# Each section is capped at 500 printed lines; the total is always reported.
+echo "===== BASEPOTOKEN ANALYSIS ====="
+FILE=$(find "$WORK_DIR" -path '*BaseJsPatchPoTokenWebView.smali' 2>/dev/null | head -1)
+if [ -n "$FILE" ] && [ -f "$FILE" ]; then
+  echo "FILE: $FILE"
+  echo "LINES: $(wc -l < "$FILE")"
+  echo "SIZE: $(stat -c 'size_bytes=%s' "$FILE")"
+
+  print_diag_section() {
+    local title="$1"
+    local output="$2"
+    local total
+    total=$(wc -l < "$output" 2>/dev/null || echo 0)
+    echo "--- $title (total_lines=$total; showing_first_500) ---"
+    head -500 "$output" || true
+    if [ "$total" -gt 500 ]; then
+      echo "[TRUNCATED] $title: total=$total, shown=500"
+    fi
+  }
+
+  grep -n '^\.method' "$FILE" > "$TMP_DIR/basepotoken_methods.txt" 2>/dev/null || true
+  print_diag_section "1) All method signatures" "$TMP_DIR/basepotoken_methods.txt"
+
+  grep -n 'const-string' "$FILE" > "$TMP_DIR/basepotoken_const_strings.txt" 2>/dev/null || true
+  print_diag_section "2) All const-string (URLs, class names, keys)" "$TMP_DIR/basepotoken_const_strings.txt"
+
+  grep -n 'invoke-' "$FILE" > "$TMP_DIR/basepotoken_invokes.txt" 2>/dev/null || true
+  print_diag_section "3) All invoke-* (calls)" "$TMP_DIR/basepotoken_invokes.txt"
+
+  grep -n '^\.field' "$FILE" > "$TMP_DIR/basepotoken_fields.txt" 2>/dev/null || true
+  print_diag_section "4) All field declarations" "$TMP_DIR/basepotoken_fields.txt"
+
+  grep -n -i 'potoken\|pot\|getpot\|boq' "$FILE" > "$TMP_DIR/basepotoken_pot_matches.txt" 2>/dev/null || true
+  print_diag_section "5) Methods with PoToken/pot/GetPot/Boq" "$TMP_DIR/basepotoken_pot_matches.txt"
+
+  grep -n -A 80 '<init>' "$FILE" | head -120 > "$TMP_DIR/basepotoken_constructor.txt" 2>/dev/null || true
+  print_diag_section "6) Constructor (<init>) full body (up to 120 lines)" "$TMP_DIR/basepotoken_constructor.txt"
+
+  grep -n -i 'getpotokenprovider\|potokenwebview\|botguard\|jnn-pa\|boqservice' "$FILE" > "$TMP_DIR/basepotoken_botguard_refs.txt" 2>/dev/null || true
+  print_diag_section "7) BotGuard/PoToken/jnn-pa/BoqService references" "$TMP_DIR/basepotoken_botguard_refs.txt"
+else
+  echo "[WARN] BaseJsPatchPoTokenWebView.smali NOT FOUND"
+fi
+echo "===== END BASEPOTOKEN ANALYSIS ====="
+
+
 
 test -s "$WORK_DIR/AndroidManifest.xml" || { echo "Fresh Apktool decode did not produce AndroidManifest.xml" >&2; exit 1; }
 test -d "$WORK_DIR/smali" || { echo "Fresh Apktool decode did not produce the primary Smali tree" >&2; exit 1; }
