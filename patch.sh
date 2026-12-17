@@ -105,6 +105,84 @@ PY
   echo "===== END TEMP DEBUG ====="
 fi
 
+echo "===== YOUTUBE BASE.JS DIAG ====="
+set +e
+
+VIDEO_ID="dQw4w9WgXcQ"
+URL="https://www.youtube.com/embed/\${VIDEO_ID}"
+PAGE_FILE="$TMP_DIR/youtube_embed_page.html"
+BASE_JS_FILE="$TMP_DIR/base_js.txt"
+
+echo "--- 1) Fetch embed page ---"
+PAGE="$(curl -A 'Mozilla/5.0' -fsSL --max-time 30 "$URL" 2>&1)"
+PAGE_STATUS=$?
+printf '%s' "$PAGE" > "$PAGE_FILE"
+echo "HTTP/curl status: $PAGE_STATUS"
+echo "Page size: \${#PAGE}"
+
+echo "--- 2) base.js URL ---"
+BASE_JS_URL="$(printf '%s' "$PAGE" | grep -oE 'https?[^" ]*base\.js[^" ]*' | head -5 | head -1)"
+echo "\${BASE_JS_URL:-[not found]}"
+
+echo "--- 3) jsUrl in player config ---"
+JS_URLS="$(printf '%s' "$PAGE" | grep -oE '"jsUrl":"[^"]*"' | head -5)"
+printf '%s\n' "\${JS_URLS:-[not found]}"
+
+if [ -z "$BASE_JS_URL" ]; then
+  JS_PATH="$(printf '%s' "$JS_URLS" | head -1 | sed -E 's/^"jsUrl":"([^"]*)".*/\1/' | sed 's#\\/#/#g; s#\\u0026#\&#g')"
+  case "$JS_PATH" in
+    https://*|http://*) BASE_JS_URL="$JS_PATH" ;;
+    /*) BASE_JS_URL="https://www.youtube.com$JS_PATH" ;;
+  esac
+fi
+
+echo "--- 4) Fetch base.js ---"
+if [ -n "$BASE_JS_URL" ]; then
+  echo "base.js URL: $BASE_JS_URL"
+  BASE_JS="$(curl -A 'Mozilla/5.0' -fsSL --max-time 60 "$BASE_JS_URL" 2>&1)"
+  BASE_JS_STATUS=$?
+  printf '%s' "$BASE_JS" > "$BASE_JS_FILE"
+  echo "HTTP/curl status: $BASE_JS_STATUS"
+  echo "base.js size: \${#BASE_JS}"
+  echo "Saved diagnostic source: $BASE_JS_FILE"
+else
+  BASE_JS=""
+  : > "$BASE_JS_FILE"
+  echo "[WARN] Could not extract base.js URL from embed page."
+fi
+
+echo "--- 5) Search pot_cms / pot_csms in base.js ---"
+if [ -s "$BASE_JS_FILE" ]; then
+  grep -oE 'pot_cms|pot_csms' "$BASE_JS_FILE" | sort | uniq -c || echo "(no matches)"
+else
+  echo "[SKIP] base.js unavailable"
+fi
+
+echo "--- 6) Search pot-related patterns ---"
+if [ -s "$BASE_JS_FILE" ]; then
+  grep -oE '[a-zA-Z_]*pot[a-zA-Z_]*' "$BASE_JS_FILE" | sort | uniq -c | head -30 || true
+else
+  echo "[SKIP] base.js unavailable"
+fi
+
+echo "--- 7) Search for dec/signature/decipher functions ---"
+if [ -s "$BASE_JS_FILE" ]; then
+  grep -oE '[a-zA-Z_]*dec[a-zA-Z_]*' "$BASE_JS_FILE" | sort | uniq -c | head -20 || true
+else
+  echo "[SKIP] base.js unavailable"
+fi
+
+echo "--- 8) Save base.js diagnostic file ---"
+if [ -s "$BASE_JS_FILE" ]; then
+  wc -c "$BASE_JS_FILE"
+  sha256sum "$BASE_JS_FILE"
+else
+  echo "[WARN] Empty base.js diagnostic file"
+fi
+echo "===== END YOUTUBE BASE.JS DIAG ====="
+set -e
+
+
 echo "===== POTOKEN DIAG ====="
 
 echo "--- 1) Search all PoToken-related files ---"
