@@ -175,6 +175,17 @@ jobs:
             grep -rn 'api\.thejeu\.com\|online-config\.thejeu\.com\|staging\.api\.snaptube\.app\|api\.snaptube\.app' "$WORK_DIR"/smali*/ 2>/dev/null | head -100
             grep -rniE 'force.?upgrade|force.?update|upgrade.?url|snaptube\.com' "$WORK_DIR"/smali*/ "$WORK_DIR"/res/ 2>/dev/null | head -120
             find "$WORK_DIR" -name '*PhoenixApplication*.smali' -o -name '*AdConfig*.smali' | head -100
+            echo "===== DEEP-LINK / SEARCH / PROVIDER CONTEXT ====="
+            grep -rn 'snaptubeapp.com/watch\|snaptubeapp.com/list\|zendesk\|utm_source=crack\|INTERNAL_URL_HOST\|INTERNAL_URL_PREFIX' "$WORK_DIR"/smali*/ 2>/dev/null | head -180
+            grep -rn 'snaptubeapp.com' "$WORK_DIR"/smali*/com/snaptube/search/ 2>/dev/null | head -120
+            echo "===== AD NETWORK / ADMOB STRING INVENTORY ====="
+            grep -rnE 'pubnative|inmobi|vungle|pangle|ca-app-pub-' "$WORK_DIR"/smali*/ "$WORK_DIR"/res/ 2>/dev/null | head -160
+            echo "===== YOUTUBE ADAPTER FACTORY / INTERFACE DIAGNOSTIC ====="
+            FACTORY=$(find "$WORK_DIR" -path '*YouTubeDataAdapterProxy$Factory.smali' | head -1)
+            if [ -n "$FACTORY" ]; then grep -n -A100 -E '^\.method public static create\(' "$FACTORY" | head -120; fi
+            find "$WORK_DIR" -name 'YouTubeDataAdapterCompat.smali' -o -name 'YouTubeDataAdapter.smali' | while read -r F; do echo "--- $F ---"; grep -nE '^\.class |^\.super |^\.implements ' "$F"; done
+            [ ! -f scripts/report-legacy-network-hosts.py ] || python3 scripts/report-legacy-network-hosts.py "$WORK_DIR" "$TMP_DIR/legacy-network-hosts.txt" || true
+            [ ! -f scripts/trace-retired-network-callers.py ] || python3 scripts/trace-retired-network-callers.py "$WORK_DIR" || true
           }
           case "$DIAG_TYPE" in
             youtube_basejs) run_youtube_basejs ;;
