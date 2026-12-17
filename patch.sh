@@ -111,36 +111,58 @@ VIDEO_ID="dQw4w9WgXcQ"
 URL="https://www.youtube.com/embed/${VIDEO_ID}"
 
 echo "--- 1) Fetch embed page ---"
-PAGE=$(curl -fsSL --max-time 30 "$URL" 2>&1 || true)
+PAGE=$(curl -fsSL --max-time 30 "$URL" 2>/dev/null || echo "")
 echo "Page size: ${#PAGE}"
 
-echo "--- 2) base.js URL ---"
-BASE_JS_URL=$(echo "$PAGE" | grep -oE 'https?://[^"]*base\.js[^"]*' | head -1)
-echo "base.js URL: $BASE_JS_URL"
-
-if [ -n "$BASE_JS_URL" ]; then
-  echo "--- 3) Fetch base.js ---"
-  BASE_JS=$(curl -fsSL --max-time 60 "$BASE_JS_URL" 2>&1 || true)
-  echo "base.js size: ${#BASE_JS}"
-
-  echo "--- 4) Search pot_cms / pot_csms ---"
-  echo "$BASE_JS" | grep -oE 'pot_cms|pot_csms' | sort | uniq -c || true
-
-  echo "--- 5) Search pot-related patterns ---"
-  echo "$BASE_JS" | grep -oE '[a-zA-Z_]*pot[a-zA-Z_]*' | sort | uniq -c | head -30 || true
-
-  echo "--- 6) Search dec/signature patterns ---"
-  echo "$BASE_JS" | grep -oE '[a-zA-Z_]*dec[a-zA-Z_]*' | sort | uniq -c | head -20 || true
-
-  echo "--- 7) Save base.js ---"
-  echo "$BASE_JS" | wc -c
-  echo "$BASE_JS" | head -c 2000
-  echo ""
-  echo "--- END base.js preview ---"
+if [ -z "$PAGE" ]; then
+  echo "Page empty — curl failed"
 else
-  echo "base.js URL not found in embed page"
-  echo "--- embed page content preview ---"
-  echo "$PAGE" | head -c 2000
+  echo "--- 2) Search base.js patterns ---"
+  printf '%s' "$PAGE" | grep -oE 'https?://[^"]*base\\.js[^"]*' 2>/dev/null | head -5 || true
+  printf '%s' "$PAGE" | grep -oE '/s/player/[^"]*base\\.js[^"]*' 2>/dev/null | head -5 || true
+  printf '%s' "$PAGE" | grep -oE '"jsUrl"\\s*:\\s*"[^"]*"' 2>/dev/null | head -5 || true
+  printf '%s' "$PAGE" | grep -oE 'https?://[^"]*/s/player/[^"]*\\.js' 2>/dev/null | head -5 || true
+
+  echo "--- 3) base.js URL extraction (any pattern) ---"
+  BASE_JS_URL=$(printf '%s' "$PAGE" | grep -oE 'https?://[^" ]*base\\.js[^" ]*' 2>/dev/null | head -1 || true)
+  if [ -z "$BASE_JS_URL" ]; then
+    BASE_JS_URL=$(printf '%s' "$PAGE" | grep -oE '/s/player/[^" ]*base\\.js[^" ]*' 2>/dev/null | head -1 || true)
+    if [ -n "$BASE_JS_URL" ]; then
+      BASE_JS_URL="https://www.youtube.com${BASE_JS_URL}"
+    fi
+  fi
+
+  echo "BASE_JS_URL: $BASE_JS_URL"
+
+  if [ -n "$BASE_JS_URL" ]; then
+    echo "--- 4) Fetch base.js ---"
+    BASE_JS=$(curl -fsSL --max-time 60 "$BASE_JS_URL" 2>/dev/null || echo "")
+    echo "base.js size: ${#BASE_JS}"
+
+    if [ -n "$BASE_JS" ]; then
+      echo "--- 5) Search pot_cms / pot_csms ---"
+      printf '%s' "$BASE_JS" | grep -oE 'pot_cms|pot_csms' 2>/dev/null | sort | uniq -c || true
+
+      echo "--- 6) Search pot-related patterns ---"
+      printf '%s' "$BASE_JS" | grep -oE '[a-zA-Z_]*pot[a-zA-Z_]*' 2>/dev/null | sort | uniq -c | head -30 || true
+
+      echo "--- 7) Search dec/signature patterns ---"
+      printf '%s' "$BASE_JS" | grep -oE '[a-zA-Z_]*dec[a-zA-Z_]*' 2>/dev/null | sort | uniq -c | head -20 || true
+
+      echo "--- 8) base.js preview (first 3000 chars) ---"
+      printf '%s' "$BASE_JS" | head -c 3000 || true
+      echo ""
+      echo "--- END base.js preview ---"
+    else
+      echo "[WARN] base.js fetch returned empty content"
+    fi
+  else
+    echo "base.js URL not found in embed page"
+    echo "--- 9) Embed page preview (first 3000 chars) ---"
+    printf '%s' "$PAGE" | head -c 3000 || true
+    echo ""
+    echo "--- END embed page preview ---"
+  fi
 fi
 
 echo "===== END YOUTUBE BASE.JS DIAG ====="
