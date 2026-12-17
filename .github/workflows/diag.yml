@@ -100,12 +100,58 @@ jobs:
                 if [ "$(wc -c < "$TMP_DIR/alt.js")" -gt 1000 ] && [ ! -s "$TMP_DIR/base.js" ]; then cp "$TMP_DIR/alt.js" "$TMP_DIR/base.js"; fi
               done
             fi
+            # Prefer the exact player script URL advertised by the embed page.
+            JS_URL=$(printf '%s' "$PAGE" | grep -oE '"jsUrl":"[^"]+"' | head -1 | sed -E 's/^"jsUrl":"//; s/"$//; s#\\/#/#g; s#\\u0026#\\&#g')
+            if [ -n "$JS_URL" ]; then
+              echo "PLAYER_JS_URL=$JS_URL"
+              BASE_URL="$JS_URL"
+              curl -sSL --max-time 60 -H "User-Agent: $CURL_UA" -H "Referer: https://www.youtube.com/" -o "$TMP_DIR/base.js" -w 'PLAYER_JS_HTTP_CODE:%{http_code} SIZE:%{size_download} TIME:%{time_total}\n' "$BASE_URL" 2>"$TMP_DIR/player-js.err"
+              echo "PLAYER_JS_EXIT=$?"; cat "$TMP_DIR/player-js.err"
+            fi
             if [ -s "$TMP_DIR/base.js" ]; then
+              echo "===== POT_CMS CONTEXT DIAG ====="
               wc -c "$TMP_DIR/base.js"
+              python3 - "$TMP_DIR/base.js" <<'PY'
+          from pathlib import Path
+          import re, sys
+          text = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+          print("BASE_JS_BYTES=", len(text.encode()))
+          for token in ("pot_cms", "pot_csms"):
+              positions = [m.start() for m in re.finditer(re.escape(token), text)]
+              print(f"--- {token}: {len(positions)} occurrence(s) ---")
+              for n, pos in enumerate(positions[:10], 1):
+                  start, end = max(0, pos - 200), min(len(text), pos + len(token) + 200)
+                  print(f"OCCURRENCE_{n}_OFFSET={pos}")
+                  print(text[start:end])
+          pattern = re.compile(r"^(?=.*pot_cms)(?=.*pot_csms).*$", re.MULTILINE)
+          print("OLD_LOOKAHEAD_REGEX_MATCH=", bool(pattern.search(text)))
+          print("OLD_LOOKAHEAD_REGEX_MATCH_COUNT=", len(list(pattern.finditer(text))))
+          print("ORDERED_EITHER_DIRECTION_MATCH_COUNT=", len(re.findall(r"pot_cms.*pot_csms|pot_csms.*pot_cms", text)))
+          print("--- _pot_dec_inline_ matches ---")
+          for m in list(re.finditer(r"_pot_dec_inline_[^,;()]{0,200}", text))[:10]:
+              print(text[max(0,m.start()-120):min(len(text),m.end()+120)])
+          print("--- pot-related identifiers ---")
+          names = sorted(set(re.findall(r"[A-Za-z_$][A-Za-z0-9_$]*pot[A-Za-z0-9_$]*", text)))
+          for name in names[:80]: print(name)
+          print("--- calls containing pot_cms ---")
+          for m in list(re.finditer(r"[A-Za-z_$][A-Za-z0-9_$]*\([^)]{0,800}pot_cms[^)]{0,800}\)", text))[:10]:
+              print(m.group(0)[:1800])
+          print("--- nearest function-like definitions before each pot_cms ---")
+          defs = list(re.finditer(r"(?:function\s*([A-Za-z_$][\w$]*)?\s*\([^)]*\)|(?:var|let|const)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:function\s*\([^)]*\)|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>))", text))
+          for pos in [m.start() for m in re.finditer("pot_cms", text)]:
+              prior = [d for d in defs if d.start() < pos]
+              if prior:
+                  d = prior[-1]
+                  print("POT_CMS_OFFSET=", pos, "NEAREST_DEF_OFFSET=", d.start(), "NAME=", d.group(1) or d.group(2) or "<anonymous>")
+                  print(text[d.start():min(len(text), d.start()+500)])
+              else: print("No preceding function-like definition found for offset", pos)
+          PY
+              echo "--- grep occurrence inventory ---"
               grep -oE 'pot_cms|pot_csms' "$TMP_DIR/base.js" | sort | uniq -c
-              grep -oE '[a-zA-Z_]{3,}pot[a-zA-Z_]{3,}' "$TMP_DIR/base.js" | sort | uniq -c | head -30
-              grep -oE '[a-zA-Z_]{3,}dec[a-zA-Z_]{3,}' "$TMP_DIR/base.js" | sort | uniq -c | head -20
-              head -c 3000 "$TMP_DIR/base.js"; echo
+              echo "--- signature/decode identifiers ---"
+              grep -oE '[a-zA-Z_$]{2,}(dec|sig|pot)[a-zA-Z_$]{2,}' "$TMP_DIR/base.js" | sort | uniq -c | head -60
+              sha256sum "$TMP_DIR/base.js"
+              echo "===== END POT_CMS CONTEXT DIAG ====="
             else echo "base.js unavailable; inspect curl status and stderr."; fi
           }
           run_potoken() {
