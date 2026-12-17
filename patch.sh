@@ -105,83 +105,140 @@ PY
   echo "===== END TEMP DEBUG ====="
 fi
 
-echo "===== YOUTUBE BASE.JS DIAG v2 ====="
+echo "===== YOUTUBE BASE.JS DIAG v3 ====="
 
 VIDEO_ID="dQw4w9WgXcQ"
-URL="https://www.youtube.com/embed/${VIDEO_ID}"
-
-echo "--- 1) Fetch embed page ---"
-PAGE=$(curl -fsSL --max-time 30 "$URL" 2>/dev/null || echo "")
-echo "Page size: ${#PAGE}"
-
-PLAYER_VERSION=""
+EMBED_URL="https://www.youtube.com/embed/${VIDEO_ID}"
+CURL_UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 BASE_JS_URL=""
 BASE_JS=""
+BASE_JS_FILE="$TMP_DIR/yt_base_js_v3.js"
 
-echo "--- 2) Extract player version from www-player.css ---"
+echo "--- 1) Fetch embed page ---"
+if PAGE=$(curl -sSL --max-time 30 "$EMBED_URL" 2>"$TMP_DIR/embed_err.txt"); then
+  EMBED_CURL_EXIT=0
+else
+  EMBED_CURL_EXIT=$?
+  PAGE=""
+fi
+printf 'Page size: %s\n' "${#PAGE}"
+echo "embed curl exit: $EMBED_CURL_EXIT"
+if [ -s "$TMP_DIR/embed_err.txt" ]; then
+  echo "embed_err.txt:"
+  sed -n '1,10p' "$TMP_DIR/embed_err.txt" || true
+else
+  echo "embed_err.txt: [empty]"
+fi
+
+echo "--- 2) Extract player version ---"
 PLAYER_CSS_PATH=$(printf '%s' "$PAGE" | grep -oE '/s/player/[a-f0-9]{8,}/www-player\.css' 2>/dev/null | head -1 || true)
 if [ -n "$PLAYER_CSS_PATH" ]; then
   PLAYER_VERSION=$(printf '%s\n' "$PLAYER_CSS_PATH" | sed -E 's#^/s/player/([a-f0-9]{8,})/www-player\.css$#\1#' || true)
+else
+  PLAYER_VERSION=""
 fi
 echo "Player CSS path: ${PLAYER_CSS_PATH:-NOT_FOUND}"
 echo "Player version: ${PLAYER_VERSION:-NOT_FOUND}"
 
-echo "--- 3) Build base.js URL ---"
+echo "--- 3) base.js URL ---"
 if [ -n "$PLAYER_VERSION" ]; then
   BASE_JS_URL="https://www.youtube.com/s/player/${PLAYER_VERSION}/base.js"
   echo "BASE_JS_URL: $BASE_JS_URL"
 else
-  echo "Player version not found — cannot construct base.js URL"
+  echo "BASE_JS_URL: NOT_AVAILABLE"
 fi
 
-echo "--- 4) Also try: player version from other sources ---"
-printf '%s' "$PAGE" | grep -oE 'player[^"]*[a-f0-9]{8,}' 2>/dev/null | head -5 || true
+echo "--- 4) Test base.js URL (multiple methods) ---"
+: > "$TMP_DIR/head_headers.txt"
+: > "$TMP_DIR/head_err.txt"
+: > "$TMP_DIR/get_err.txt"
+: > "$BASE_JS_FILE"
 
-echo "--- 5) Fetch base.js ---"
+echo "--- 4a) HEAD request ---"
 if [ -n "$BASE_JS_URL" ]; then
-  BASE_JS=$(curl -fsSL --max-time 60 "$BASE_JS_URL" 2>/dev/null || echo "")
-  echo "base.js size: ${#BASE_JS}"
-else
-  echo "base.js fetch skipped — BASE_JS_URL unavailable"
-fi
-
-echo "--- 6) Search pot_cms / pot_csms ---"
-if [ -n "$BASE_JS" ]; then
-  printf '%s' "$BASE_JS" | grep -oE 'pot_cms|pot_csms' 2>/dev/null | sort | uniq -c || true
-else
-  echo "[WARN] no base.js content to scan"
-fi
-
-echo "--- 7) Search pot patterns ---"
-if [ -n "$BASE_JS" ]; then
-  printf '%s' "$BASE_JS" | grep -oE '[a-zA-Z_]{3,}pot[a-zA-Z_]{3,}' 2>/dev/null | sort | uniq -c | head -30 || true
-else
-  echo "[WARN] no base.js content to scan"
-fi
-
-echo "--- 8) Search dec patterns ---"
-if [ -n "$BASE_JS" ]; then
-  printf '%s' "$BASE_JS" | grep -oE '[a-zA-Z_]{3,}dec[a-zA-Z_]{3,}' 2>/dev/null | sort | uniq -c | head -20 || true
-else
-  echo "[WARN] no base.js content to scan"
-fi
-
-echo "--- 9) base.js preview (first 3000 chars) ---"
-if [ -n "$BASE_JS" ]; then
-  printf '%s' "$BASE_JS" | cut -c1-3000 || true
-  echo ""
-  echo "--- END base.js preview ---"
-else
-  echo "[WARN] base.js preview unavailable"
-  if [ -n "$PAGE" ]; then
-    echo "--- Embed page preview (first 3000 chars) ---"
-    printf '%s' "$PAGE" | cut -c1-3000 || true
-    echo ""
-    echo "--- END embed page preview ---"
+  if HEAD_META=$(curl -sSIL --max-time 30 -H "User-Agent: $CURL_UA" -H "Referer: https://www.youtube.com/" -D "$TMP_DIR/head_headers.txt" -o /dev/null -w 'HTTP_CODE:%{http_code}\nSIZE:%{size_download}\nTIME:%{time_total}\n' "$BASE_JS_URL" 2>"$TMP_DIR/head_err.txt"); then
+    HEAD_EXIT=0
+  else
+    HEAD_EXIT=$?
   fi
+  printf '%s\n' "$HEAD_META"
+  echo "head exit: $HEAD_EXIT"
+  echo "HEAD response headers:"
+  sed -n '1,25p' "$TMP_DIR/head_headers.txt" || true
+  echo "head_err.txt:"
+  if [ -s "$TMP_DIR/head_err.txt" ]; then sed -n '1,10p' "$TMP_DIR/head_err.txt" || true; else echo "[empty]"; fi
+else
+  echo "HEAD skipped: player version unavailable"
 fi
 
-echo "===== END YOUTUBE BASE.JS DIAG v2 ====="
+echo "--- 4b) GET request with UA ---"
+if [ -n "$BASE_JS_URL" ]; then
+  if GET_META=$(curl -sSL --max-time 60 \
+    -H "User-Agent: $CURL_UA" \
+    -H "Referer: https://www.youtube.com/" \
+    -w 'HTTP_CODE:%{http_code}\nSIZE:%{size_download}\nTIME:%{time_total}\n' \
+    -o "$BASE_JS_FILE" "$BASE_JS_URL" 2>"$TMP_DIR/get_err.txt"); then
+    GET_EXIT=0
+  else
+    GET_EXIT=$?
+  fi
+  printf '%s\n' "$GET_META"
+  echo "get exit: $GET_EXIT"
+  echo "get_err.txt:"
+  if [ -s "$TMP_DIR/get_err.txt" ]; then sed -n '1,10p' "$TMP_DIR/get_err.txt" || true; else echo "[empty]"; fi
+  GET_SIZE=$(wc -c < "$BASE_JS_FILE" 2>/dev/null | tr -d ' ' || echo 0)
+  echo "base.js size: $GET_SIZE"
+  if [ "$GET_SIZE" -gt 1000 ]; then BASE_JS=$(cat "$BASE_JS_FILE"); fi
+else
+  echo "GET skipped: player version unavailable"
+  echo "get exit: SKIPPED"
+fi
+
+echo "--- 4c) Try alternate base.js URLs ---"
+if [ -n "$PLAYER_VERSION" ]; then
+  for alt_url in \
+    "https://www.youtube.com/s/player/${PLAYER_VERSION}/base.js" \
+    "https://www.youtube.com/s/player/${PLAYER_VERSION}/player_ias.vflset/en_US/base.js" \
+    "https://www.youtube.com/s/player/${PLAYER_VERSION}/tv-player-ias.vflset/tv-player-ias.js" \
+    "https://www.youtube.com/s/player/${PLAYER_VERSION}/tv-player-ias.vflset/base.js"; do
+    echo "--- Trying: $alt_url ---"
+    : > "$TMP_DIR/alt_base_js.tmp"
+    : > "$TMP_DIR/alt_err.txt"
+    if ALT_META=$(curl -sSL --max-time 30 -H "User-Agent: $CURL_UA" -H "Referer: https://www.youtube.com/" -o "$TMP_DIR/alt_base_js.tmp" -w 'HTTP_CODE:%{http_code}\nSIZE:%{size_download}\nTIME:%{time_total}\n' "$alt_url" 2>"$TMP_DIR/alt_err.txt"); then
+      ALT_EXIT=0
+    else
+      ALT_EXIT=$?
+    fi
+    ALT_SIZE=$(wc -c < "$TMP_DIR/alt_base_js.tmp" 2>/dev/null | tr -d ' ' || echo 0)
+    printf '%s\n' "$ALT_META"
+    echo "  CURL_EXIT=$ALT_EXIT SIZE_BYTES=$ALT_SIZE"
+    if [ "$ALT_SIZE" -gt 1000 ] && [ "${#BASE_JS}" -le 1000 ]; then
+      cp "$TMP_DIR/alt_base_js.tmp" "$BASE_JS_FILE"
+      BASE_JS=$(cat "$BASE_JS_FILE")
+      echo "  SELECTED_AS_BASE_JS=yes"
+    fi
+    if [ -s "$TMP_DIR/alt_err.txt" ]; then sed -n '1,5p' "$TMP_DIR/alt_err.txt" || true; fi
+  done
+else
+  echo "Alternate URL tests skipped: player version unavailable"
+fi
+
+echo "--- 5) If base.js content available ---"
+if [ "${#BASE_JS}" -gt 1000 ]; then
+  echo "base.js is available! Size: ${#BASE_JS}"
+  echo "--- 5a) pot_cms / pot_csms ---"
+  printf '%s' "$BASE_JS" | grep -oE 'pot_cms|pot_csms' 2>/dev/null | sort | uniq -c || true
+  echo "--- 5b) pot patterns ---"
+  printf '%s' "$BASE_JS" | grep -oE '[a-zA-Z_]{3,}pot[a-zA-Z_]{3,}' 2>/dev/null | sort | uniq -c | head -30 || true
+  echo "--- 5c) dec patterns ---"
+  printf '%s' "$BASE_JS" | grep -oE '[a-zA-Z_]{3,}dec[a-zA-Z_]{3,}' 2>/dev/null | sort | uniq -c | head -20 || true
+  echo "--- 5d) Preview ---"
+  printf '%s' "$BASE_JS" | cut -c1-3000 || true
+else
+  echo "base.js NOT available (size: ${#BASE_JS})"
+fi
+
+echo "===== END YOUTUBE BASE.JS DIAG v3 ====="
 
 
 echo "===== POTOKEN DIAG ====="
