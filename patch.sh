@@ -105,7 +105,7 @@ PY
   echo "===== END TEMP DEBUG ====="
 fi
 
-echo "===== YOUTUBE BASE.JS DIAG ====="
+echo "===== YOUTUBE BASE.JS DIAG v2 ====="
 
 VIDEO_ID="dQw4w9WgXcQ"
 URL="https://www.youtube.com/embed/${VIDEO_ID}"
@@ -114,58 +114,74 @@ echo "--- 1) Fetch embed page ---"
 PAGE=$(curl -fsSL --max-time 30 "$URL" 2>/dev/null || echo "")
 echo "Page size: ${#PAGE}"
 
-if [ -z "$PAGE" ]; then
-  echo "Page empty — curl failed"
-else
-  echo "--- 2) Search base.js patterns ---"
-  printf '%s' "$PAGE" | grep -oE 'https?://[^"]*base\\.js[^"]*' 2>/dev/null | head -5 || true
-  printf '%s' "$PAGE" | grep -oE '/s/player/[^"]*base\\.js[^"]*' 2>/dev/null | head -5 || true
-  printf '%s' "$PAGE" | grep -oE '"jsUrl"\\s*:\\s*"[^"]*"' 2>/dev/null | head -5 || true
-  printf '%s' "$PAGE" | grep -oE 'https?://[^"]*/s/player/[^"]*\\.js' 2>/dev/null | head -5 || true
+PLAYER_VERSION=""
+BASE_JS_URL=""
+BASE_JS=""
 
-  echo "--- 3) base.js URL extraction (any pattern) ---"
-  BASE_JS_URL=$(printf '%s' "$PAGE" | grep -oE 'https?://[^" ]*base\\.js[^" ]*' 2>/dev/null | head -1 || true)
-  if [ -z "$BASE_JS_URL" ]; then
-    BASE_JS_URL=$(printf '%s' "$PAGE" | grep -oE '/s/player/[^" ]*base\\.js[^" ]*' 2>/dev/null | head -1 || true)
-    if [ -n "$BASE_JS_URL" ]; then
-      BASE_JS_URL="https://www.youtube.com${BASE_JS_URL}"
-    fi
-  fi
+echo "--- 2) Extract player version from www-player.css ---"
+PLAYER_CSS_PATH=$(printf '%s' "$PAGE" | grep -oE '/s/player/[a-f0-9]{8,}/www-player\.css' 2>/dev/null | head -1 || true)
+if [ -n "$PLAYER_CSS_PATH" ]; then
+  PLAYER_VERSION=$(printf '%s\n' "$PLAYER_CSS_PATH" | sed -E 's#^/s/player/([a-f0-9]{8,})/www-player\.css$#\1#' || true)
+fi
+echo "Player CSS path: ${PLAYER_CSS_PATH:-NOT_FOUND}"
+echo "Player version: ${PLAYER_VERSION:-NOT_FOUND}"
 
+echo "--- 3) Build base.js URL ---"
+if [ -n "$PLAYER_VERSION" ]; then
+  BASE_JS_URL="https://www.youtube.com/s/player/${PLAYER_VERSION}/base.js"
   echo "BASE_JS_URL: $BASE_JS_URL"
+else
+  echo "Player version not found — cannot construct base.js URL"
+fi
 
-  if [ -n "$BASE_JS_URL" ]; then
-    echo "--- 4) Fetch base.js ---"
-    BASE_JS=$(curl -fsSL --max-time 60 "$BASE_JS_URL" 2>/dev/null || echo "")
-    echo "base.js size: ${#BASE_JS}"
+echo "--- 4) Also try: player version from other sources ---"
+printf '%s' "$PAGE" | grep -oE 'player[^"]*[a-f0-9]{8,}' 2>/dev/null | head -5 || true
 
-    if [ -n "$BASE_JS" ]; then
-      echo "--- 5) Search pot_cms / pot_csms ---"
-      printf '%s' "$BASE_JS" | grep -oE 'pot_cms|pot_csms' 2>/dev/null | sort | uniq -c || true
+echo "--- 5) Fetch base.js ---"
+if [ -n "$BASE_JS_URL" ]; then
+  BASE_JS=$(curl -fsSL --max-time 60 "$BASE_JS_URL" 2>/dev/null || echo "")
+  echo "base.js size: ${#BASE_JS}"
+else
+  echo "base.js fetch skipped — BASE_JS_URL unavailable"
+fi
 
-      echo "--- 6) Search pot-related patterns ---"
-      printf '%s' "$BASE_JS" | grep -oE '[a-zA-Z_]*pot[a-zA-Z_]*' 2>/dev/null | sort | uniq -c | head -30 || true
+echo "--- 6) Search pot_cms / pot_csms ---"
+if [ -n "$BASE_JS" ]; then
+  printf '%s' "$BASE_JS" | grep -oE 'pot_cms|pot_csms' 2>/dev/null | sort | uniq -c || true
+else
+  echo "[WARN] no base.js content to scan"
+fi
 
-      echo "--- 7) Search dec/signature patterns ---"
-      printf '%s' "$BASE_JS" | grep -oE '[a-zA-Z_]*dec[a-zA-Z_]*' 2>/dev/null | sort | uniq -c | head -20 || true
+echo "--- 7) Search pot patterns ---"
+if [ -n "$BASE_JS" ]; then
+  printf '%s' "$BASE_JS" | grep -oE '[a-zA-Z_]{3,}pot[a-zA-Z_]{3,}' 2>/dev/null | sort | uniq -c | head -30 || true
+else
+  echo "[WARN] no base.js content to scan"
+fi
 
-      echo "--- 8) base.js preview (first 3000 chars) ---"
-      printf '%s' "$BASE_JS" | head -c 3000 || true
-      echo ""
-      echo "--- END base.js preview ---"
-    else
-      echo "[WARN] base.js fetch returned empty content"
-    fi
-  else
-    echo "base.js URL not found in embed page"
-    echo "--- 9) Embed page preview (first 3000 chars) ---"
-    printf '%s' "$PAGE" | head -c 3000 || true
+echo "--- 8) Search dec patterns ---"
+if [ -n "$BASE_JS" ]; then
+  printf '%s' "$BASE_JS" | grep -oE '[a-zA-Z_]{3,}dec[a-zA-Z_]{3,}' 2>/dev/null | sort | uniq -c | head -20 || true
+else
+  echo "[WARN] no base.js content to scan"
+fi
+
+echo "--- 9) base.js preview (first 3000 chars) ---"
+if [ -n "$BASE_JS" ]; then
+  printf '%s' "$BASE_JS" | cut -c1-3000 || true
+  echo ""
+  echo "--- END base.js preview ---"
+else
+  echo "[WARN] base.js preview unavailable"
+  if [ -n "$PAGE" ]; then
+    echo "--- Embed page preview (first 3000 chars) ---"
+    printf '%s' "$PAGE" | cut -c1-3000 || true
     echo ""
     echo "--- END embed page preview ---"
   fi
 fi
 
-echo "===== END YOUTUBE BASE.JS DIAG ====="
+echo "===== END YOUTUBE BASE.JS DIAG v2 ====="
 
 
 echo "===== POTOKEN DIAG ====="
