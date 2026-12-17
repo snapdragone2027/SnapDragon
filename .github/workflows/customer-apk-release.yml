@@ -2,6 +2,16 @@ name: SnapDragon Customer APK Signed Release
 # [publish] release trigger: build, verify, sign, and publish the customer APK.
 
 on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Select the operation to run
+        required: true
+        type: choice
+        default: release
+        options:
+          - release
+
 permissions:
   contents: write
 
