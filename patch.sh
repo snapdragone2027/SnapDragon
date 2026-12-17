@@ -212,22 +212,31 @@ else
 fi
 echo "===== END BASEPOTOKEN ANALYSIS ====="
 
-echo "===== POTOKEN WEBVIEW B CLASS ====="
+echo "===== BASEPOTOKEN B METHODS ====="
 
-FILE=$(find "$WORK_DIR" -path '*BaseJsPatchPoTokenWebView\$b.smali' 2>/dev/null | head -1)
+FILE=$(find "$WORK_DIR" -path '*BaseJsPatchPoTokenWebView$b.smali' 2>/dev/null | head -1)
 if [ -n "$FILE" ]; then
-  echo "FILE: $FILE"
-  echo "LINES: $(wc -l < "$FILE")"
-  echo "--- Methods ---"
-  grep -n '^\.method' "$FILE"
-  echo "--- Const strings ---"
-  grep -n 'const-string' "$FILE"
-  echo "--- All invoke-* ---"
-  grep -n 'invoke-' "$FILE" | head -100
+  echo "--- h() [269-528] ---"
+  sed -n '269,528p' "$FILE"
+  echo "--- i() [529-806] ---"
+  sed -n '529,806p' "$FILE"
+  echo "--- j() [807-886] ---"
+  sed -n '807,886p' "$FILE"
 else
-  echo "WARNING: BaseJsPatchPoTokenWebView\$b.smali not found"
+  echo "[WARN] BaseJsPatchPoTokenWebView$b.smali not found"
 fi
-echo "===== END ====="
+
+MAIN=$(find "$WORK_DIR" -path '*BaseJsPatchPoTokenWebView.smali' 2>/dev/null | head -1)
+if [ -n "$MAIN" ]; then
+  echo "--- l() [661-672] ---"
+  sed -n '661,672p' "$MAIN"
+  echo "--- s0() [1387-1601] ---"
+  sed -n '1387,1601p' "$MAIN"
+else
+  echo "[WARN] BaseJsPatchPoTokenWebView.smali not found"
+fi
+
+echo "===== END BASEPOTOKEN B METHODS ====="
 
 echo "===== POTOKEN MAIN WEBVIEW CLASS ====="
 
