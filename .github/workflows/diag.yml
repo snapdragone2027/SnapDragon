@@ -111,6 +111,30 @@ jobs:
               grep -oE '[a-zA-Z_]{3,}pot[a-zA-Z_]{3,}' "$TMP_DIR/base.js" | sort | uniq -c | head -30
               grep -oE '[a-zA-Z_]{3,}dec[a-zA-Z_]{3,}' "$TMP_DIR/base.js" | sort | uniq -c | head -20
               head -c 3000 "$TMP_DIR/base.js"; echo
+            echo "===== BASE.JS CONTENT DIAG ====="
+
+            if [ -s "$TMP_DIR/base.js" ]; then
+              echo "--- 1) File size ---"
+              wc -c "$TMP_DIR/base.js"
+              echo "--- 2) First 1500 chars ---"
+              head -c 1500 "$TMP_DIR/base.js"
+              echo ""
+              echo "--- END first 1500 ---"
+              echo "--- 3) Content-Type ---"
+              file "$TMP_DIR/base.js"
+              echo "--- 4) HTTP headers from last curl ---"
+              cat "$TMP_DIR/head.headers" 2>/dev/null | head -30 || true
+              echo "--- 5) curl stderr from get ---"
+              cat "$TMP_DIR/get.err" 2>/dev/null | head -20 || true
+              echo "--- 6) curl stderr from player-js ---"
+              cat "$TMP_DIR/player-js.err" 2>/dev/null | head -20 || true
+              echo "--- 7) curl stderr from alt ---"
+              cat "$TMP_DIR/alt.err" 2>/dev/null | head -20 || true
+              echo "--- 8) Consent / captcha / error detection ---"
+              grep -iE 'consent|captcha|sign in|unusual traffic|before you continue|error|sorry' "$TMP_DIR/base.js" | head -10 || true
+            fi
+            echo "===== END ====="
+
             else echo "base.js unavailable; inspect curl status and stderr."; fi
           }
           run_potoken() {
