@@ -202,7 +202,7 @@ jobs:
             for VERSION in "$PLAYER_VERSION" "$PLAYER_VERSION_FROM_JSURL"; do
               if [ -n "$VERSION" ]; then
                 echo "--- Trying version: $VERSION ---"
-                for URL in "https://www.youtube.com/s/player/\${VERSION}/base.js" "https://www.youtube.com/s/player/\${VERSION}/player_ias.vflset/en_US/base.js"; do
+                for URL in "https://www.youtube.com/s/player/${VERSION}/base.js" "https://www.youtube.com/s/player/${VERSION}/player_ias.vflset/en_US/base.js"; do
                   echo "URL: $URL"
                   curl -sSIL --max-time 15 -H "User-Agent: Mozilla/5.0" -o /dev/null -w "HTTP:%{http_code} SIZE:%{size_download}\n" "$URL" 2>&1 || true
                 done
