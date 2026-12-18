@@ -181,6 +181,34 @@ jobs:
               echo "===== END ====="
 
               echo "===== END POT_CMS CONTEXT DIAG ====="
+            echo "===== URL DIAG ====="
+
+            echo "--- 1) All base.js URLs in embed ---"
+            printf '%s' "$PAGE" | grep -oE 'https?://[^"]*base\\.js[^"]*' | head -10 || true
+            printf '%s' "$PAGE" | grep -oE '/s/player/[a-f0-9]+/[^"]*\\.js' | head -10 || true
+
+            echo "--- 2) jsUrl raw ---"
+            printf '%s' "$PAGE" | grep -oE '"jsUrl":"[^"]+"' | head -5 || true
+
+            echo "--- 3) www-player.css ---"
+            printf '%s' "$PAGE" | grep -oE '/s/player/[a-f0-9]+/www-player\\.css' | head -5 || true
+
+            echo "--- 4) Extract version from jsUrl ---"
+            PLAYER_VERSION_FROM_JSURL=$(printf '%s' "$PAGE" | grep -oE '"jsUrl":"[^"]+"' | head -1 | grep -oE '[a-f0-9]{8,}' | head -1 || true)
+            echo "PLAYER_VERSION_FROM_JSURL=$PLAYER_VERSION_FROM_JSURL"
+
+            echo "--- 5) Try both versions ---"
+            for VERSION in "$PLAYER_VERSION" "$PLAYER_VERSION_FROM_JSURL"; do
+              if [ -n "$VERSION" ]; then
+                echo "--- Trying version: $VERSION ---"
+                for URL in "https://www.youtube.com/s/player/${VERSION}/base.js" "https://www.youtube.com/s/player/${VERSION}/player_ias.vflset/en_US/base.js"; do
+                  echo "URL: $URL"
+                  curl -sSIL --max-time 15 -H "User-Agent: Mozilla/5.0" -o /dev/null -w "HTTP:%{http_code} SIZE:%{size_download}\\n" "$URL" 2>&1 || true
+                done
+              fi
+            done
+
+            echo "===== END URL DIAG ====="
             else echo "base.js unavailable; inspect curl status and stderr."; fi
           }
           run_potoken() {
