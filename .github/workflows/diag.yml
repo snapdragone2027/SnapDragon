@@ -122,35 +122,73 @@ jobs:
               echo "PLAYER_JS_EXIT=$?"; cat "$TMP_DIR/player-js.err"
             fi
             if [ -s "$TMP_DIR/base.js" ]; then
+              echo "===== POT_CMS CONTEXT DIAG ====="
               wc -c "$TMP_DIR/base.js"
+              python3 - "$TMP_DIR/base.js" <<'PY'
+          from pathlib import Path
+          import re, sys
+          text = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+          print("BASE_JS_BYTES=", len(text.encode()))
+          for token in ("pot_cms", "pot_csms"):
+              positions = [m.start() for m in re.finditer(re.escape(token), text)]
+              print(f"--- {token}: {len(positions)} occurrence(s) ---")
+              for n, pos in enumerate(positions[:10], 1):
+                  start, end = max(0, pos - 200), min(len(text), pos + len(token) + 200)
+                  print(f"OCCURRENCE_{n}_OFFSET={pos}")
+                  print(text[start:end])
+          pattern = re.compile(r"^(?=.*pot_cms)(?=.*pot_csms).*$", re.MULTILINE)
+          print("OLD_LOOKAHEAD_REGEX_MATCH=", bool(pattern.search(text)))
+          print("OLD_LOOKAHEAD_REGEX_MATCH_COUNT=", len(list(pattern.finditer(text))))
+          print("ORDERED_EITHER_DIRECTION_MATCH_COUNT=", len(re.findall(r"pot_cms.*pot_csms|pot_csms.*pot_cms", text)))
+          print("--- _pot_dec_inline_ matches ---")
+          for m in list(re.finditer(r"_pot_dec_inline_[^,;()]{0,200}", text))[:10]:
+              print(text[max(0,m.start()-120):min(len(text),m.end()+120)])
+          print("--- pot-related identifiers ---")
+          names = sorted(set(re.findall(r"[A-Za-z_$][A-Za-z0-9_$]*pot[A-Za-z0-9_$]*", text)))
+          for name in names[:80]: print(name)
+          print("--- calls containing pot_cms ---")
+          for m in list(re.finditer(r"[A-Za-z_$][A-Za-z0-9_$]*\([^)]{0,800}pot_cms[^)]{0,800}\)", text))[:10]:
+              print(m.group(0)[:1800])
+          print("--- nearest function-like definitions before each pot_cms ---")
+          defs = list(re.finditer(r"(?:function\s*([A-Za-z_$][\w$]*)?\s*\([^)]*\)|(?:var|let|const)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:function\s*\([^)]*\)|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>))", text))
+          for pos in [m.start() for m in re.finditer("pot_cms", text)]:
+              prior = [d for d in defs if d.start() < pos]
+              if prior:
+                  d = prior[-1]
+                  print("POT_CMS_OFFSET=", pos, "NEAREST_DEF_OFFSET=", d.start(), "NAME=", d.group(1) or d.group(2) or "<anonymous>")
+                  print(text[d.start():min(len(text), d.start()+500)])
+              else: print("No preceding function-like definition found for offset", pos)
+          PY
+              echo "--- grep occurrence inventory ---"
               grep -oE 'pot_cms|pot_csms' "$TMP_DIR/base.js" | sort | uniq -c
-              grep -oE '[a-zA-Z_]{3,}pot[a-zA-Z_]{3,}' "$TMP_DIR/base.js" | sort | uniq -c | head -30
-              grep -oE '[a-zA-Z_]{3,}dec[a-zA-Z_]{3,}' "$TMP_DIR/base.js" | sort | uniq -c | head -20
-              head -c 3000 "$TMP_DIR/base.js"; echo
-            echo "===== BASE.JS CONTENT DIAG ====="
+              echo "--- signature/decode identifiers ---"
+              grep -oE '[a-zA-Z_$]{2,}(dec|sig|pot)[a-zA-Z_$]{2,}' "$TMP_DIR/base.js" | sort | uniq -c | head -60
+              sha256sum "$TMP_DIR/base.js"
+              echo "===== BASE.JS CONTENT DIAG ====="
 
-            if [ -s "$TMP_DIR/base.js" ]; then
-              echo "--- 1) File size ---"
-              wc -c "$TMP_DIR/base.js"
-              echo "--- 2) First 1500 chars ---"
-              head -c 1500 "$TMP_DIR/base.js"
-              echo ""
-              echo "--- END first 1500 ---"
-              echo "--- 3) Content-Type ---"
-              file "$TMP_DIR/base.js"
-              echo "--- 4) HTTP headers from last curl ---"
-              cat "$TMP_DIR/head.headers" 2>/dev/null | head -30 || true
-              echo "--- 5) curl stderr from get ---"
-              cat "$TMP_DIR/get.err" 2>/dev/null | head -20 || true
-              echo "--- 6) curl stderr from player-js ---"
-              cat "$TMP_DIR/player-js.err" 2>/dev/null | head -20 || true
-              echo "--- 7) curl stderr from alt ---"
-              cat "$TMP_DIR/alt.err" 2>/dev/null | head -20 || true
-              echo "--- 8) Consent / captcha / error detection ---"
-              grep -iE 'consent|captcha|sign in|unusual traffic|before you continue|error|sorry' "$TMP_DIR/base.js" | head -10 || true
-            fi
-            echo "===== END ====="
+              if [ -s "$TMP_DIR/base.js" ]; then
+                echo "--- 1) File size ---"
+                wc -c "$TMP_DIR/base.js"
+                echo "--- 2) First 1500 chars ---"
+                head -c 1500 "$TMP_DIR/base.js"
+                echo ""
+                echo "--- END first 1500 ---"
+                echo "--- 3) Content-Type ---"
+                file "$TMP_DIR/base.js"
+                echo "--- 4) HTTP headers from last curl ---"
+                cat "$TMP_DIR/head.headers" 2>/dev/null | head -30 || true
+                echo "--- 5) curl stderr from get ---"
+                cat "$TMP_DIR/get.err" 2>/dev/null | head -20 || true
+                echo "--- 6) curl stderr from player-js ---"
+                cat "$TMP_DIR/player-js.err" 2>/dev/null | head -20 || true
+                echo "--- 7) curl stderr from alt ---"
+                cat "$TMP_DIR/alt.err" 2>/dev/null | head -20 || true
+                echo "--- 8) Consent / captcha / error detection ---"
+                grep -iE 'consent|captcha|sign in|unusual traffic|before you continue|error|sorry' "$TMP_DIR/base.js" | head -10 || true
+              fi
+              echo "===== END ====="
 
+              echo "===== END POT_CMS CONTEXT DIAG ====="
             else echo "base.js unavailable; inspect curl status and stderr."; fi
             echo "===== URL DIAG ====="
 
@@ -195,6 +233,55 @@ jobs:
               echo "===== $F ====="; wc -l "$F"; grep -n '^\.method\|^\.field\|const-string\|invoke-' "$F" | head -600
             done
             grep -rn 'youtube\.com\|youtubei\|youtu\.be\|googleapis\|jnn-pa\|/youtubei/\|googlevideo' "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ 2>/dev/null | head -80
+            echo "===== NATIVE LIBRARIES DIAG ====="
+            echo "--- 1) Search .so for jnn-pa / GetPot / BoqService ---"
+            while IFS= read -r SO; do
+              [ -n "$SO" ] || continue
+              echo "=== $SO ==="
+              strings "$SO" 2>/dev/null | grep -iE 'jnn-pa|GetPot|BoqService|youtube\\.com/api/jnn|GenerateIT|/Create' | head -30 || true
+            done < <(find "$WORK_DIR" -type f -name '*.so' -print | sort)
+            echo "--- 2) Search smali for jnn-pa / GetPot / BoqService ---"
+            grep -rnE 'jnn-pa|GetPot|BoqService|youtube\\.com/api/jnn' "$WORK_DIR"/smali*/ 2>/dev/null | head -100 || true
+
+            echo "===== BASE JS PATCH INNER CLASS FULL i() DIAG ====="
+            INNER=$(find "$WORK_DIR" -type f -name 'BaseJsPatchPoTokenWebView$b.smali' | head -1)
+            if [ -n "$INNER" ]; then
+              echo "FILE: $INNER"
+              echo "LINES: $(wc -l < "$INNER")"
+              python3 - "$INNER" <<'PY'
+          from pathlib import Path
+          import sys
+          lines=Path(sys.argv[1]).read_text(encoding="utf-8",errors="replace").splitlines()
+          starts=[i for i,line in enumerate(lines) if line.startswith(".method ")]
+          found=False
+          for start in starts:
+              end=next((j for j in range(start+1,len(lines)) if lines[j].strip()==".end method"),None)
+              if end is None: continue
+              header=lines[start]
+              if " i(" in header or header.startswith(".method") and "i(Ljava/lang/String;)" in header:
+                  print(f"===== COMPLETE i() METHOD L{start+1}-L{end+1} =====")
+                  print("\n".join(lines[start:end+1]))
+                  print("===== END COMPLETE i() METHOD =====")
+                  found=True
+          if not found:
+              print("METHOD_I_NOT_FOUND; all method signatures:")
+              for i in starts: print(f"{i+1}: {lines[i]}")
+          PY
+            else
+              echo "BaseJsPatchPoTokenWebView$b.smali NOT FOUND"
+            fi
+
+            echo "===== POTOKENWEBVIEW FULL CLASS DIAG ====="
+            while IFS= read -r F; do
+              [ -n "$F" ] || continue
+              echo "===== FILE: $F ====="
+              echo "LINES: $(wc -l < "$F")"
+              cat "$F"
+              echo "===== END FILE: $F ====="
+              echo "--- CREATE / GENERATEIT CALL SITES WITH CONTEXT ---"
+              grep -n -B15 -A100 -E 'jnn/v1/Create|jnn/v1/GenerateIT|GenerateIT|GetPot|BoqService' "$F" | head -1200 || true
+            done < <(find "$WORK_DIR" -type f -name 'PoTokenWebView.smali' -print | sort)
+            echo "===== END NATIVE / POTOKEN CLASS DIAG ====="
           }
           run_clientconfig() {
             echo "===== CLIENTCONFIG DIAG ====="
