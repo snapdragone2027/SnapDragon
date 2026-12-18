@@ -23,8 +23,11 @@ jobs:
     timeout-minutes: 45
     env:
       WORK_DIR: apk_work
-      TMP_DIR: ${{ runner.temp }}/snapdragon-diag
     steps:
+      - name: Initialize TMP_DIR
+        run: |
+          echo "TMP_DIR=$RUNNER_TEMP/snapdragon-diag" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/snapdragon-diag"
       - name: Checkout SnapDragon diagnostic scripts
         uses: actions/checkout@v4
       - name: Set up Java 17
