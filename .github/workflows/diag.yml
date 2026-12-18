@@ -233,6 +233,55 @@ jobs:
               echo "===== $F ====="; wc -l "$F"; grep -n '^\.method\|^\.field\|const-string\|invoke-' "$F" | head -600
             done
             grep -rn 'youtube\.com\|youtubei\|youtu\.be\|googleapis\|jnn-pa\|/youtubei/\|googlevideo' "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ 2>/dev/null | head -80
+            echo "===== NATIVE LIBRARIES DIAG ====="
+            echo "--- 1) Search .so for jnn-pa / GetPot / BoqService ---"
+            while IFS= read -r SO; do
+              [ -n "$SO" ] || continue
+              echo "=== $SO ==="
+              strings "$SO" 2>/dev/null | grep -iE 'jnn-pa|GetPot|BoqService|youtube\\.com/api/jnn|GenerateIT|/Create' | head -30 || true
+            done < <(find "$WORK_DIR" -type f -name '*.so' -print | sort)
+            echo "--- 2) Search smali for jnn-pa / GetPot / BoqService ---"
+            grep -rnE 'jnn-pa|GetPot|BoqService|youtube\\.com/api/jnn' "$WORK_DIR"/smali*/ 2>/dev/null | head -100 || true
+
+            echo "===== BASE JS PATCH INNER CLASS FULL i() DIAG ====="
+            INNER=$(find "$WORK_DIR" -type f -name 'BaseJsPatchPoTokenWebView$b.smali' | head -1)
+            if [ -n "$INNER" ]; then
+              echo "FILE: $INNER"
+              echo "LINES: $(wc -l < "$INNER")"
+              python3 - "$INNER" <<'PY'
+          from pathlib import Path
+          import sys
+          lines=Path(sys.argv[1]).read_text(encoding="utf-8",errors="replace").splitlines()
+          starts=[i for i,line in enumerate(lines) if line.startswith(".method ")]
+          found=False
+          for start in starts:
+              end=next((j for j in range(start+1,len(lines)) if lines[j].strip()==".end method"),None)
+              if end is None: continue
+              header=lines[start]
+              if " i(" in header or header.startswith(".method") and "i(Ljava/lang/String;)" in header:
+                  print(f"===== COMPLETE i() METHOD L{start+1}-L{end+1} =====")
+                  print("\n".join(lines[start:end+1]))
+                  print("===== END COMPLETE i() METHOD =====")
+                  found=True
+          if not found:
+              print("METHOD_I_NOT_FOUND; all method signatures:")
+              for i in starts: print(f"{i+1}: {lines[i]}")
+          PY
+            else
+              echo "BaseJsPatchPoTokenWebView$b.smali NOT FOUND"
+            fi
+
+            echo "===== POTOKENWEBVIEW FULL CLASS DIAG ====="
+            while IFS= read -r F; do
+              [ -n "$F" ] || continue
+              echo "===== FILE: $F ====="
+              echo "LINES: $(wc -l < "$F")"
+              cat "$F"
+              echo "===== END FILE: $F ====="
+              echo "--- CREATE / GENERATEIT CALL SITES WITH CONTEXT ---"
+              grep -n -B15 -A100 -E 'jnn/v1/Create|jnn/v1/GenerateIT|GenerateIT|GetPot|BoqService' "$F" | head -1200 || true
+            done < <(find "$WORK_DIR" -type f -name 'PoTokenWebView.smali' -print | sort)
+            echo "===== END NATIVE / POTOKEN CLASS DIAG ====="
           }
           run_clientconfig() {
             echo "===== CLIENTCONFIG DIAG ====="
