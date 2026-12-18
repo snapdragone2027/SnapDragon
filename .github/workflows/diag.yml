@@ -37,9 +37,11 @@ jobs:
           java-version: '17'
       - name: Install Android build tools 35 and platform 35
         run: |
-          set -euo pipefail
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          # قبول التراخيص — بـ set +e عشان SIGPIPE من yes
+          set +e
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1
+          set -e
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0" "platforms;android-35"
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
       - name: Install Apktool 3.0.3 and diagnostic dependencies
