@@ -401,6 +401,39 @@ jobs:
               echo "PoTokenWebView.smali NOT FOUND"
             fi
             echo "===== END POTOKENWEBVIEW COMPLETE INVENTORY ====="
+            echo "===== POTOKENWEBVIEW METHODS FULL ====="
+            FILE=$(find "$WORK_DIR" -type f -name 'PoTokenWebView.smali' | head -1)
+            if [ -n "$FILE" ]; then
+              echo "FILE: $FILE"
+              echo "LINES: $(wc -l < "$FILE")"
+              python3 - "$FILE" <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path(sys.argv[1])
+          lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+          targets = ("t0(", "v0(", "downloadAndRunBotguard", "onRunBotguardResult", "onObtainPoTokenResult")
+          for target in targets:
+              print(f"--- {target} full ---")
+              matches = [i for i, line in enumerate(lines) if line.startswith(".method") and target in line]
+              if not matches:
+                  print(f"METHOD_NOT_FOUND: {target}")
+                  continue
+              for start in matches:
+                  end = next((j for j in range(start + 1, len(lines)) if lines[j].strip() == ".end method"), None)
+                  if end is None:
+                      print(f"METHOD_END_NOT_FOUND: {target} at line {start + 1}")
+                      continue
+                  print(f"Lines {start + 1} to {end + 1}")
+                  print("\\n".join(lines[start:end + 1]))
+          print("--- All const-string in PoTokenWebView ---")
+          for i, line in enumerate(lines, 1):
+              if "const-string" in line:
+                  print(f"{i}: {line}")
+          PY
+            else
+              echo "PoTokenWebView.smali NOT FOUND"
+            fi
+            echo "===== END POTOKENWEBVIEW METHODS FULL ====="
             echo "===== END NATIVE / POTOKEN CLASS DIAG ====="
           }
           run_clientconfig() {
