@@ -105,6 +105,22 @@ jobs:
                 if [ "$(wc -c < "$TMP_DIR/alt.js")" -gt 1000 ] && [ ! -s "$TMP_DIR/base.js" ]; then cp "$TMP_DIR/alt.js" "$TMP_DIR/base.js"; fi
               done
             fi
+            # Resolve the exact player script URL advertised by the embed page.
+            JS_URL=$(printf '%s' "$PAGE" | grep -oE '"jsUrl":"[^"]+"' | head -1 | sed -E 's/^"jsUrl":"//; s/"$//; s#\\/#/#g; s#\\u0026#\\&#g')
+            case "$JS_URL" in
+              /s/*) JS_URL="https://www.youtube.com$JS_URL" ;;
+              //*) JS_URL="https:$JS_URL" ;;
+            esac
+            echo "PLAYER_JS_URL=$JS_URL"
+            if [ -n "$JS_URL" ]; then
+              curl -sSL --max-time 60 \
+                -H "User-Agent: $CURL_UA" \
+                -H "Referer: https://www.youtube.com/" \
+                -o "$TMP_DIR/base.js" \
+                -w 'PLAYER_JS_HTTP_CODE:%{http_code} SIZE:%{size_download} TIME:%{time_total}\n' \
+                "$JS_URL" 2>"$TMP_DIR/player-js.err"
+              echo "PLAYER_JS_EXIT=$?"; cat "$TMP_DIR/player-js.err"
+            fi
             if [ -s "$TMP_DIR/base.js" ]; then
               wc -c "$TMP_DIR/base.js"
               grep -oE 'pot_cms|pot_csms' "$TMP_DIR/base.js" | sort | uniq -c
