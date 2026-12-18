@@ -281,6 +281,126 @@ jobs:
               echo "--- CREATE / GENERATEIT CALL SITES WITH CONTEXT ---"
               grep -n -B15 -A100 -E 'jnn/v1/Create|jnn/v1/GenerateIT|GenerateIT|GetPot|BoqService' "$F" | head -1200 || true
             done < <(find "$WORK_DIR" -type f -name 'PoTokenWebView.smali' -print | sort)
+            echo "===== L() AND H() FULL ====="
+            MAIN=$(find "$WORK_DIR" -type f -name 'BaseJsPatchPoTokenWebView.smali' | head -1)
+            if [ -n "$MAIN" ]; then
+              echo "MAIN_FILE=$MAIN"
+              echo "--- l() full method (regex getter) ---"
+              python3 - "$MAIN" <<'PY'
+          from pathlib import Path
+          import sys
+          lines=Path(sys.argv[1]).read_text(encoding="utf-8",errors="replace").splitlines()
+          found=False
+          for i,line in enumerate(lines):
+              if line.startswith(".method") and " l()" in line:
+                  end=next((j for j in range(i+1,len(lines)) if lines[j].strip()==".end method"),None)
+                  if end is not None:
+                      print(f"METHOD_L_LINES={i+1}-{end+1}")
+                      print("\n".join(lines[i:end+1]))
+                      found=True
+          if not found:
+              print("METHOD_L_NOT_FOUND")
+              for i,line in enumerate(lines):
+                  if line.startswith(".method") and (" l(" in line or "l()" in line): print(f"{i+1}: {line}")
+          PY
+              echo "--- k field initialization in <clinit> ---"
+              grep -n -B2 -A5 -F -- '->k:' "$MAIN" | head -80 || true
+              echo "--- all field k occurrences ---"
+              grep -n -- '->k:' "$MAIN" | head -40 || true
+            else
+              echo "BaseJsPatchPoTokenWebView.smali NOT FOUND"
+            fi
+
+            B=$(find "$WORK_DIR" -type f -name 'BaseJsPatchPoTokenWebView$b.smali' | head -1)
+            if [ -n "$B" ]; then
+              echo "INNER_FILE=$B"
+              echo "--- h() full method (wrapper builder) ---"
+              python3 - "$B" <<'PY'
+          from pathlib import Path
+          import sys
+          lines=Path(sys.argv[1]).read_text(encoding="utf-8",errors="replace").splitlines()
+          found=False
+          for i,line in enumerate(lines):
+              if line.startswith(".method") and " h(" in line:
+                  end=next((j for j in range(i+1,len(lines)) if lines[j].strip()==".end method"),None)
+                  if end is not None:
+                      print(f"METHOD_H_LINES={i+1}-{end+1}")
+                      print("\n".join(lines[i:end+1]))
+                      found=True
+          if not found:
+              print("METHOD_H_NOT_FOUND")
+              for i,line in enumerate(lines):
+                  if line.startswith(".method") and "h(" in line: print(f"{i+1}: {line}")
+          PY
+            else
+              echo "BaseJsPatchPoTokenWebView$b.smali NOT FOUND"
+            fi
+
+            echo "===== L() REGEX VS CURRENT YOUTUBE BASE.JS COMPARISON ====="
+            VIDEO_ID="dQw4w9WgXcQ"
+            UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            PAGE=$(curl -fsSL --max-time 30 -A "$UA" "https://www.youtube.com/embed/$VIDEO_ID" 2>"$TMP_DIR/potoken-embed.err")
+            JS_URL=$(printf '%s' "$PAGE" | grep -oE '"jsUrl":"[^"]+"' | head -1 | sed -E 's/^"jsUrl":"//; s/"$//; s#\\/#/#g; s#\\u0026#\\&#g')
+            case "$JS_URL" in /s/*) JS_URL="https://www.youtube.com$JS_URL";; //*) JS_URL="https:$JS_URL";; esac
+            echo "CURRENT_PLAYER_JS_URL=$JS_URL"
+            if [ -n "$JS_URL" ] && curl -fsSL --max-time 60 -A "$UA" -H 'Referer: https://www.youtube.com/' "$JS_URL" -o "$TMP_DIR/potoken-current-base.js"; then
+              echo "CURRENT_BASE_JS_BYTES=$(wc -c < "$TMP_DIR/potoken-current-base.js")"
+              sha256sum "$TMP_DIR/potoken-current-base.js"
+              python3 - "$MAIN" "$TMP_DIR/potoken-current-base.js" <<'PY'
+          from pathlib import Path
+          import re,sys
+          smali=Path(sys.argv[1]).read_text(encoding="utf-8",errors="replace") if sys.argv[1] and Path(sys.argv[1]).exists() else ""
+          js=Path(sys.argv[2]).read_text(encoding="utf-8",errors="replace")
+          # Report regex-like const-string values from l(); the full method above remains the authoritative raw smali.
+          method=""
+          lines=smali.splitlines()
+          for i,line in enumerate(lines):
+              if line.startswith(".method") and " l()" in line:
+                  end=next((j for j in range(i+1,len(lines)) if lines[j].strip()==".end method"),None)
+                  if end is not None: method="\n".join(lines[i:end+1])
+                  break
+          values=re.findall(r'const-string(?:/jumbo)?\s+v\d+,\s+"((?:\\.|[^"])*)"',method)
+          print("L_METHOD_CONST_STRING_COUNT=",len(values))
+          for n,raw in enumerate(values,1):
+              value=raw.replace(r'\"','"').replace(r'\\','\\')
+              print(f"REGEX_CANDIDATE_{n}={value}")
+              try:
+                  matches=list(re.finditer(value,js))
+                  print(f"REGEX_CANDIDATE_{n}_MATCH_COUNT={len(matches)}")
+                  for m in matches[:3]:
+                      print(f"REGEX_CANDIDATE_{n}_MATCH_{m.start()}={js[max(0,m.start()-100):min(len(js),m.end()+180)]}")
+              except re.error as exc:
+                  print(f"REGEX_CANDIDATE_{n}_PYTHON_REGEX_ERROR={exc}")
+          print("BASE_JS_POT_CMS_COUNT=",len(re.findall("pot_cms",js)))
+          print("BASE_JS_POT_CSMS_COUNT=",len(re.findall("pot_csms",js)))
+          PY
+            else
+              echo "CURRENT_BASE_JS_FETCH_FAILED"
+              cat "$TMP_DIR/potoken-embed.err" 2>/dev/null || true
+            fi
+            echo "===== END L() / H() / BASE.JS COMPARISON ====="
+
+            echo "===== POTOKENWEBVIEW COMPLETE INVENTORY ====="
+            FILE=$(find "$WORK_DIR" -type f -name 'PoTokenWebView.smali' | head -1)
+            if [ -n "$FILE" ]; then
+              echo "FILE=$FILE"
+              echo "LINES=$(wc -l < "$FILE")"
+              echo "--- all methods ---"
+              grep -n '^\.method' "$FILE" || true
+              echo "--- all const-strings ---"
+              grep -n 'const-string' "$FILE" || true
+              echo "--- Create call context ---"
+              grep -n -B20 -A30 -E 'youtube\.com/api/jnn/v1/Create|jnn/v1/Create' "$FILE" | head -160 || true
+              echo "--- GenerateIT call context ---"
+              grep -n -B20 -A30 -E 'youtube\.com/api/jnn/v1/GenerateIT|jnn/v1/GenerateIT' "$FILE" | head -160 || true
+              echo "--- visitorData / clientVersion / poToken inventory ---"
+              grep -n -iE 'visitorData|visitor_data|clientVersion|client_version|poToken|po_token' "$FILE" | head -100 || true
+              echo "--- WebView / session / cookie / headers / request inventory ---"
+              grep -n -iE 'loadDataWithBaseURL|Cookie|cookie|setWebViewClient|setWebChromeClient|User-Agent|user-agent|addJavascriptInterface|evaluateJavascript|postUrl|shouldInterceptRequest|setRequestProperty|setHeader|headers' "$FILE" | head -160 || true
+            else
+              echo "PoTokenWebView.smali NOT FOUND"
+            fi
+            echo "===== END POTOKENWEBVIEW COMPLETE INVENTORY ====="
             echo "===== END NATIVE / POTOKEN CLASS DIAG ====="
           }
           run_clientconfig() {
