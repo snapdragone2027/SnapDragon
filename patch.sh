@@ -478,6 +478,53 @@ python3 scripts/rename-first-party-snapdragon-classes.py "$WORK_DIR"
 
 # Neutralize SnapTube force-upgrade: ForceUpdateActivity must never be opened.
 python3 scripts/patch-force-upgrade.py "$WORK_DIR"
+# Fix setBlockNetworkLoads: allow network loads for BotGuard.
+python3 - "$WORK_DIR" <<'PY'
+from pathlib import Path
+import re, sys
+
+root = Path(sys.argv[1])
+files = list(root.glob("smali*/com/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView.smali"))
+if len(files) != 1:
+    raise SystemExit(f"Expected exactly one PoTokenWebView.smali, found {len(files)}")
+
+target = files[0]
+source = target.read_text(encoding="utf-8")
+pattern = re.compile(
+    r'(const/4\s+v1,\s*)0x1(\s*[\s\S]{0,200}?setBlockNetworkLoads)',
+    re.MULTILINE
+)
+new_source, count = pattern.subn(r'\g<1>0x0\g<2>', source)
+if count != 1:
+    raise SystemExit(f"Expected exactly 1 setBlockNetworkLoads block, found {count}")
+
+target.write_text(new_source, encoding="utf-8")
+print(f"Fixed setBlockNetworkLoads: true -> false (count={count})")
+PY
+
+# Verify the fix worked.
+python3 - "$WORK_DIR" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+files = list(root.glob("smali*/com/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView.smali"))
+if len(files) != 1:
+    raise SystemExit(f"Expected exactly one PoTokenWebView.smali, found {len(files)}")
+
+source = files[0].read_text(encoding="utf-8")
+bad = source.find("setBlockNetworkLoads")
+if bad < 0:
+    raise SystemExit("setBlockNetworkLoads not found")
+
+context = source[max(0, bad - 200):bad]
+if "0x1" in context and "const/4 v1" in context:
+    raise SystemExit("setBlockNetworkLoads still uses 0x1 (true)")
+if "const/4 v1, 0x0" not in context:
+    raise SystemExit("Expected const/4 v1, 0x0 before setBlockNetworkLoads")
+
+print("Verified: setBlockNetworkLoads uses 0x0 (false)")
+PY
 
 # Keep the original on-device SnapTube extraction and direct-download flow from the base APK.
 
