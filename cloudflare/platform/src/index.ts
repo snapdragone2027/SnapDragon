@@ -27,7 +27,7 @@ const SECURITY_HEADERS: Record<string, string> = {
 
 async function getManagedRelease(env: Env): Promise<{ version_name: string; apk_url: string; sha256: string; release_notes: string } | null> {
   return env.DB.prepare(
-    "SELECT version_name, apk_url, sha256, release_notes FROM platform_app_releases WHERE application_id='com.snapdragon.customer' AND status='published' ORDER BY version_code DESC LIMIT 1"
+    "SELECT version_name, apk_url, sha256, release_notes FROM platform_app_releases WHERE application_id='com.snapdragon.customer' AND status='published' ORDER BY published_at DESC, version_code DESC LIMIT 1"
   ).first<{ version_name: string; apk_url: string; sha256: string; release_notes: string }>();
 }
 
