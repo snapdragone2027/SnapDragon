@@ -10,7 +10,7 @@ on:
         description: Diagnostic set to run against the original decoded APK
         required: true
         type: choice
-        default: all
+        default: potoken
         options:
           - youtube_basejs
           - potoken
@@ -569,6 +569,54 @@ jobs:
             echo "An empty or fabricated second field would not be a valid GenerateIT test, so this diagnostic does not send a misleading placeholder request."
             echo "===== END CREATE / GENERATEIT TEST ====="
 
+            echo "===== POTOKENWEBVIEW HTML + CONTEXT DIAG ====="
+
+            FILE=$(find "$WORK_DIR" -path '*/potoken/PoTokenWebView.smali' | head -1)
+            echo "FILE: $FILE"
+            if [ -z "$FILE" ]; then
+              echo "ERROR: PoTokenWebView.smali not found"
+              echo "===== END POTOKENWEBVIEW HTML + CONTEXT DIAG ====="
+              return 0
+            fi
+            echo "LINES: $(wc -l < "$FILE")"
+
+            echo "--- 1) Find HTML content (loadDataWithBaseURL) ---"
+            grep -n 'loadDataWithBaseURL\|<!DOCTYPE html>' "$FILE" | head -10 || true
+
+            echo "--- 2) Extract full HTML content ---"
+            HTML_LINE=$(grep -n 'const-string.*<!DOCTYPE html>' "$FILE" | head -1 | cut -d: -f1)
+            if [ -n "$HTML_LINE" ]; then
+              echo "HTML starts at line $HTML_LINE"
+              sed -n "${HTML_LINE}p" "$FILE"
+            else
+              echo "HTML const-string literal not found on one line; inspect loadDataWithBaseURL context below."
+            fi
+
+            echo "--- 3) Search for visitorData / VISITOR_DATA ---"
+            grep -n 'visitorData\|visitor_data\|VISITOR_DATA\|VISITOR_INFO' "$FILE" | head -20 || true
+
+            echo "--- 4) Search for ytcfg / YT_CONFIG ---"
+            grep -n 'ytcfg\|YT_CONFIG\|window\.ytcfg' "$FILE" | head -20 || true
+
+            echo "--- 5) Search for cookie / CookieManager ---"
+            grep -n 'document\.cookie\|CookieManager\|setCookie\|WebSettings' "$FILE" | head -20 || true
+
+            echo "--- 6) Search for runBotGuard definition in HTML ---"
+            grep -n 'runBotGuard\|obtainPoToken\|webPoSignalOutput' "$FILE" | head -30 || true
+
+            echo "--- 7) Search for fetch / XMLHttpRequest / eval / Function in HTML ---"
+            grep -n 'fetch\|XMLHttpRequest\|eval\|Function\|WebAssembly\|crypto\.subtle' "$FILE" | head -20 || true
+
+            echo "--- 8) Search for headers / User-Agent in WebView ---"
+            grep -n 'setUserAgentString\|User-Agent\|UserAgent' "$FILE" | head -20 || true
+
+            echo "--- 9) All loadDataWithBaseURL calls ---"
+            grep -n -B2 -A10 'loadDataWithBaseURL' "$FILE" | head -80 || true
+
+            echo "--- 10) Search for WebChromeClient onConsoleMessage ---"
+            grep -n 'onConsoleMessage\|WebChromeClient' "$FILE" | head -20 || true
+
+            echo "===== END POTOKENWEBVIEW HTML + CONTEXT DIAG ====="
             echo "===== END NATIVE / POTOKEN CLASS DIAG ====="
           }
           run_clientconfig() {
