@@ -479,86 +479,181 @@ python3 scripts/rename-first-party-snapdragon-classes.py "$WORK_DIR"
 # Neutralize SnapTube force-upgrade: ForceUpdateActivity must never be opened.
 python3 scripts/patch-force-upgrade.py "$WORK_DIR"
 
-# v29: instrument the PoTokenWebView BotGuard HTML and expose JS diagnostics to Logcat.
+# v31: persist BotGuard JavaScript diagnostics and HTTP response bodies in app-specific external storage.
 python3 - "$WORK_DIR" <<'PY'
 from pathlib import Path
 import json, re, sys
+
 root = Path(sys.argv[1])
 files = sorted(root.glob("smali*/com/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView.smali"))
-if len(files) != 1: raise SystemExit(f"Expected exactly one PoTokenWebView.smali, found {len(files)}")
+if len(files) != 1:
+    raise SystemExit(f"Expected exactly one PoTokenWebView.smali, found {len(files)}")
 target = files[0]
 source = target.read_text(encoding="utf-8")
-pattern = re.compile(r'(?m)^(?P<prefix>\s*const-string\s+v\d+,\s*)(?P<literal>"(?:\\.|[^"\\])*")\s*$')
-matches = [m for m in pattern.finditer(source) if "<!DOCTYPE html>" in m.group("literal")]
-if len(matches) != 1: raise SystemExit(f"Expected one HTML const-string, found {len(matches)}")
-m = matches[0]
-try: html = json.loads(m.group("literal"))
-except Exception as exc: raise SystemExit(f"Could not decode Smali HTML string: {exc}")
-if "window.fetch=function" in html: raise SystemExit("v29 instrumentation already exists")
-wrapper = ('<script>'
- 'var _sdFetch=window.fetch;if(_sdFetch){window.fetch=function(){var a=arguments;return _sdFetch.apply(this,a).then(function(r){try{r.clone().text().then(function(b){PoTokenWebView.onJsFetch(String(a[0]),r.status,b.substring(0,800));});}catch(e){}return r;});};}'
- 'var _sdLog=console.log;console.log=function(){try{PoTokenWebView.onJsLog(Array.prototype.join.call(arguments," "));}catch(e){}return _sdLog.apply(console,arguments);};'
- 'window.onerror=function(m,u,l,c){try{PoTokenWebView.onJsError(String(m)+" @ "+String(u)+":"+String(l)+":"+String(c));}catch(e){}return false;};</script>')
-if "</head>" not in html: raise SystemExit("HTML closing </head> not found")
-html = html.replace("</head>", wrapper + "</head>", 1)
-new_literal = json.dumps(html, ensure_ascii=False)
-new_source = source[:m.start("literal")] + new_literal + source[m.end("literal"):]
-# Existing constructor registration is authoritative; verify exact object name and call.
-registration = re.compile(r'const-string\s+\w+,\s*"PoTokenWebView"[\s\S]{0,500}?addJavascriptInterface\(Ljava/lang/Object;Ljava/lang/String;\)V')
-if not registration.search(new_source): raise SystemExit('VERIFY FAIL: PoTokenWebView JS bridge registration missing')
-methods = '''
-.method public final onJsFetch(Ljava/lang/String;ILjava/lang/String;)V
+
+# v29's bridge methods and HTML wrapper must already exist.
+for name in ("onJsFetch", "onJsLog", "onJsError"):
+    if not re.search(rf"(?m)^\.method public final {name}\(", source):
+        raise SystemExit(f"{name} not found — v29 instrumentation is missing")
+if "window.fetch=function" not in source or 'addJavascriptInterface' not in source:
+    raise SystemExit("v29 fetch wrapper / JavaScript bridge registration not found")
+
+# Add the static field before the first method (Smali fields cannot follow methods).
+field = ".field private static LOG_FILE:Ljava/io/File;\n"
+if "LOG_FILE:Ljava/io/File;" not in source:
+    first_method = re.search(r"(?m)^\.method\b", source)
+    if not first_method:
+        raise SystemExit("No method section found for safe LOG_FILE field insertion")
+    source = source[:first_method.start()] + field + source[first_method.start():]
+
+methods = r'''
+.method public static getLogFile()Ljava/io/File;
     .locals 3
+    sget-object v0, Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;->LOG_FILE:Ljava/io/File;
+    if-eqz v0, :create_file
+    return-object v0
+    :create_file
+    :try_start_0
+    new-instance v0, Ljava/io/File;
+    const-string v1, "/storage/emulated/0/Android/data/com.snapdragon.customer/files/PoToken.log"
+    invoke-direct {v0, v1}, Ljava/io/File;-><init>(Ljava/lang/String;)V
+    invoke-virtual {v0}, Ljava/io/File;->getParentFile()Ljava/io/File;
+    move-result-object v1
+    if-eqz v1, :cache_file
+    invoke-virtual {v1}, Ljava/io/File;->mkdirs()Z
+    :cache_file
+    sput-object v0, Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;->LOG_FILE:Ljava/io/File;
+    return-object v0
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+    :catchall_0
+    move-exception v0
+    const/4 v0, 0x0
+    return-object v0
+.end method
+
+.method public static appendLog(Ljava/lang/String;)V
+    .locals 4
+    :try_start_0
+    invoke-static {}, Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;->getLogFile()Ljava/io/File;
+    move-result-object v0
+    if-eqz v0, :done
+    new-instance v1, Ljava/io/FileOutputStream;
+    const/4 v2, 0x1
+    invoke-direct {v1, v0, v2}, Ljava/io/FileOutputStream;-><init>(Ljava/io/File;Z)V
+    invoke-virtual {p0}, Ljava/lang/String;->getBytes()[B
+    move-result-object v2
+    invoke-virtual {v1, v2}, Ljava/io/FileOutputStream;->write([B)V
+    invoke-virtual {v1}, Ljava/io/FileOutputStream;->close()V
+    :done
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+    return-void
+    :catchall_0
+    move-exception v0
+    return-void
+.end method
+
+.method public final onJsFetch(Ljava/lang/String;ILjava/lang/String;)V
+    .locals 2
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
-    const-string v0, "PoTokenWebView"
-    new-instance v1, Ljava/lang/StringBuilder;
-    invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
-    const-string v2, "FETCH url="
-    invoke-virtual {v1, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-    invoke-virtual {v1, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-    const-string v2, " status="
-    invoke-virtual {v1, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-    invoke-virtual {v1, p2}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
-    const-string v2, " body="
-    invoke-virtual {v1, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-    invoke-virtual {v1, p3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-    move-result-object v1
-    invoke-static {v0, v1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
+    new-instance v0, Ljava/lang/StringBuilder;
+    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
+    const-string v1, "FETCH url="
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    const-string v1, " status="
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v0, p2}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
+    const-string v1, " body="
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v0, p3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    const-string v1, "\n"
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    move-result-object v0
+    invoke-static {v0}, Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;->appendLog(Ljava/lang/String;)V
     return-void
 .end method
 
 .method public final onJsLog(Ljava/lang/String;)V
-    .locals 1
+    .locals 2
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
-    const-string v0, "PoTokenWebView"
-    invoke-static {v0, p1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
+    new-instance v0, Ljava/lang/StringBuilder;
+    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
+    const-string v1, "JSLOG "
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    const-string v1, "\n"
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    move-result-object v0
+    invoke-static {v0}, Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;->appendLog(Ljava/lang/String;)V
     return-void
 .end method
 
 .method public final onJsError(Ljava/lang/String;)V
-    .locals 1
+    .locals 2
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
-    const-string v0, "PoTokenWebView"
-    invoke-static {v0, p1}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;)I
+    new-instance v0, Ljava/lang/StringBuilder;
+    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
+    const-string v1, "JSERROR "
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    const-string v1, "\n"
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    move-result-object v0
+    invoke-static {v0}, Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;->appendLog(Ljava/lang/String;)V
     return-void
 .end method
 '''
-for name in ("onJsFetch", "onJsLog", "onJsError"):
-    if re.search(rf'(?m)^\.method[^\n]*\b{name}\(', new_source): raise SystemExit(f"Duplicate method: {name}")
-last_end = new_source.rfind(".end method")
-if last_end < 0: raise SystemExit("No class method terminator found")
-insert_pos = last_end + len(".end method")
-new_source = new_source[:insert_pos] + "\n" + methods + new_source[insert_pos:]
-if "PoTokenWebView.onJsFetch" not in new_source or "window.fetch=function" not in new_source: raise SystemExit("VERIFY FAIL: HTML wrapper missing")
-for name in ("onJsFetch", "onJsLog", "onJsError"):
-    if not re.search(rf'(?m)^\.method public final {name}\(', new_source): raise SystemExit(f"VERIFY FAIL: {name} missing")
-if new_source.count(".annotation runtime Landroid/webkit/JavascriptInterface;") < 3: raise SystemExit("VERIFY FAIL: JS annotations missing")
-target.write_text(new_source, encoding="utf-8")
-print("v29 JS diagnostics patched: HTML, existing bridge registration, and 3 methods verified.")
+# Replace the three v29 methods individually, then add the two static helpers.
+for name, signature in (
+    ("onJsFetch", r"\(Ljava/lang/String;ILjava/lang/String;\)V"),
+    ("onJsLog", r"\(Ljava/lang/String;\)V"),
+    ("onJsError", r"\(Ljava/lang/String;\)V"),
+):
+    pattern = re.compile(rf"(?ms)^\.method public final {name}{signature}\s*\n.*?^\.end method\s*$")
+    found = list(pattern.finditer(source))
+    if len(found) != 1:
+        raise SystemExit(f"Expected one {name} method, found {len(found)}")
+    source = source[:found[0].start()] + source[found[0].end():]
+
+# Rebuild the class method tail while keeping all original methods intact.
+helper_methods = methods[:methods.index(".method public final onJsFetch")]
+bridge_methods = methods[methods.index(".method public final onJsFetch"):]
+last_method = source.rfind(".end method")
+if last_method < 0:
+    raise SystemExit("No method terminator found")
+insert = last_method + len(".end method")
+source = source[:insert] + "\n" + helper_methods + bridge_methods + source[insert:]
+
+# Capture response text up to 8 KB; preserve the response for the original BotGuard caller.
+html_literal = re.compile(r'(?m)^(?P<prefix>\s*const-string\s+\w+,\s*)(?P<literal>"(?:\\.|[^"\\])*")\s*$')
+html_matches = [m for m in html_literal.finditer(source) if "<!DOCTYPE html>" in m.group("literal")]
+if len(html_matches) != 1:
+    raise SystemExit(f"Expected one BotGuard HTML literal, found {len(html_matches)}")
+m = html_matches[0]
+html = json.loads(m.group("literal"))
+html = html.replace("b.substring(0,800)", "b.substring(0,8000)")
+updated_literal = json.dumps(html, ensure_ascii=False)
+source = source[:m.start("literal")] + updated_literal + source[m.end("literal"):]
+
+for required in ("LOG_FILE:Ljava/io/File;", "getLogFile()Ljava/io/File;", "appendLog(Ljava/lang/String;)V",
+                 "/storage/emulated/0/Android/data/com.snapdragon.customer/files/PoToken.log",
+                 "FETCH url=", "JSLOG ", "JSERROR ", "b.substring(0,8000)"):
+    if required not in source:
+        raise SystemExit("VERIFY FAIL: " + required)
+if source.count(".annotation runtime Landroid/webkit/JavascriptInterface;") < 3:
+    raise SystemExit("VERIFY FAIL: JavaScript bridge annotations missing")
+target.write_text(source, encoding="utf-8")
+print("v31 file logging installed and verified.")
+print("PoToken log: /storage/emulated/0/Android/data/com.snapdragon.customer/files/PoToken.log")
+print("Captures fetch URL/status/body (up to 8000 chars), JS console and JS errors.")
 PY
 
 # Fix setBlockNetworkLoads: analyze the complete enclosing method and patch the closest register assignment.
