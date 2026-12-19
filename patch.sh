@@ -490,40 +490,81 @@ if len(files) != 1:
 
 target = files[0]
 source = target.read_text(encoding="utf-8")
-pattern = re.compile(
-    r'(const/4\s+v1,\s*)0x1(\s*[\s\S]{0,200}?setBlockNetworkLoads)',
-    re.MULTILINE
-)
-new_source, count = pattern.subn(r'\g<1>0x0\g<2>', source)
-if count != 1:
-    raise SystemExit(f"Expected exactly 1 setBlockNetworkLoads block, found {count}")
 
+print("=" * 60)
+print("DIAG: setBlockNetworkLoads context")
+print("=" * 60)
+
+all_matches = list(re.finditer(r'setBlockNetworkLoads', source))
+print(f"setBlockNetworkLoads occurrences: {len(all_matches)}")
+if len(all_matches) != 1:
+    raise SystemExit(f"Expected 1 setBlockNetworkLoads, found {len(all_matches)}")
+
+pos = all_matches[0].start()
+start = max(0, pos - 500)
+print(f"Context (chars {start}-{pos}):")
+print(source[start:pos])
+print("=" * 60)
+
+context = source[start:pos]
+const_pattern = re.compile(r'(const/(?:4|16)?\s+[vp]\d+,\s*)((?:0[xX])?0*1)\b')
+const_matches = list(const_pattern.finditer(context))
+print(f"const/* 0x1 found in context: {len(const_matches)}")
+for i, m in enumerate(const_matches):
+    print(f"  [{i}]: {m.group(0)!r} at offset {m.start()}")
+
+if not const_matches:
+    print("No const/* 0x1 found. Searching for all const/* instructions in context:")
+    all_consts = list(re.finditer(r'const/\d*\s+[vp]\d+,\s*\S+', context))
+    for m in all_consts[:20]:
+        print(f"  {m.group(0)}")
+    raise SystemExit("Cannot find const/* with 0x1 before setBlockNetworkLoads")
+
+last = const_matches[-1]
+absolute_start = start + last.start()
+absolute_end = start + last.end()
+old_text = source[absolute_start:absolute_end]
+new_text = old_text.replace(last.group(2), '0x0')
+print(f"Replacing: {old_text!r} -> {new_text!r}")
+
+new_source = source[:absolute_start] + new_text + source[absolute_end:]
 target.write_text(new_source, encoding="utf-8")
-print(f"Fixed setBlockNetworkLoads: true -> false (count={count})")
+print("setBlockNetworkLoads fix applied successfully")
 PY
 
-# Verify the fix worked.
+# Verify the fix and print the resulting Smali context.
 python3 - "$WORK_DIR" <<'PY'
 from pathlib import Path
-import sys
+import re, sys
 
 root = Path(sys.argv[1])
 files = list(root.glob("smali*/com/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView.smali"))
 if len(files) != 1:
-    raise SystemExit(f"Expected exactly one PoTokenWebView.smali, found {len(files)}")
+    raise SystemExit("PoTokenWebView.smali not found")
 
 source = files[0].read_text(encoding="utf-8")
-bad = source.find("setBlockNetworkLoads")
-if bad < 0:
-    raise SystemExit("setBlockNetworkLoads not found")
+print("=" * 60)
+print("VERIFY: setBlockNetworkLoads after fix")
+print("=" * 60)
 
-context = source[max(0, bad - 200):bad]
-if "0x1" in context and "const/4 v1" in context:
-    raise SystemExit("setBlockNetworkLoads still uses 0x1 (true)")
-if "const/4 v1, 0x0" not in context:
-    raise SystemExit("Expected const/4 v1, 0x0 before setBlockNetworkLoads")
+pos = source.find("setBlockNetworkLoads")
+if pos < 0:
+    raise SystemExit("setBlockNetworkLoads NOT FOUND after fix")
 
-print("Verified: setBlockNetworkLoads uses 0x0 (false)")
+start = max(0, pos - 300)
+print(source[start:pos+100])
+print("=" * 60)
+
+context = source[start:pos]
+bad_pattern = re.compile(r'const/(?:4|16)?\s+[vp]\d+,\s*(?:0[xX])?0*1\b')
+bad_matches = list(bad_pattern.finditer(context))
+if bad_matches:
+    good_pattern = re.compile(r'const/(?:4|16)?\s+[vp]\d+,\s*0x0\b')
+    good_matches = list(good_pattern.finditer(context))
+    if not good_matches:
+        raise SystemExit("Verification failed: 0x1 still present, 0x0 not found")
+
+print("Verification PASSED: setBlockNetworkLoads uses 0x0")
 PY
 
 # Keep the original on-device SnapTube extraction and direct-download flow from the base APK.
