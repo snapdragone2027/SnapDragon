@@ -793,7 +793,7 @@ jobs:
               HTML_LINE=$(grep -n 'const-string.*<!DOCTYPE html>' "$FILE" | head -1 | cut -d: -f1)
               if [ -n "$HTML_LINE" ]; then
                 echo "HTML at line $HTML_LINE:"
-                sed -n "\${HTML_LINE}p" "$FILE"
+                sed -n "${HTML_LINE}p" "$FILE"
               else
                 echo "HTML const-string not found"
               fi
