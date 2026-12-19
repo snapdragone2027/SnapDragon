@@ -804,3 +804,5 @@ unzip -t "$OUT_APK" >/dev/null
 echo "Built unsigned SnapDragon customer APK: $OUT_APK"
 
 # Worker no-fill routes deployed and available for the redirected SDK hosts.
+
+# v28 trigger: 2026-12-19T02:00:56Z
