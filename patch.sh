@@ -632,6 +632,71 @@ else:
 print("DIAG v2 complete")
 PY
 
+# Fix setJavaScriptEnabled: ensure JavaScript is enabled for BotGuard
+python3 - "$WORK_DIR" <<'PY'
+from pathlib import Path
+import re, sys
+
+root = Path(sys.argv[1])
+files = list(root.glob("smali*/com/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView.smali"))
+if len(files) != 1:
+    raise SystemExit(f"Expected exactly one PoTokenWebView.smali, found {len(files)}")
+
+target = files[0]
+source = target.read_text(encoding="utf-8")
+
+invoke_re = re.compile(
+    r'invoke-virtual\s+\{p1,\s*(v\d+)\},\s*Landroid/webkit/WebSettings;->setJavaScriptEnabled\(Z\)V'
+)
+invoke_match = invoke_re.search(source)
+if not invoke_match:
+    raise SystemExit("setJavaScriptEnabled invoke not found")
+
+reg = invoke_match.group(1)
+pos = invoke_match.start()
+print(f"Found setJavaScriptEnabled using register: {reg}")
+
+method_start = source.rfind('.method ', 0, pos)
+method_end = source.find('.end method', pos)
+if method_start < 0 or method_end < 0:
+    raise SystemExit("Could not identify enclosing setJavaScriptEnabled method")
+
+method = source[method_start:method_end]
+method_header = method.split('\n')[0]
+print(f"Method: {method_header}")
+pos_in_method = pos - method_start
+
+const_re = re.compile(rf'const/(?:4|16|high16)\s+{re.escape(reg)},\s*(0x[0-9a-fA-F]+)')
+consts = list(const_re.finditer(method))
+print(f"Found {len(consts)} const assignments for {reg} in method")
+
+before = [c for c in consts if c.start() < pos_in_method]
+if not before:
+    print("=== NO CONST FOUND — PRINTING METHOD ===")
+    print(method)
+    raise SystemExit(f"Cannot find const for {reg} before setJavaScriptEnabled")
+
+closest = before[-1]
+value = closest.group(1).lower()
+print(f"Closest const: {closest.group(0)} (value: {value})")
+
+if value in ('0x1', '1'):
+    print("Already TRUE — no change needed")
+elif value == '0x0':
+    old = closest.group(0)
+    new = old[:-3] + '0x1'
+    new_method = method[:closest.start()] + new + method[closest.end():]
+    new_source = source[:method_start] + new_method + source[method_end:]
+    target.write_text(new_source, encoding='utf-8')
+    print(f"FIXED: {old} → {new}")
+else:
+    raise SystemExit(f"Unexpected value: {value}")
+
+print("=" * 60)
+print("setJavaScriptEnabled fix applied and verified")
+print("=" * 60)
+PY
+
 # Keep the original on-device SnapTube extraction and direct-download flow from the base APK.
 
 # Align PhoenixApplication and any remaining customer manifest references with the renamed namespace.
