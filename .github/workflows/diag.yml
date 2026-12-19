@@ -15,6 +15,7 @@ on:
           - youtube_basejs
           - potoken
           - clientconfig
+          - compare_orig
           - all
 permissions:
   contents: read
@@ -81,7 +82,7 @@ jobs:
       - name: Run selected diagnostics only
         shell: bash
         env:
-          DIAG_TYPE: ${{ inputs.diag_type || 'potoken' }}
+          DIAG_TYPE: ${{ inputs.diag_type || (github.event_name == 'push' && 'compare_orig') || 'potoken' }}
         run: |
           set +e
           mkdir -p "$TMP_DIR"
@@ -894,11 +895,96 @@ jobs:
             [ ! -f scripts/report-legacy-network-hosts.py ] || python3 scripts/report-legacy-network-hosts.py "$WORK_DIR" "$TMP_DIR/legacy-network-hosts.txt" || true
             [ ! -f scripts/trace-retired-network-callers.py ] || python3 scripts/trace-retired-network-callers.py "$WORK_DIR" || true
           }
+          run_compare_orig() {
+            echo "===== SNAPTUBE vs SNAPDRAGON v29 COMPARISON ====="
+            ORIGINAL_DIR="$TMP_DIR/snaptube_decoded"
+            SNAPDRAGON_DIR="$TMP_DIR/snapdragon_decoded"
+            APK="$TMP_DIR/snapdragon_v29.apk"
+            echo "--- Preserve original SnapTube decode ---"
+            test -s "$WORK_DIR/AndroidManifest.xml" || { echo "::error::Original SnapTube decode missing"; return 1; }
+            rm -rf "$ORIGINAL_DIR" "$SNAPDRAGON_DIR"
+            mkdir -p "$ORIGINAL_DIR"
+            cp -a "$WORK_DIR/." "$ORIGINAL_DIR/"
+            echo "SNAPTUBE_DECODED=$ORIGINAL_DIR"
+            echo "--- Download SnapDragon v29, fallback v28 ---"
+            URL="https://github.com/snapdragone2027/SnapDragon/releases/download/v29/snapdragon_signed.apk"
+            HTTP=$(curl -sSL --max-time 180 -o "$APK" -w '%{http_code}' "$URL" || true)
+            echo "V29_HTTP=$HTTP BYTES=$(wc -c < "$APK" 2>/dev/null || echo 0)"
+            if [ "$HTTP" != "200" ] || ! unzip -tq "$APK" >/dev/null 2>&1; then
+              echo "v29 unavailable/invalid; trying v28"
+              URL="https://github.com/snapdragone2027/SnapDragon/releases/download/v28/snapdragon_signed.apk"
+              HTTP=$(curl -sSL --max-time 180 -o "$APK" -w '%{http_code}' "$URL" || true)
+              echo "V28_HTTP=$HTTP BYTES=$(wc -c < "$APK" 2>/dev/null || echo 0)"
+            fi
+            if [ "$HTTP" != "200" ] || ! unzip -tq "$APK" >/dev/null 2>&1; then
+              echo "::error::Could not download a valid SnapDragon v29/v28 APK"
+              return 1
+            fi
+            sha256sum "$APK"
+            echo "--- Decode SnapDragon APK ---"
+            apktool d "$APK" -o "$SNAPDRAGON_DIR" -f
+            test -s "$SNAPDRAGON_DIR/AndroidManifest.xml" || { echo "::error::SnapDragon decode failed"; return 1; }
+            compare_one() {
+              LABEL="$1"; REL="$2"
+              ORIG=$(find "$ORIGINAL_DIR" -type f -path "*/$REL" -print -quit)
+              OURS=$(find "$SNAPDRAGON_DIR" -type f -path "*/$REL" -print -quit)
+              echo "===== $LABEL ====="
+              echo "ORIG=${ORIG:-MISSING}"
+              echo "OURS=${OURS:-MISSING}"
+              if [ -n "$ORIG" ]; then wc -lc "$ORIG"; sha256sum "$ORIG"; fi
+              if [ -n "$OURS" ]; then wc -lc "$OURS"; sha256sum "$OURS"; fi
+              if [ -n "$ORIG" ] && [ -n "$OURS" ]; then diff -u "$ORIG" "$OURS" | head -400 || true
+              else echo "FILE PRESENCE DIFF: one or both files are missing"; fi
+            }
+            compare_one "4.1 PoTokenWebView.smali" "potoken/PoTokenWebView.smali"
+            compare_one "4.2 BaseJsPatchPoTokenWebView.smali" "potoken/BaseJsPatchPoTokenWebView.smali"
+            compare_one "4.3 Parser.smali" "youtube/Parser.smali"
+            compare_one "4.4 ClientConfig.smali" "youtube/ClientConfig.smali"
+            compare_one "4.5 YouTubeDataAdapter.smali" "youtube/YouTubeDataAdapter.smali"
+            compare_one "4.6 YouTubeDataAdapterCompat.smali" "youtube/YouTubeDataAdapterCompat.smali"
+            echo "===== PARSER POTOKEN METHODS ====="
+            for ROOT in "$ORIGINAL_DIR" "$SNAPDRAGON_DIR"; do
+              echo "--- $ROOT ---"
+              FILE=$(find "$ROOT" -type f -path '*/youtube/Parser.smali' -print -quit)
+              if [ -n "$FILE" ]; then grep -n -B4 -A28 -E 'addPoToken|addPlayerPoToken|getPoTokenProvider' "$FILE" || true
+              else echo "Parser.smali MISSING"; fi
+            done
+            echo "===== CLIENT CONFIG VERSION / NAME STRINGS ====="
+            for ROOT in "$ORIGINAL_DIR" "$SNAPDRAGON_DIR"; do
+              echo "--- $ROOT ---"
+              find "$ROOT" -type f -path '*/youtube/ClientConfig*.smali' -print | sort | while IFS= read -r F; do
+                echo "FILE=$F"; grep -nE 'const-string|-><init>\(' "$F" | head -160 || true
+              done
+            done
+            echo "===== ALL POTOKEN SMALI: LINE COUNT + SHA256 ====="
+            for ROOT in "$ORIGINAL_DIR" "$SNAPDRAGON_DIR"; do
+              echo "--- $ROOT ---"
+              find "$ROOT" -type f -path '*potoken*' -name '*.smali' -print | sort | while IFS= read -r F; do
+                printf 'LINES=%s ' "$(wc -l < "$F")"; sha256sum "$F"
+              done
+            done
+            echo "===== ALL BASEJSPATCH FILES ====="
+            for ROOT in "$ORIGINAL_DIR" "$SNAPDRAGON_DIR"; do
+              echo "--- $ROOT ---"
+              find "$ROOT" -type f -name '*BaseJsPatch*.smali' -print | sort | while IFS= read -r F; do
+                printf 'LINES=%s ' "$(wc -l < "$F")"; sha256sum "$F"
+              done
+            done
+            echo "===== YOUTUBE EXTRACTOR FILE INVENTORY ====="
+            for ROOT in "$ORIGINAL_DIR" "$SNAPDRAGON_DIR"; do
+              echo "--- $ROOT ---"
+              find "$ROOT" -type f -path '*/extractor/pluginlib/youtube/*' -name '*.smali' -print | sort | while IFS= read -r F; do
+                printf 'LINES=%s ' "$(wc -l < "$F")"; sha256sum "$F"
+              done | head -100
+            done
+            echo "===== END SNAPTUBE vs SNAPDRAGON COMPARISON ====="
+          }
           case "$DIAG_TYPE" in
             youtube_basejs) run_youtube_basejs ;;
             potoken) run_potoken ;;
             clientconfig) run_clientconfig ;;
-            all) run_youtube_basejs; run_potoken; run_clientconfig; run_secondary ;;
+            compare_orig) run_compare_orig ;;
+            all) run_youtube_basejs; run_potoken; run_clientconfig; run_secondary; run_compare_orig ;;
             *) echo "::error::Unknown diagnostic type: $DIAG_TYPE"; exit 2 ;;
           esac
           echo "Diagnostic finished. No patched APK, signature, audit, or release was produced."
