@@ -872,3 +872,4 @@ echo "Built unsigned SnapDragon customer APK: $OUT_APK"
 
 # v28 trigger: 2026-12-19T02:00:56Z
 # v28 retry: 2026-12-19T18:37:40Z
+# v29 publish trigger: 2026-12-19T19:15:00Z
