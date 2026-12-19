@@ -675,6 +675,109 @@ jobs:
             echo "--- 10) Check if WebChromeClient has onConsoleMessage or similar ---"
             grep -rn 'onConsoleMessage\|console\.log' "$WORK_DIR"/smali*/com/snaptube/ 2>/dev/null | head -20 || true
 
+            echo "===== POTOKENWEBVIEW DEEP DIAG v3 ====="
+
+            FILE=$(find "$WORK_DIR" -path '*/potoken/PoTokenWebView.smali' | head -1)
+            echo "FILE: $FILE"
+            if [ -z "$FILE" ]; then
+              echo "ERROR: PoTokenWebView.smali NOT FOUND"
+              echo "===== END POTOKENWEBVIEW DEEP DIAG v3 ====="
+              return 0
+            fi
+            echo "LINES: $(wc -l < "$FILE")"
+
+            echo "--- 1) Full area around setBlockNetworkLoads (lines 150-250) ---"
+            sed -n '150,250p' "$FILE"
+
+            echo "--- 2) Trace value of v1 before setBlockNetworkLoads ---"
+            BLOCK_LINE=$(grep -n 'setBlockNetworkLoads' "$FILE" | head -1 | cut -d: -f1)
+            if [ -n "$BLOCK_LINE" ]; then
+              START=$((BLOCK_LINE - 60))
+              [ "$START" -lt 1 ] && START=1
+              echo "setBlockNetworkLoads at line $BLOCK_LINE"
+              sed -n "$START,\${BLOCK_LINE}p" "$FILE"
+            else
+              echo "setBlockNetworkLoads NOT FOUND"
+            fi
+
+            echo "--- 3) Full PoTokenWebView$1 class ---"
+            WEBVIEW1=$(find "$WORK_DIR" -path '*/potoken/PoTokenWebView$1.smali' | head -1)
+            if [ -n "$WEBVIEW1" ]; then
+              echo "FILE: $WEBVIEW1"
+              echo "LINES: $(wc -l < "$WEBVIEW1")"
+              cat "$WEBVIEW1"
+            else echo "PoTokenWebView$1.smali NOT FOUND"; fi
+
+            echo "--- 4) Full BaseJsPatchPoTokenWebView$1 class ---"
+            WEBVIEW1B=$(find "$WORK_DIR" -path '*/potoken/BaseJsPatchPoTokenWebView$1.smali' | head -1)
+            if [ -n "$WEBVIEW1B" ]; then
+              echo "FILE: $WEBVIEW1B"
+              echo "LINES: $(wc -l < "$WEBVIEW1B")"
+              cat "$WEBVIEW1B"
+            else echo "BaseJsPatchPoTokenWebView$1.smali NOT FOUND"; fi
+
+            echo "--- 5) Search visitorData passing to PoTokenWebView ---"
+            grep -nE 'visitorData|visitor_data|visitorInfo|visitorId|Vs|V8' "$FILE" | head -40 || true
+
+            echo "--- 6) PoTokenWebView constructor (full) ---"
+            START=$(grep -n '^\.method public constructor <init>' "$FILE" | head -1 | cut -d: -f1)
+            if [ -n "$START" ]; then
+              END=$(awk "NR>$START && /^\\.end method/ {print NR; exit}" "$FILE")
+              echo "Constructor lines $START-$END"
+              sed -n "$START,$END"p "$FILE"
+            else echo "PUBLIC CONSTRUCTOR NOT FOUND"; fi
+
+            echo "--- 7) PoTokenWebView all public methods ---"
+            grep -n '^\.method public' "$FILE" || true
+
+            echo "--- 8) All references to PoTokenWebView constructor ---"
+            grep -rn 'PoTokenWebView;-><init>' "$WORK_DIR"/smali*/ 2>/dev/null | head -40 || true
+
+            echo "--- 9) PoTokenWebView instantiation callers with context ---"
+            CALLERS=$(grep -rln 'new-instance.*PoTokenWebView;' "$WORK_DIR"/smali*/ 2>/dev/null | head -10)
+            if [ -n "$CALLERS" ]; then
+              while IFS= read -r CALLER; do
+                [ -n "$CALLER" ] || continue
+                echo "=== CALLER: $CALLER ==="
+                grep -n -B8 -A24 'new-instance.*PoTokenWebView;' "$CALLER" | head -100 || true
+              done <<< "$CALLERS"
+            else echo "No direct new-instance caller found; constructor references above are authoritative."; fi
+
+            echo "--- 10) Full HTML const-string and size ---"
+            HTML_START=$(grep -n 'const-string.*<!DOCTYPE html>' "$FILE" | head -1 | cut -d: -f1)
+            if [ -n "$HTML_START" ]; then
+              echo "HTML line: $HTML_START"
+              sed -n "$HTML_START"p "$FILE" | wc -c | awk '{print "HTML_CONST_LINE_BYTES=" $1}'
+              sed -n "$HTML_START"p "$FILE"
+              echo "--- END HTML ---"
+            else echo "DOCTYPE HTML const-string NOT FOUND"; fi
+
+            echo "--- 11) HTML subsequent lines (if HTML spans multiple const-strings) ---"
+            if [ -n "$HTML_START" ]; then
+              NEXT=$((HTML_START + 1))
+              LAST=$((HTML_START + 30))
+              sed -n "$NEXT,$LAST"p "$FILE"
+            fi
+
+            echo "--- 12) runBotGuard / obtainPoToken / loadBotGuard / snapshot definitions ---"
+            grep -nE 'runBotGuard|obtainPoToken|loadBotGuard|snapshot' "$FILE" | head -80 || true
+
+            echo "--- 13) ytcfg / YT_CONFIG references inside PoTokenWebView ---"
+            grep -nE 'window\.ytcfg|YT_CONFIG|ytcfg\.set|ytcfg\.get|visitorData' "$FILE" | head -80 || true
+
+            echo "--- 14) base.js / player JS URL references ---"
+            grep -nE 'base\.js|player_embed|player_ias|www-player|script src|iframe|<script' "$FILE" | head -80 || true
+
+            echo "--- 15) SessionStore visitorData context ---"
+            SESSION=$(find "$WORK_DIR" -path '*SessionStore.smali' | head -1)
+            if [ -n "$SESSION" ]; then
+              echo "FILE: $SESSION"
+              echo "LINES: $(wc -l < "$SESSION")"
+              grep -n -B12 -A24 -E 'visitorData|visitor_data|VISITOR_DATA' "$SESSION" | head -240 || true
+            else echo "SessionStore.smali NOT FOUND"; fi
+
+            echo "===== END POTOKENWEBVIEW DEEP DIAG v3 ====="
+
             echo "===== END POTOKENWEBVIEW CONTEXT DIAG v2 ====="
             echo "===== END NATIVE / POTOKEN CLASS DIAG ====="
           }
