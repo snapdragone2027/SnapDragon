@@ -478,93 +478,75 @@ python3 scripts/rename-first-party-snapdragon-classes.py "$WORK_DIR"
 
 # Neutralize SnapTube force-upgrade: ForceUpdateActivity must never be opened.
 python3 scripts/patch-force-upgrade.py "$WORK_DIR"
-# Fix setBlockNetworkLoads: allow network loads for BotGuard.
+# Fix setBlockNetworkLoads: analyze the complete enclosing method and patch the closest register assignment.
 python3 - "$WORK_DIR" <<'PY'
 from pathlib import Path
-import re, sys
+import re
+import sys
 
 root = Path(sys.argv[1])
-files = list(root.glob("smali*/com/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView.smali"))
+files = sorted(root.glob("smali*/com/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView.smali"))
 if len(files) != 1:
     raise SystemExit(f"Expected exactly one PoTokenWebView.smali, found {len(files)}")
 
 target = files[0]
 source = target.read_text(encoding="utf-8")
-
+invoke_re = re.compile(
+    r'invoke-virtual\s+\{p1,\s*(v\d+)\},\s*Landroid/webkit/WebSettings;->setBlockNetworkLoads\(Z\)V'
+)
+invocations = list(invoke_re.finditer(source))
 print("=" * 60)
-print("DIAG: setBlockNetworkLoads context")
+print("DIAG v2: setBlockNetworkLoads analysis")
 print("=" * 60)
+print(f"PoTokenWebView: {target}")
+print(f"setBlockNetworkLoads invocations: {len(invocations)}")
+if len(invocations) != 1:
+    raise SystemExit(f"Expected exactly one exact setBlockNetworkLoads invocation, found {len(invocations)}")
 
-all_matches = list(re.finditer(r'setBlockNetworkLoads', source))
-print(f"setBlockNetworkLoads occurrences: {len(all_matches)}")
-if len(all_matches) != 1:
-    raise SystemExit(f"Expected 1 setBlockNetworkLoads, found {len(all_matches)}")
+invoke = invocations[0]
+reg = invoke.group(1)
+method_start = source.rfind(".method ", 0, invoke.start())
+method_end_match = re.search(r"(?m)^\.end method\s*$", source[invoke.end():])
+if method_start < 0 or method_end_match is None:
+    raise SystemExit("Could not identify the complete enclosing method")
+method_end = invoke.end() + method_end_match.end()
+method = source[method_start:method_end]
+relative_invoke = invoke.start() - method_start
 
-pos = all_matches[0].start()
-start = max(0, pos - 500)
-print(f"Context (chars {start}-{pos}):")
-print(source[start:pos])
-print("=" * 60)
+print(f"Target register: {reg}")
+print("Complete enclosing method:")
+print(method)
 
-context = source[start:pos]
-const_pattern = re.compile(r'(const/(?:4|16)?\s+[vp]\d+,\s*)((?:0[xX])?0*1)\b')
-const_matches = list(const_pattern.finditer(context))
-print(f"const/* 0x1 found in context: {len(const_matches)}")
-for i, m in enumerate(const_matches):
-    print(f"  [{i}]: {m.group(0)!r} at offset {m.start()}")
+const_re = re.compile(
+    rf'const/(?:4|16|high16)\s+{re.escape(reg)},\s*(0x[0-9a-fA-F]+|[0-9]+)'
+)
+assignments = [
+    match for match in const_re.finditer(method)
+    if match.start() < relative_invoke
+]
+print(f"Assignments to {reg} before invocation: {len(assignments)}")
+for index, match in enumerate(assignments):
+    print(f"  [{index}] {match.group(0)!r} at method offset {match.start()}")
 
-if not const_matches:
-    print("No const/* 0x1 found. Searching for all const/* instructions in context:")
-    all_consts = list(re.finditer(r'const/\d*\s+[vp]\d+,\s*\S+', context))
-    for m in all_consts[:20]:
-        print(f"  {m.group(0)}")
-    raise SystemExit("Cannot find const/* with 0x1 before setBlockNetworkLoads")
+if not assignments:
+    raise SystemExit(f"MANUAL REVIEW REQUIRED: no const assignment to {reg} before setBlockNetworkLoads")
 
-last = const_matches[-1]
-absolute_start = start + last.start()
-absolute_end = start + last.end()
-old_text = source[absolute_start:absolute_end]
-new_text = old_text.replace(last.group(2), '0x0')
-print(f"Replacing: {old_text!r} -> {new_text!r}")
+closest = assignments[-1]
+value_text = closest.group(1)
+value = int(value_text, 16) if value_text.lower().startswith("0x") else int(value_text, 10)
+if value == 0:
+    print(f"Already fixed: closest preceding assignment is {closest.group(0)!r}; no edit needed.")
+elif value == 1:
+    old = closest.group(0)
+    new = old[:old.rfind(value_text)] + "0x0"
+    updated_method = method[:closest.start()] + new + method[closest.end():]
+    updated_source = source[:method_start] + updated_method + source[method_end:]
+    target.write_text(updated_source, encoding="utf-8")
+    print(f"Patched closest preceding assignment: {old!r} -> {new!r}")
+else:
+    raise SystemExit(f"Unexpected boolean value for {reg}: {value_text!r}; refusing automatic patch")
 
-new_source = source[:absolute_start] + new_text + source[absolute_end:]
-target.write_text(new_source, encoding="utf-8")
-print("setBlockNetworkLoads fix applied successfully")
-PY
-
-# Verify the fix and print the resulting Smali context.
-python3 - "$WORK_DIR" <<'PY'
-from pathlib import Path
-import re, sys
-
-root = Path(sys.argv[1])
-files = list(root.glob("smali*/com/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView.smali"))
-if len(files) != 1:
-    raise SystemExit("PoTokenWebView.smali not found")
-
-source = files[0].read_text(encoding="utf-8")
-print("=" * 60)
-print("VERIFY: setBlockNetworkLoads after fix")
-print("=" * 60)
-
-pos = source.find("setBlockNetworkLoads")
-if pos < 0:
-    raise SystemExit("setBlockNetworkLoads NOT FOUND after fix")
-
-start = max(0, pos - 300)
-print(source[start:pos+100])
-print("=" * 60)
-
-context = source[start:pos]
-bad_pattern = re.compile(r'const/(?:4|16)?\s+[vp]\d+,\s*(?:0[xX])?0*1\b')
-bad_matches = list(bad_pattern.finditer(context))
-if bad_matches:
-    good_pattern = re.compile(r'const/(?:4|16)?\s+[vp]\d+,\s*0x0\b')
-    good_matches = list(good_pattern.finditer(context))
-    if not good_matches:
-        raise SystemExit("Verification failed: 0x1 still present, 0x0 not found")
-
-print("Verification PASSED: setBlockNetworkLoads uses 0x0")
+print("DIAG v2 complete")
 PY
 
 # Keep the original on-device SnapTube extraction and direct-download flow from the base APK.
@@ -806,3 +788,4 @@ echo "Built unsigned SnapDragon customer APK: $OUT_APK"
 # Worker no-fill routes deployed and available for the redirected SDK hosts.
 
 # v28 trigger: 2026-12-19T02:00:56Z
+# v28 retry: 2026-12-19T18:37:40Z
