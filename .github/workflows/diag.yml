@@ -1,5 +1,9 @@
 name: SnapDragon Diagnostic
 on:
+  push:
+    branches: [phase3-p0-snaptubeapp-hosts]
+    paths:
+      - '.github/workflows/diag.yml'
   workflow_dispatch:
     inputs:
       diag_type:
@@ -77,7 +81,7 @@ jobs:
       - name: Run selected diagnostics only
         shell: bash
         env:
-          DIAG_TYPE: ${{ inputs.diag_type }}
+          DIAG_TYPE: ${{ inputs.diag_type || 'potoken' }}
         run: |
           set +e
           mkdir -p "$TMP_DIR"
@@ -451,7 +455,7 @@ jobs:
             if [ -n "$START" ]; then
               END=$(awk "NR>$START && /^\.end method/ {print NR; exit}" "$FILE")
               echo "Lines $START-$END"
-              sed -n "\${START},\${END}p" "$FILE"
+              sed -n "${START},${END}p" "$FILE"
             else
               echo "METHOD c0() NOT FOUND"
             fi
@@ -461,7 +465,7 @@ jobs:
             if [ -n "$START" ]; then
               END=$(awk "NR>$START && /^\.end method/ {print NR; exit}" "$FILE")
               echo "Lines $START-$END"
-              sed -n "\${START},\${END}p" "$FILE"
+              sed -n "${START},${END}p" "$FILE"
             else
               echo "METHOD p0() NOT FOUND"
             fi
@@ -471,7 +475,7 @@ jobs:
             if [ -n "$START" ]; then
               END=$(awk "NR>$START && /^\.end method/ {print NR; exit}" "$FILE")
               echo "Lines $START-$END"
-              sed -n "\${START},\${END}p" "$FILE"
+              sed -n "${START},${END}p" "$FILE"
             else
               echo "METHOD v0() NOT FOUND"
             fi
@@ -481,7 +485,7 @@ jobs:
             if [ -n "$START" ]; then
               END=$(awk "NR>$START && /^\.end method/ {print NR; exit}" "$FILE")
               echo "Lines $START-$END"
-              sed -n "\${START},\${END}p" "$FILE"
+              sed -n "${START},${END}p" "$FILE"
             else
               echo "METHOD e() NOT FOUND"
             fi
@@ -491,7 +495,7 @@ jobs:
             if [ -n "$START" ]; then
               END=$(awk "NR>$START && /^\.end method/ {print NR; exit}" "$FILE")
               echo "Lines $START-$END"
-              sed -n "\${START},\${END}p" "$FILE"
+              sed -n "${START},${END}p" "$FILE"
             else
               echo "METHOD c() NOT FOUND"
             fi
@@ -505,7 +509,7 @@ jobs:
               if [ -n "$START" ]; then
                 END=$(awk "NR>$START && /^\.end method/ {print NR; exit}" "$XO4")
                 echo "Lines $START-$END"
-                sed -n "\${START},\${END}p" "$XO4"
+                sed -n "${START},${END}p" "$XO4"
               else
                 echo "METHOD j() NOT FOUND"
                 grep -n '^\.method' "$XO4" || true
