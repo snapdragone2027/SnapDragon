@@ -434,34 +434,93 @@ jobs:
               echo "PoTokenWebView.smali NOT FOUND"
             fi
             echo "===== END POTOKENWEBVIEW METHODS FULL ====="
-            echo "===== POTOKEN DEEP DIAG ====="
+            echo "===== POTOKENWEBVIEW FULL DIAG v2 ====="
 
-            FILE=$(find "$WORK_DIR" -path '*PoTokenWebView.smali' | head -1)
-            if [ -n "$FILE" ]; then
-              echo "--- 1) Lo/xo4;->j — HTTP executor ---"
-              for f in $(grep -rl '\.method.* j(' "$WORK_DIR"/smali*/o/xo4.smali 2>/dev/null); do
-                cat "$f" | head -200
-              done
+            FILE=$(find "$WORK_DIR" -path '*/potoken/PoTokenWebView.smali' | head -1)
+            echo "FILE: $FILE"
+            if [ -z "$FILE" ]; then
+              echo "ERROR: PoTokenWebView.smali not found"
+              echo "===== END POTOKENWEBVIEW FULL DIAG v2 ====="
+              return 0
+            fi
+            echo "LINES: $(wc -l < "$FILE")"
+            echo "SIZE: $(stat -c 'size_bytes=%s' "$FILE")"
 
-              echo "--- 2) Lo/pf8 — Create callback ---"
-              find "$WORK_DIR" -path '*pf8.smali' -exec cat {} \;
-
-              echo "--- 3) Lo/nf8 — GenerateIT callback ---"
-              find "$WORK_DIR" -path '*nf8.smali' -exec cat {} \;
-
-              echo "--- 4) Search for GetPot / jnn-pa in PoTokenWebView ---"
-              grep -n 'jnn-pa\|GetPot\|BoqService' "$FILE" || echo "(none)"
-
-              echo "--- 5) Search for BotGuard JS inside PoTokenWebView ---"
-              grep -n 'runBotGuard\|obtainPoToken\|BotGuard\|botguard' "$FILE" | head -40
-
-              echo "--- 6) All const-strings in PoTokenWebView ---"
-              grep -n 'const-string' "$FILE"
+            echo "--- 1) c0() full ---"
+            START=$(grep -n '^\.method.* c0(' "$FILE" | head -1 | cut -d: -f1)
+            if [ -n "$START" ]; then
+              END=$(awk "NR>$START && /^\.end method/ {print NR; exit}" "$FILE")
+              echo "Lines $START-$END"
+              sed -n "\${START},\${END}p" "$FILE"
             else
-              echo "PoTokenWebView.smali NOT FOUND"
+              echo "METHOD c0() NOT FOUND"
             fi
 
-            echo "===== END POTOKEN DEEP DIAG ====="
+            echo "--- 2) p0() full ---"
+            START=$(grep -n '^\.method.* p0(' "$FILE" | head -1 | cut -d: -f1)
+            if [ -n "$START" ]; then
+              END=$(awk "NR>$START && /^\.end method/ {print NR; exit}" "$FILE")
+              echo "Lines $START-$END"
+              sed -n "\${START},\${END}p" "$FILE"
+            else
+              echo "METHOD p0() NOT FOUND"
+            fi
+
+            echo "--- 3) v0() full ---"
+            START=$(grep -n '^\.method.* v0(' "$FILE" | head -1 | cut -d: -f1)
+            if [ -n "$START" ]; then
+              END=$(awk "NR>$START && /^\.end method/ {print NR; exit}" "$FILE")
+              echo "Lines $START-$END"
+              sed -n "\${START},\${END}p" "$FILE"
+            else
+              echo "METHOD v0() NOT FOUND"
+            fi
+
+            echo "--- 4) e() full ---"
+            START=$(grep -n '^\.method.* e(' "$FILE" | head -1 | cut -d: -f1)
+            if [ -n "$START" ]; then
+              END=$(awk "NR>$START && /^\.end method/ {print NR; exit}" "$FILE")
+              echo "Lines $START-$END"
+              sed -n "\${START},\${END}p" "$FILE"
+            else
+              echo "METHOD e() NOT FOUND"
+            fi
+
+            echo "--- 5) c() full ---"
+            START=$(grep -n '^\.method.* c(' "$FILE" | head -1 | cut -d: -f1)
+            if [ -n "$START" ]; then
+              END=$(awk "NR>$START && /^\.end method/ {print NR; exit}" "$FILE")
+              echo "Lines $START-$END"
+              sed -n "\${START},\${END}p" "$FILE"
+            else
+              echo "METHOD c() NOT FOUND"
+            fi
+
+            echo "--- 6) Lo/xo4;->j() full ---"
+            XO4=$(find "$WORK_DIR" -path '*/o/xo4.smali' | head -1)
+            if [ -n "$XO4" ]; then
+              echo "FILE: $XO4"
+              echo "LINES: $(wc -l < "$XO4")"
+              START=$(grep -n '^\.method.* j(' "$XO4" | head -1 | cut -d: -f1)
+              if [ -n "$START" ]; then
+                END=$(awk "NR>$START && /^\.end method/ {print NR; exit}" "$XO4")
+                echo "Lines $START-$END"
+                sed -n "\${START},\${END}p" "$XO4"
+              else
+                echo "METHOD j() NOT FOUND"
+                grep -n '^\.method' "$XO4" || true
+              fi
+            else
+              echo "Lo/xo4.smali NOT FOUND"
+            fi
+
+            echo "--- 7) All const-strings ---"
+            grep -n 'const-string' "$FILE" || true
+
+            echo "--- 8) All methods ---"
+            grep -n '^\.method' "$FILE" || true
+
+            echo "===== END POTOKENWEBVIEW FULL DIAG v2 ====="
             echo "===== END NATIVE / POTOKEN CLASS DIAG ====="
           }
           run_clientconfig() {
