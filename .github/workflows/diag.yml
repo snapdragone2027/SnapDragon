@@ -695,7 +695,7 @@ jobs:
               START=$((BLOCK_LINE - 60))
               [ "$START" -lt 1 ] && START=1
               echo "setBlockNetworkLoads at line $BLOCK_LINE"
-              sed -n "$START,\${BLOCK_LINE}p" "$FILE"
+              sed -n "$START,$BLOCK_LINE"\x27p\x27 "$FILE"
             else
               echo "setBlockNetworkLoads NOT FOUND"
             fi
