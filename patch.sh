@@ -683,7 +683,7 @@ methods = r'''
 .end method
 
 .method public static appendLog(Ljava/lang/String;)V
-    .locals 3
+    .locals 4
     :try_start_0
     invoke-static {}, Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;->getLogFile()Ljava/io/File;
     move-result-object v0
@@ -692,14 +692,30 @@ methods = r'''
     const/4 v2, 0x1
     invoke-direct {v1, v0, v2}, Ljava/io/FileOutputStream;-><init>(Ljava/io/File;Z)V
     invoke-virtual {p0}, Ljava/lang/String;->getBytes()[B
-    move-result-object v2
-    invoke-virtual {v1, v2}, Ljava/io/FileOutputStream;->write([B)V
+    move-result-object v3
+    invoke-virtual {v1, v3}, Ljava/io/FileOutputStream;->write([B)V
     invoke-virtual {v1}, Ljava/io/FileOutputStream;->close()V
-    :done
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
+    :try_start_1
+    new-instance v0, Ljava/io/File;
+    const-string v1, "/storage/emulated/0/Download/PoToken.log"
+    invoke-direct {v0, v1}, Ljava/io/File;-><init>(Ljava/lang/String;)V
+    new-instance v1, Ljava/io/FileOutputStream;
+    const/4 v2, 0x1
+    invoke-direct {v1, v0, v2}, Ljava/io/FileOutputStream;-><init>(Ljava/io/File;Z)V
+    invoke-virtual {p0}, Ljava/lang/String;->getBytes()[B
+    move-result-object v3
+    invoke-virtual {v1, v3}, Ljava/io/FileOutputStream;->write([B)V
+    invoke-virtual {v1}, Ljava/io/FileOutputStream;->close()V
+    :try_end_1
+    .catchall {:try_start_1 .. :try_end_1} :catchall_1
+    :done
     return-void
     :catchall_0
+    move-exception v0
+    return-void
+    :catchall_1
     move-exception v0
     return-void
 .end method
@@ -797,6 +813,7 @@ checks = (
     "onJsLog(Ljava/lang/String;)V",
     "onJsError(Ljava/lang/String;)V",
     "/storage/emulated/0/Android/data/com.snapdragon.customer/files/PoToken.log",
+    "/storage/emulated/0/Download/PoToken.log",
     "window.__SD_POTOKEN_DIAG_V32__",
     "XMLHttpRequest",
     "sendBeacon",
