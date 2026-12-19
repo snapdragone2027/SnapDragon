@@ -152,12 +152,28 @@ class AdapterPatchTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("found 0", result.stderr)
 
-    def test_patch_sh_keeps_real_adapter_interface_diagnostic(self):
+    def test_patch_sh_keeps_critical_safety_gates(self):
+        """Verify the real build and release safety gates, not a retired DIAG."""
         patch_sh = (REPO / "patch.sh").read_text(encoding="utf-8")
-        self.assertIn("TEMP DIAG: print the real adapter class/interface declarations", patch_sh)
-        self.assertIn('"YouTubeDataAdapterCompat.smali"', patch_sh)
-        self.assertIn('"YouTubeDataAdapter.smali"', patch_sh)
-        self.assertIn('line.lstrip().startswith((".class ", ".super ", ".implements "))', patch_sh)
+
+        # These safety-critical patchers must remain wired into the APK pipeline.
+        required_patch_commands = [
+            'python3 scripts/patch-force-upgrade.py "$WORK_DIR"',
+            'python3 scripts/patch_tab_response.py "$WORK_DIR/assets"',
+        ]
+        for command in required_patch_commands:
+            self.assertIn(command, patch_sh, f"Missing patch.sh safety command: {command}")
+
+        # Verification and signed-APK audit are workflow steps, not patch.sh labels.
+        workflow = (REPO / ".github/workflows/customer-apk-release.yml").read_text(encoding="utf-8")
+        required_workflow_gates = [
+            "Verify force-upgrade neutralization",
+            "Verify protobuf tab_response patch",
+            "Test YouTube adapter compatibility patch after namespace migration",
+            "Audit signed APK for all six retired SnapTube domains",
+        ]
+        for gate in required_workflow_gates:
+            self.assertIn(gate, workflow, f"Missing release workflow safety gate: {gate}")
 
     def test_duplicate_guard_is_rejected(self):
         self.assertEqual(self.run_patch().returncode, 0)
