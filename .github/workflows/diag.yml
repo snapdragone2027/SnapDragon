@@ -1,7 +1,7 @@
 name: SnapDragon Diagnostic
 on:
   push:
-    branches: [phase3-p0-snaptubeapp-hosts]
+    branches: [phase3-p0-snaptubeapp-hosts, main]
     paths:
       - '.github/workflows/diag.yml'
   workflow_dispatch:
@@ -780,6 +780,55 @@ jobs:
             echo "===== END POTOKENWEBVIEW DEEP DIAG v3 ====="
 
             echo "===== END POTOKENWEBVIEW CONTEXT DIAG v2 ====="
+
+            echo "===== POTOKENWEBVIEW LINE 2060-2120 ====="
+            FILE=$(find "$WORK_DIR" -path '*/potoken/PoTokenWebView.smali' | head -1)
+            if [ -n "$FILE" ]; then
+              echo "FILE: $FILE"
+              echo "LINES: $(wc -l < "$FILE")"
+              echo "--- lines 2060-2120 ---"
+              sed -n '2060,2120p' "$FILE"
+              echo "--- end ---"
+              echo "--- full HTML const-string (single line) ---"
+              HTML_LINE=$(grep -n 'const-string.*<!DOCTYPE html>' "$FILE" | head -1 | cut -d: -f1)
+              if [ -n "$HTML_LINE" ]; then
+                echo "HTML at line $HTML_LINE:"
+                sed -n "\${HTML_LINE}p" "$FILE"
+              else
+                echo "HTML const-string not found"
+              fi
+              echo "--- lines 2120-2169 (end of file) ---"
+              sed -n '2120,2169p' "$FILE"
+            else
+              echo "PoTokenWebView.smali NOT FOUND"
+            fi
+
+            echo "===== VISITORDATA DIAG ====="
+            for CLASS in SessionStore ClientSettings Parser; do
+              echo "--- $CLASS.smali ---"
+              FOUND=0
+              while IFS= read -r CFILE; do
+                [ -n "$CFILE" ] || continue
+                FOUND=1
+                echo "FILE: $CFILE"
+                grep -n -B8 -A16 -E 'visitorData|visitor_data|VISITOR_DATA|visitorId|ytcfg|YT_CONFIG' "$CFILE" || true
+              done < <(find "$WORK_DIR" -type f -name "$CLASS.smali" -print | sort)
+              [ "$FOUND" -eq 1 ] || echo "$CLASS.smali NOT FOUND"
+            done
+            echo "--- all visitorData usages under com/snaptube ---"
+            grep -rn -E 'visitorData|visitor_data|VISITOR_DATA|visitorId|VISITOR_INFO' "$WORK_DIR"/smali*/com/snaptube/ 2>/dev/null | head -200 || true
+
+            echo "===== CLASS TREE DIAG ====="
+            POTOKEN_DIR=$(find "$WORK_DIR" -type d -path '*/com/snaptube/extractor/pluginlib/youtube/potoken' | head -1)
+            if [ -n "$POTOKEN_DIR" ]; then
+              echo "POTOKEN_DIR=$POTOKEN_DIR"
+              grep -nH -E '^\.class |^\.super |^\.implements ' "$POTOKEN_DIR"/*.smali 2>/dev/null | sort || true
+            else
+              echo "PoToken package directory NOT FOUND"
+            fi
+            echo "--- all PoTokenWebView references across decoded Smali ---"
+            grep -rn 'PoTokenWebView' "$WORK_DIR"/smali*/ 2>/dev/null | head -200 || true
+            echo "===== END REQUESTED POTOKEN DIAGNOSTICS ====="
 
             echo "===== END NATIVE / POTOKEN CLASS DIAG ====="
           }
