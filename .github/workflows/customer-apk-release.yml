@@ -1,7 +1,9 @@
 name: SnapDragon Customer APK Signed Release
-# Manual-only release: select action=release to build, verify, sign, and publish.
+# Release runs on push only when the commit message contains [publish], or by manual dispatch.
 
 on:
+  push:
+    branches: [phase3-p0-snaptubeapp-hosts]
   workflow_dispatch:
     inputs:
       action:
@@ -21,9 +23,9 @@ concurrency:
 
 jobs:
   release:
-    # Exactly one signed customer build is made only after explicit manual release selection.
+    # Exactly one signed customer build is made for a [publish] push or explicit manual release selection.
     # Source APK access uses SOURCE_APK_TOKEN; legacy signing and Releases use the original release credentials.
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.action == 'release' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[publish]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
