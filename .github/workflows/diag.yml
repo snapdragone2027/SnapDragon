@@ -525,6 +525,50 @@ jobs:
             grep -n '^\.method' "$FILE" || true
 
             echo "===== END POTOKENWEBVIEW FULL DIAG v2 ====="
+            echo "===== CREATE / GENERATEIT TEST ====="
+            API_KEY="AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw"
+            YTDLP_API_KEY="AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
+            CLIENT_ID="O43z0dpjhgX20SCx4KAo"
+            CURL_UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.3"
+
+            test_create() {
+              LABEL="$1"
+              KEY="$2"
+              BODY="$3"
+              echo "--- $LABEL ---"
+              curl -sSL --max-time 30 \
+                -X POST \
+                -H "User-Agent: $CURL_UA" \
+                -H "Accept: application/json" \
+                -H "Content-Type: application/json+protobuf" \
+                -H "x-goog-api-key: $KEY" \
+                -H "x-user-agent: grpc-web-javascript/0.1" \
+                -D "$TMP_DIR/create.headers" \
+                -o "$TMP_DIR/create.body" \
+                -w "HTTP_CODE:%{http_code}\nCURL_EXIT:%{exitcode}\nCONTENT_TYPE:%{content_type}\nSIZE_DOWNLOAD:%{size_download}\nTIME_TOTAL:%{time_total}\n" \
+                -d "$BODY" \
+                "https://www.youtube.com/api/jnn/v1/Create" 2>"$TMP_DIR/create.err"
+              echo "--- response headers ---"
+              cat "$TMP_DIR/create.headers" 2>/dev/null || true
+              echo "--- response body (raw) ---"
+              cat "$TMP_DIR/create.body" 2>/dev/null || true
+              echo ""
+              echo "--- curl stderr ---"
+              cat "$TMP_DIR/create.err" 2>/dev/null || true
+            }
+
+            test_create "1) Create with app hardcoded API key + current client ID" \
+              "$API_KEY" "[ \"$CLIENT_ID\" ]"
+            test_create "2) Create with yt-dlp API key + current client ID" \
+              "$YTDLP_API_KEY" "[ \"$CLIENT_ID\" ]"
+            test_create "3) Create with app API key + client ID and empty second field" \
+              "$API_KEY" "[ \"$CLIENT_ID\", \"\" ]"
+
+            echo "--- GenerateIT direct-test limitation ---"
+            echo "GenerateIT requires the real botguardResponse returned by a successful Create response after running the matching BotGuard program from that response."
+            echo "An empty or fabricated second field would not be a valid GenerateIT test, so this diagnostic does not send a misleading placeholder request."
+            echo "===== END CREATE / GENERATEIT TEST ====="
+
             echo "===== END NATIVE / POTOKEN CLASS DIAG ====="
           }
           run_clientconfig() {
