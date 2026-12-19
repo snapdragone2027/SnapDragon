@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - phase3-p0-snaptubeapp-hosts
     paths:
       - "cloudflare/platform/src/**"
       - "cloudflare/platform/wrangler.customer.toml"
