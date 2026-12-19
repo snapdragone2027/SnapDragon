@@ -479,36 +479,171 @@ python3 scripts/rename-first-party-snapdragon-classes.py "$WORK_DIR"
 # Neutralize SnapTube force-upgrade: ForceUpdateActivity must never be opened.
 python3 scripts/patch-force-upgrade.py "$WORK_DIR"
 
-# v31: persist BotGuard JavaScript diagnostics and HTTP response bodies in app-specific external storage.
+# v32: install the complete BotGuard bridge, JavaScript instrumentation, and app-specific log.
 python3 - "$WORK_DIR" <<'PY'
 from pathlib import Path
-import json, re, sys
+import json
+import re
+import sys
 
 root = Path(sys.argv[1])
 files = sorted(root.glob("smali*/com/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView.smali"))
 if len(files) != 1:
     raise SystemExit(f"Expected exactly one PoTokenWebView.smali, found {len(files)}")
+
 target = files[0]
 source = target.read_text(encoding="utf-8")
+descriptor = "Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;"
+print(f"v32 target: {target} ({len(source)} chars)")
 
-# v29's bridge methods and HTML wrapper must already exist.
-for name in ("onJsFetch", "onJsLog", "onJsError"):
-    if not re.search(rf"(?m)^\.method public final {name}\(", source):
-        raise SystemExit(f"{name} not found — v29 instrumentation is missing")
-if "window.fetch=function" not in source or 'addJavascriptInterface' not in source:
-    raise SystemExit("v29 fetch wrapper / JavaScript bridge registration not found")
+# 1) Decode the real HTML constant, then re-encode it as a valid Smali string.
+literal_re = re.compile(r'(?m)^(?P<prefix>\s*const-string(?:/jumbo)?\s+\w+,\s*)(?P<literal>"(?:\\.|[^"\\])*")\s*$')
+html_matches = [m for m in literal_re.finditer(source)
+                if "<!DOCTYPE html>" in json.loads(m.group("literal")) or "<html" in json.loads(m.group("literal")).lower()]
+if len(html_matches) != 1:
+    raise SystemExit(f"Expected exactly one BotGuard HTML const-string, found {len(html_matches)}")
 
-# Add the static field before the first method (Smali fields cannot follow methods).
+html_match = html_matches[0]
+html = json.loads(html_match.group("literal"))
+if "window.__SD_POTOKEN_DIAG_V32__" not in html:
+    wrapper = r'''<script>
+(function(){
+  function log(s){try{PoTokenWebView.onJsLog(String(s));}catch(e){}}
+  function fetchLog(u,s,b){try{PoTokenWebView.onJsFetch(String(u),Number(s)||0,String(b).substring(0,8000));}catch(e){}}
+  function errorLog(s){try{PoTokenWebView.onJsError(String(s));}catch(e){}}
+  try {
+    var originalFetch=window.fetch;
+    if(originalFetch) window.fetch=function(){
+      var a=arguments, u=a[0]?(a[0].url||a[0]):"";
+      return originalFetch.apply(this,a).then(function(r){
+        try{r.clone().text().then(function(b){fetchLog(u,r.status,b);},function(e){errorLog("fetch body: "+e);});}
+        catch(e){errorLog("fetch clone: "+e);}
+        return r;
+      },function(e){errorLog("fetch reject: "+e);throw e;});
+    };
+  } catch(e){errorLog("fetch wrapper: "+e);}
+  try {
+    var OriginalXHR=window.XMLHttpRequest;
+    if(OriginalXHR){
+      var WrappedXHR=function(){
+        var x=new OriginalXHR(), open=x.open, send=x.send, url="";
+        x.open=function(m,u){url=String(u);return open.apply(x,arguments);};
+        x.send=function(){
+          try{x.addEventListener("loadend",function(){
+            var body="";try{body=x.responseText||"";}catch(e){body="[responseText unavailable: "+e+"]";}
+            fetchLog(url,x.status,body);
+          });}catch(e){errorLog("XHR listener: "+e);}
+          return send.apply(x,arguments);
+        };
+        return x;
+      };
+      WrappedXHR.prototype=OriginalXHR.prototype;
+      window.XMLHttpRequest=WrappedXHR;
+    }
+  } catch(e){errorLog("XHR wrapper: "+e);}
+  try {
+    var beacon=navigator.sendBeacon;
+    if(beacon) navigator.sendBeacon=function(u,d){
+      log("BEACON "+u+" "+(d?String(d).substring(0,800):""));
+      return beacon.apply(navigator,arguments);
+    };
+  } catch(e){errorLog("sendBeacon wrapper: "+e);}
+  try {
+    var oldLog=console.log;
+    console.log=function(){
+      try{log("CONSOLE "+Array.prototype.join.call(arguments," "));}catch(e){}
+      if(oldLog)return oldLog.apply(console,arguments);
+    };
+  } catch(e){errorLog("console wrapper: "+e);}
+  try {
+    var NativeFunction=window.Function;
+    window.Function=function(){
+      log("NEW_FUNCTION len="+(arguments[0]?String(arguments[0]).length:0));
+      return NativeFunction.apply(this,arguments);
+    };
+    window.Function.prototype=NativeFunction.prototype;
+  } catch(e){errorLog("Function wrapper: "+e);}
+  window.onerror=function(m,u,l,c){errorLog("ERR "+m+" @ "+u+":"+l+":"+c);return false;};
+  window.onunhandledrejection=function(e){errorLog("REJECT "+(e&&e.reason?String(e.reason):"unknown"));};
+  window.__SD_POTOKEN_DIAG_V32__=true;
+  log("V32_WRAPPER_READY");
+})();
+</script>'''
+    head = re.search(r"<head\b[^>]*>", html, re.IGNORECASE)
+    if not head:
+        raise SystemExit("BotGuard HTML has no <head> element; refusing unsafe wrapper insertion")
+    html = html[:head.end()] + wrapper + html[head.end():]
+    encoded = json.dumps(html, ensure_ascii=True)
+    source = source[:html_match.start("literal")] + encoded + source[html_match.end("literal"):]
+    print("1. HTML wrapper installed: fetch + XHR + sendBeacon + console + Function + JS errors")
+else:
+    print("1. HTML wrapper already present; preserved")
+
+# 2) Add a single safe JavaScript bridge registration at the actual WebView setup call.
+bridge_already_registered = bool(re.search(
+    r'const-string\s+\w+,\s*"PoTokenWebView"[\s\S]{0,500}?addJavascriptInterface',
+    source
+))
+if not bridge_already_registered:
+    setup_re = re.compile(
+        r'(?m)^(?P<indent>\s*)invoke-virtual(?:/range)?\s+\{(?P<args>[^}]+)\},\s*'
+        r'(?P<owner>L[^;]+;)->set(?:WebView|WebChrome)Client\('
+    )
+    setup_matches = list(setup_re.finditer(source))
+    if not setup_matches:
+        raise SystemExit("Cannot locate WebView setWebViewClient/setWebChromeClient call for bridge registration")
+    setup = setup_matches[0]
+    method_start = source.rfind(".method ", 0, setup.start())
+    method_end_match = re.search(r"(?m)^\.end method\s*$", source[setup.end():])
+    if method_start < 0 or method_end_match is None:
+        raise SystemExit("Cannot identify complete WebView setup method")
+    method_end = setup.end() + method_end_match.end()
+    method = source[method_start:method_end]
+    header = method[:method.find("\n")]
+    if re.search(r"\bstatic\b", header):
+        raise SystemExit("WebView setup method is static; cannot safely register this as the JS bridge")
+    directive = re.search(r"(?m)^\s*\.(locals|registers)\s+(\d+)\s*$", method)
+    if not directive:
+        raise SystemExit("WebView setup method has no .locals/.registers directive")
+    count = int(directive.group(2))
+    scratch = f"v{count}"
+    method = method[:directive.start(2)] + str(count + 1) + method[directive.end(2):]
+    # Re-find the setup call after updating the register directive.
+    local_setup = setup.start() - method_start
+    call_end = method.find("\n", local_setup)
+    if call_end < 0:
+        raise SystemExit("Cannot find end of WebView setup invocation")
+    args = setup.group("args").split(",")
+    receiver = args[0].strip()
+    injected = (
+        "\n" + setup.group("indent") + f"const-string {scratch}, \"PoTokenWebView\"\n"
+        + setup.group("indent")
+        + f"invoke-virtual {{{receiver}, p0, {scratch}}}, "
+        + "Landroid/webkit/WebView;->addJavascriptInterface(Ljava/lang/Object;Ljava/lang/String;)V"
+    )
+    method = method[:call_end] + injected + method[call_end:]
+    source = source[:method_start] + method + source[method_end:]
+    print(f"2. JS interface registered after WebView setup ({receiver}, p0, {scratch})")
+else:
+    print("2. JS interface already registered; preserved")
+
+# 3) Add file logging and the three JavascriptInterface callbacks.
 field = ".field private static LOG_FILE:Ljava/io/File;\n"
 if "LOG_FILE:Ljava/io/File;" not in source:
     first_method = re.search(r"(?m)^\.method\b", source)
     if not first_method:
-        raise SystemExit("No method section found for safe LOG_FILE field insertion")
+        raise SystemExit("No method section found for LOG_FILE field")
     source = source[:first_method.start()] + field + source[first_method.start():]
+
+required_methods = ("onJsFetch", "onJsLog", "onJsError")
+for name in required_methods:
+    matches = re.findall(rf"(?m)^\.method public final {name}\(", source)
+    if len(matches) > 1:
+        raise SystemExit(f"Duplicate {name} methods already exist: {len(matches)}")
 
 methods = r'''
 .method public static getLogFile()Ljava/io/File;
-    .locals 3
+    .locals 2
     sget-object v0, Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;->LOG_FILE:Ljava/io/File;
     if-eqz v0, :create_file
     return-object v0
@@ -533,7 +668,7 @@ methods = r'''
 .end method
 
 .method public static appendLog(Ljava/lang/String;)V
-    .locals 4
+    .locals 3
     :try_start_0
     invoke-static {}, Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;->getLogFile()Ljava/io/File;
     move-result-object v0
@@ -611,7 +746,7 @@ methods = r'''
     return-void
 .end method
 '''
-# Replace the three v29 methods individually, then add the two static helpers.
+# Replace any pre-existing callbacks, then append exactly one helper/callback set.
 for name, signature in (
     ("onJsFetch", r"\(Ljava/lang/String;ILjava/lang/String;\)V"),
     ("onJsLog", r"\(Ljava/lang/String;\)V"),
@@ -619,41 +754,54 @@ for name, signature in (
 ):
     pattern = re.compile(rf"(?ms)^\.method public final {name}{signature}\s*\n.*?^\.end method\s*$")
     found = list(pattern.finditer(source))
-    if len(found) != 1:
-        raise SystemExit(f"Expected one {name} method, found {len(found)}")
-    source = source[:found[0].start()] + source[found[0].end():]
+    if len(found) > 1:
+        raise SystemExit(f"Multiple existing {name} definitions; refusing ambiguous replacement")
+    if found:
+        source = source[:found[0].start()] + source[found[0].end():]
 
-# Rebuild the class method tail while keeping all original methods intact.
-helper_methods = methods[:methods.index(".method public final onJsFetch")]
-bridge_methods = methods[methods.index(".method public final onJsFetch"):]
-last_method = source.rfind(".end method")
-if last_method < 0:
-    raise SystemExit("No method terminator found")
-insert = last_method + len(".end method")
-source = source[:insert] + "\n" + helper_methods + bridge_methods + source[insert:]
+# Remove stale helper definitions from a partial prior run before adding the canonical pair.
+for name, signature in (("getLogFile", r"\(\)Ljava/io/File;"), ("appendLog", r"\(Ljava/lang/String;\)V")):
+    pattern = re.compile(rf"(?ms)^\.method public static {name}{signature}\s*\n.*?^\.end method\s*$")
+    found = list(pattern.finditer(source))
+    if len(found) > 1:
+        raise SystemExit(f"Multiple existing {name} definitions; refusing ambiguous replacement")
+    if found:
+        source = source[:found[0].start()] + source[found[0].end():]
 
-# Capture response text up to 8 KB; preserve the response for the original BotGuard caller.
-html_literal = re.compile(r'(?m)^(?P<prefix>\s*const-string\s+\w+,\s*)(?P<literal>"(?:\\.|[^"\\])*")\s*$')
-html_matches = [m for m in html_literal.finditer(source) if "<!DOCTYPE html>" in m.group("literal")]
-if len(html_matches) != 1:
-    raise SystemExit(f"Expected one BotGuard HTML literal, found {len(html_matches)}")
-m = html_matches[0]
-html = json.loads(m.group("literal"))
-html = html.replace("b.substring(0,800)", "b.substring(0,8000)")
-updated_literal = json.dumps(html, ensure_ascii=False)
-source = source[:m.start("literal")] + updated_literal + source[m.end("literal"):]
+last_end = source.rfind(".end method")
+if last_end < 0:
+    raise SystemExit("No method terminator found for callback insertion")
+insert_at = last_end + len(".end method")
+source = source[:insert_at] + "\n" + methods + source[insert_at:]
 
-for required in ("LOG_FILE:Ljava/io/File;", "getLogFile()Ljava/io/File;", "appendLog(Ljava/lang/String;)V",
-                 "/storage/emulated/0/Android/data/com.snapdragon.customer/files/PoToken.log",
-                 "FETCH url=", "JSLOG ", "JSERROR ", "b.substring(0,8000)"):
-    if required not in source:
-        raise SystemExit("VERIFY FAIL: " + required)
+# 4) Verify the generated class structure before writing it back.
+checks = (
+    "getLogFile()Ljava/io/File;",
+    "appendLog(Ljava/lang/String;)V",
+    "onJsFetch(Ljava/lang/String;ILjava/lang/String;)V",
+    "onJsLog(Ljava/lang/String;)V",
+    "onJsError(Ljava/lang/String;)V",
+    "/storage/emulated/0/Android/data/com.snapdragon.customer/files/PoToken.log",
+    "window.__SD_POTOKEN_DIAG_V32__",
+    "XMLHttpRequest",
+    "sendBeacon",
+    "NEW_FUNCTION len=",
+    "window.onerror",
+)
+missing = [item for item in checks if item not in source]
+if missing:
+    raise SystemExit("v32 verification failed: " + ", ".join(missing))
+for name in required_methods:
+    if len(re.findall(rf"(?m)^\.method public final {name}\(", source)) != 1:
+        raise SystemExit(f"v32 verification failed: expected one {name} method")
 if source.count(".annotation runtime Landroid/webkit/JavascriptInterface;") < 3:
-    raise SystemExit("VERIFY FAIL: JavaScript bridge annotations missing")
+    raise SystemExit("v32 verification failed: JavascriptInterface annotations missing")
+
 target.write_text(source, encoding="utf-8")
-print("v31 file logging installed and verified.")
-print("PoToken log: /storage/emulated/0/Android/data/com.snapdragon.customer/files/PoToken.log")
-print("Captures fetch URL/status/body (up to 8000 chars), JS console and JS errors.")
+print("v32 instrumentation installed:")
+print("  - JS bridge callbacks: onJsFetch / onJsLog / onJsError")
+print("  - HTML wrappers: fetch / XMLHttpRequest / sendBeacon / console / Function / errors")
+print("  - Log file: /storage/emulated/0/Android/data/com.snapdragon.customer/files/PoToken.log")
 PY
 
 # Fix setBlockNetworkLoads: analyze the complete enclosing method and patch the closest register assignment.
