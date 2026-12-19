@@ -482,378 +482,31 @@ python3 scripts/patch-force-upgrade.py "$WORK_DIR"
 # v29: instrument the PoTokenWebView BotGuard HTML and expose JS diagnostics to Logcat.
 python3 - "$WORK_DIR" <<'PY'
 from pathlib import Path
-import json
-import re
-import sys
-
+import json, re, sys
 root = Path(sys.argv[1])
 files = sorted(root.glob("smali*/com/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView.smali"))
-if len(files) != 1:
-    raise SystemExit(f"Expected exactly one PoTokenWebView.smali, found {len(files)}")
+if len(files) != 1: raise SystemExit(f"Expected exactly one PoTokenWebView.smali, found {len(files)}")
 target = files[0]
 source = target.read_text(encoding="utf-8")
-
-# Find the single Smali const-string containing the complete embedded HTML.
-html_re = re.compile(
-    r'(?m)^(?P<prefix>\s*const-string\s+(?P<reg>v\d+),\s*)'
-    r'(?P<literal>"(?:\\.|[^"\\])*")\s*# Fix setBlockNetworkLoads: analyze the complete enclosing method and patch the closest register assignment.
-python3 - "$WORK_DIR" <<'PY'
-from pathlib import Path
-import re
-import sys
-
-root = Path(sys.argv[1])
-files = sorted(root.glob("smali*/com/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView.smali"))
-if len(files) != 1:
-    raise SystemExit(f"Expected exactly one PoTokenWebView.smali, found {len(files)}")
-
-target = files[0]
-source = target.read_text(encoding="utf-8")
-invoke_re = re.compile(
-    r'invoke-virtual\s+\{p1,\s*(v\d+)\},\s*Landroid/webkit/WebSettings;->setBlockNetworkLoads\(Z\)V'
-)
-invocations = list(invoke_re.finditer(source))
-print("=" * 60)
-print("DIAG v2: setBlockNetworkLoads analysis")
-print("=" * 60)
-print(f"PoTokenWebView: {target}")
-print(f"setBlockNetworkLoads invocations: {len(invocations)}")
-if len(invocations) != 1:
-    raise SystemExit(f"Expected exactly one exact setBlockNetworkLoads invocation, found {len(invocations)}")
-
-invoke = invocations[0]
-reg = invoke.group(1)
-method_start = source.rfind(".method ", 0, invoke.start())
-method_end_match = re.search(r"(?m)^\.end method\s*$", source[invoke.end():])
-if method_start < 0 or method_end_match is None:
-    raise SystemExit("Could not identify the complete enclosing method")
-method_end = invoke.end() + method_end_match.end()
-method = source[method_start:method_end]
-relative_invoke = invoke.start() - method_start
-
-print(f"Target register: {reg}")
-print("Complete enclosing method:")
-print(method)
-
-const_re = re.compile(
-    rf'const/(?:4|16|high16)\s+{re.escape(reg)},\s*(0x[0-9a-fA-F]+|[0-9]+)'
-)
-assignments = [
-    match for match in const_re.finditer(method)
-    if match.start() < relative_invoke
-]
-print(f"Assignments to {reg} before invocation: {len(assignments)}")
-for index, match in enumerate(assignments):
-    print(f"  [{index}] {match.group(0)!r} at method offset {match.start()}")
-
-if not assignments:
-    raise SystemExit(f"MANUAL REVIEW REQUIRED: no const assignment to {reg} before setBlockNetworkLoads")
-
-closest = assignments[-1]
-value_text = closest.group(1)
-value = int(value_text, 16) if value_text.lower().startswith("0x") else int(value_text, 10)
-if value == 0:
-    print(f"Already fixed: closest preceding assignment is {closest.group(0)!r}; no edit needed.")
-elif value == 1:
-    old = closest.group(0)
-    new = old[:old.rfind(value_text)] + "0x0"
-    updated_method = method[:closest.start()] + new + method[closest.end():]
-    updated_source = source[:method_start] + updated_method + source[method_end:]
-    target.write_text(updated_source, encoding="utf-8")
-    print(f"Patched closest preceding assignment: {old!r} -> {new!r}")
-else:
-    raise SystemExit(f"Unexpected boolean value for {reg}: {value_text!r}; refusing automatic patch")
-
-print("DIAG v2 complete")
-PY
-
-# Keep the original on-device SnapTube extraction and direct-download flow from the base APK.
-
-# Align PhoenixApplication and any remaining customer manifest references with the renamed namespace.
-sed -i 's/com\.snapdragon\.premium\.app\.PhoenixApplication/com.snapdragon.customer.app.PhoenixApplication/g' "$WORK_DIR/AndroidManifest.xml"
-sed -i 's/com\.snapdragon\.premium/com.snapdragon.customer/g' "$WORK_DIR/AndroidManifest.xml"
-# Repair legacy customer namespace references throughout navigation and other resource XML files.
-find "$WORK_DIR/res" -name "*.xml" -exec sed -i 's/com\.snapdragon\.premium/com.snapdragon.customer/g' {} \;
-find "$WORK_DIR" -name "*.xml" -exec sed -i 's/com\.snapdragon\.premium/com.snapdragon.customer/g' {} \;
-python3 scripts/set-customer-firebase.py "$WORK_DIR"
-python3 scripts/integrate-github-updater.py "$WORK_DIR"
-
-# Keep APK versionCode aligned with the numeric GitHub release tag.
-if [ -n "${SNAPDRAGON_VERSION_CODE:-}" ]; then
-  python3 scripts/set-customer-version.py "$WORK_DIR" "$SNAPDRAGON_VERSION_CODE" "${SNAPDRAGON_VERSION_NAME:-$SNAPDRAGON_VERSION_CODE}"
-else
-  echo "No release version supplied; preserving original APK version metadata for validation build."
-fi
-
-python3 scripts/patch-youtube-adapter-version-compat.py "$WORK_DIR"
-
-# Print and validate the complete factory method after the compatibility patch.
-python3 - "$WORK_DIR" <<'PY'
-from pathlib import Path
-import re
-import re as _re
-import sys
-
-root = Path(sys.argv[1])
-files = sorted(root.glob("smali*/com/snaptube/dataadapter/plugin/YouTubeDataAdapterProxy$Factory.smali"))
-if len(files) != 1:
-    raise SystemExit("Factory post-patch diagnostic expected one class; found " + str(len(files)))
-source = files[0].read_text(encoding="utf-8")
-matches = list(re.finditer(r"(?m)^\.method public static create\([^\n]*$", source))
-if len(matches) != 1:
-    raise SystemExit("Factory post-patch diagnostic expected one create method; found " + str(len(matches)))
-tail = source[matches[0].end():]
-end_match = re.search(r"(?m)^\.end method\s*$", tail)
-if not end_match:
-    raise SystemExit("Factory post-patch diagnostic found unterminated create method")
-method = source[matches[0].start():matches[0].end() + end_match.end()]
-print("=== YouTubeDataAdapterProxy$Factory.create AFTER PATCH ===")
-print(method)
-cond_match = _re.search(r"\n\s*:cond_1\s*\n", method)
-if not cond_match:
-    raise SystemExit("Standalone :cond_1 label not found")
-cond = cond_match.start()
-
-fall_through = method[:cond]
-legacy_section = method[cond:]
-
-compat = fall_through.find("Lcom/snapdragon/dataadapter/IYouTubeDataAdapterCompat;")
-legacy_in_fallthrough = fall_through.find("Lcom/snapdragon/dataadapter/IYouTubeDataAdapter;")
-
-if compat < 0:
-    raise SystemExit("Compat interface not found in fall-through")
-if legacy_in_fallthrough < 0:
-    raise SystemExit("Legacy interface not found in fall-through (new proxy must declare both)")
-if not (compat < legacy_in_fallthrough):
-    raise SystemExit("Compat must come before legacy in proxy interface array")
-
-if "Lcom/snapdragon/dataadapter/youtube/YouTubeDataAdapter;" not in legacy_section:
-    raise SystemExit("Original legacy YouTubeDataAdapter class missing in :cond_1")
-if "Lcom/snapdragon/dataadapter/IYouTubeDataAdapter;" not in legacy_section:
-    raise SystemExit("Original legacy IYouTubeDataAdapter proxy missing in :cond_1")
-if "Ljava/lang/reflect/Proxy;->newProxyInstance(" not in legacy_section:
-    raise SystemExit("Original legacy newProxyInstance missing in :cond_1")
-
-print("Factory routing verified: Compat path declares both interfaces; legacy :cond_1 preserved.")
-PY
-
-# Redirect SnapTube/TheJeu backend hosts to the SnapDragon Cloudflare Worker.
-# The patch file is a sed program; apply only to decoded Smali and XML files.
-SERVER_REDIRECT_PATCH="$(dirname "$0")/SNAPDRAGON_SERVER_REDIRECT.patch"
-test -s "$SERVER_REDIRECT_PATCH" || { echo "Missing server redirect patch: $SERVER_REDIRECT_PATCH" >&2; exit 1; }
-find "$WORK_DIR" -type f \( -name '*.smali' -o -name '*.xml' \) -print0 \
-  | xargs -0 -r sed -E -i -f "$SERVER_REDIRECT_PATCH"
-if grep -r -n -E 'staging[.]api[.]snaptube[.]app|api[.]thejeu[.]com|online-config[.]thejeu[.]com|push[.]thejeu[.]com|upgrade[.]thejeu[.]com' "$WORK_DIR" \
-  --include='*.smali' --include='*.xml'; then
-  echo "Legacy backend host remains after server redirect patch." >&2
-  exit 1
-fi
-echo "SnapDragon server URL redirects applied to Smali/XML."
-
-# P0: redirect the six retired SnapTube backend/web hostnames to the SnapDragon Worker.
-# Keep the original URL paths intact; the Worker owns the matching route handlers.
-sed -i 's|a\.gdfsnt\.com|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/o/w89.smali
-sed -i 's|debuger\.snaptube\.app|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/o/w89.smali
-sed -i 's|dl-master\.snaptube\.app|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/com/snapdragon/customer/share/view/b.smali apk_work/smali*/com/snapdragon/customer/share/view/c.smali apk_work/smali*/o/tqa.smali
-sed -i 's|dl-st\.mb-cdn\.com|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/com/snapdragon/customer/utils/AppCoordinatorUtil.smali
-sed -i 's|www\.snaptubeapp\.com|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/com/snapdragon/customer/activity/DeepLinkActivity.smali apk_work/smali*/com/snapdragon/customer/fragment/WebViewFragment.smali apk_work/smali*/o/jm1.smali
-sed -i 's|snaptubeapp\.com|snapdragon.bbtt77290.workers.dev|g' apk_work/smali*/com/snapdragon/customer/activity/LandingActivity.smali apk_work/smali*/com/snapdragon/customer/*/YtbPlaylistTabFragment.smali apk_work/smali*/com/snapdragon/customer/fragment/VideoWebViewFragment.smali
-
-# [publish] P0 follow-up: catch every remaining occurrence of these same two hosts,
-# including additional Smali call sites and manifest deep-link declarations.
-# Replace www first so it cannot become www.snapdragon... after the root replacement.
-python3 - "$WORK_DIR" <<'PY'
-from pathlib import Path
-import sys
-
-root = Path(sys.argv[1])
-replacements = (
-    ("www.snaptubeapp.com", "snapdragon.bbtt77290.workers.dev"),
-    ("snaptubeapp.com", "snapdragon.bbtt77290.workers.dev"),
-)
-changed_files = set()
-counts = {old: 0 for old, _ in replacements}
-for path in root.rglob("*"):
-    if not path.is_file() or path.suffix.lower() not in {".smali", ".xml", ".json"}:
-        continue
-    try:
-        source = path.read_text(encoding="utf-8")
-    except UnicodeDecodeError:
-        continue
-    updated = source
-    for old, new in replacements:
-        count = updated.count(old)
-        if count:
-            counts[old] += count
-            updated = updated.replace(old, new)
-    if updated != source:
-        path.write_text(updated, encoding="utf-8")
-        changed_files.add(path)
-print("SnapTube app-domain follow-up replacements:")
-for host, count in counts.items():
-    print(f"  {host}: {count}")
-print(f"  files changed: {len(changed_files)}")
-for path in sorted(changed_files):
-    print(f"  {path.relative_to(root)}")
-PY
-
-# Hard gate: none of the six retired hostnames may survive anywhere in decoded sources.
-RETIRED_HOSTS='a[.]gdfsnt[.]com|debuger[.]snaptube[.]app|dl-master[.]snaptube[.]app|dl-st[.]mb-cdn[.]com|www[.]snaptubeapp[.]com|(^|[^[:alnum:]_.])snaptubeapp[.]com'
-if grep -r -n -E "$RETIRED_HOSTS" "$WORK_DIR" --include='*.smali' --include='*.xml' --include='*.json'; then
-  echo "One or more retired SnapTube hosts remain after P0 redirects." >&2
-  exit 1
-fi
-echo "P0 host redirect audit passed: all six retired domains are absent from decoded Smali/XML/JSON."
-
-# Redirect only the audited Pangle and InMobi SDK hosts in their exact decoded Smali files.
-PANGLE_FILE="$WORK_DIR/smali_classes3/com/pgl/ssdk/l0.smali"
-INMOBI_FILE="$WORK_DIR/smali_classes3/com/inmobi/media/core/config/models/AdConfig.smali"
-test -s "$PANGLE_FILE" || { echo "Missing expected Pangle endpoint class: $PANGLE_FILE" >&2; exit 1; }
-test -s "$INMOBI_FILE" || { echo "Missing expected InMobi endpoint class: $INMOBI_FILE" >&2; exit 1; }
-sed -i 's|https://ssdk-va\.pangle\.io|https://snapdragon.bbtt77290.workers.dev|g; s|https://ssdk-sg\.pangle\.io|https://snapdragon.bbtt77290.workers.dev|g' "$PANGLE_FILE"
-sed -i 's|https://ads\.inmobi\.com|https://snapdragon.bbtt77290.workers.dev|g' "$INMOBI_FILE"
-if grep -n -E 'ssdk-(va|sg)\.pangle\.io|ads\.inmobi\.com' "$PANGLE_FILE" "$INMOBI_FILE"; then
-  echo "Pangle/InMobi SDK hosts remain after targeted redirects." >&2
-  exit 1
-fi
-echo "Targeted Pangle and InMobi SDK host redirects applied to exactly two Smali files."
-# [publish] Rebuild isolated Pangle/InMobi no-fill redirect validation.
-
-
-# Retired third-party SDKs are pruned by the reachability-based class cleanup above.
-# Do not rewrite their hostnames to localhost or route vendor SDK calls to the Worker.
-
-# Pre-build integrity checks: package metadata, class descriptors, and file locations.
-python3 - "$WORK_DIR" <<'PY'
-from pathlib import Path
-import re, sys
-root = Path(sys.argv[1])
-manifest = (root / "AndroidManifest.xml").read_text(encoding="utf-8")
-if 'package="com.snapdragon.customer"' not in manifest:
-    raise SystemExit("Manifest application ID mismatch")
-if "com.snaptube.premium" in manifest or "com/snaptube/premium" in manifest:
-    raise SystemExit("Legacy package reference remains in manifest")
-smali_trees = sorted(root.glob("smali*"))
-if not smali_trees:
-    raise SystemExit("No Smali trees found")
-classes = 0
-for tree in smali_trees:
-    for p in tree.rglob("*.smali"):
-        data = p.read_text(encoding="utf-8")
-        if "com/snaptube/premium" in data or "com.snaptube.premium" in data:
-            raise SystemExit(f"Legacy namespace remains in {p}")
-        declared = re.search(r"(?m)^\.class\s+[^\n]*?\s(L[^;]+;)", data)
-        if declared:
-            classes += 1
-        rel = p.relative_to(tree).with_suffix("").as_posix()
-        if rel.startswith("com/snapdragon/customer/") and declared:
-            expected = "L" + rel + ";"
-            # Intentional: class descriptor branding changes, while the physical
-            # Smali path/filename remains exactly as in the original decoded APK.
-            allowed = expected.replace("Snaptube", "SnapDragon").replace("SnapTube", "SnapDragon")
-            if declared.group(1) not in (expected, allowed):
-                raise SystemExit(f"Unexpected class/path mismatch: {p} -> {declared.group(1)}")
-            if "Snaptube" in declared.group(1) or "SnapTube" in declared.group(1):
-                raise SystemExit(f"First-party legacy class name remains: {p}")
-if classes == 0:
-    raise SystemExit("No Smali classes found")
-print(f"Pre-build checks passed: {classes} Smali classes scanned across {len(smali_trees)} dex trees.")
-PY
-
-# Replace the original SnapTube official-site fallback URL after namespace migration.
-# Search all decoded Smali/XML paths because GlobalConfig may live outside app namespaces.
-python3 - "$WORK_DIR" <<'PY'
-from pathlib import Path
-import sys
-root = Path(sys.argv[1])
-old = "https://www.snaptube.com"
-new = "https://snapdragon.bbtt77290.workers.dev"
-changed = []
-for base in (root / "smali_classes1", root / "smali_classes2", root / "smali_classes3",
-             root / "smali_classes4", root / "smali_classes5", root / "smali_classes6",
-             root / "smali_classes7", root / "smali_classes8", root / "smali_classes9",
-             root / "smali"):
-    if not base.exists():
-        continue
-    for path in base.rglob("*.smali"):
-        try:
-            text = path.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
-            continue
-        if old in text:
-            path.write_text(text.replace(old, new), encoding="utf-8")
-            changed.append(str(path))
-if changed:
-    print("Replaced SnapTube official URL in:")
-    for path in changed:
-        print(path)
-else:
-    print("No literal SnapTube official URL remained in Smali after prior patches.")
-PY
-
-if [ -n "${SNAPDRAGON_AAPT2:-}" ]; then
-  test -x "$SNAPDRAGON_AAPT2" || { echo "AAPT2 is not executable: $SNAPDRAGON_AAPT2" >&2; exit 1; }
-  run_apktool b --use-aapt2 -a "$SNAPDRAGON_AAPT2" "$WORK_DIR" -o "$OUT_APK"
-else
-  run_apktool b "$WORK_DIR" -o "$OUT_APK"
-fi
-bash scripts/inject-github-updater-dex.sh "$OUT_APK"
-bash scripts/inject-snapdragon-ads-dex.sh "$OUT_APK"
-test -s "$OUT_APK"
-unzip -t "$OUT_APK" >/dev/null
-echo "Built unsigned SnapDragon customer APK: $OUT_APK"
-
-# Worker no-fill routes deployed and available for the redirected SDK hosts.
-
-# v28 trigger: 2026-12-19T02:00:56Z
-# v28 retry: 2026-12-19T18:37:40Z
-
-)
-matches = [m for m in html_re.finditer(source) if "<!DOCTYPE html>" in m.group("literal")]
-if len(matches) != 1:
-    raise SystemExit(f"Expected one HTML const-string, found {len(matches)}")
+pattern = re.compile(r'(?m)^(?P<prefix>\s*const-string\s+v\d+,\s*)(?P<literal>"(?:\\.|[^"\\])*")\s*$')
+matches = [m for m in pattern.finditer(source) if "<!DOCTYPE html>" in m.group("literal")]
+if len(matches) != 1: raise SystemExit(f"Expected one HTML const-string, found {len(matches)}")
 m = matches[0]
-try:
-    html = json.loads(m.group("literal"))
-except Exception as exc:
-    raise SystemExit(f"Could not decode existing Smali HTML string: {exc}")
-
-if "window.fetch=function" in html and "PoTokenWebView.onJsFetch" in html:
-    raise SystemExit("v29 JS instrumentation already exists; refusing duplicate injection")
-
-wrapper = (
-    '<script>'
-    'var _sdFetch=window.fetch;'
-    'if(_sdFetch){window.fetch=function(){var a=arguments;return _sdFetch.apply(this,a).then(function(r){'
-    'try{r.clone().text().then(function(b){PoTokenWebView.onJsFetch(String(a[0]),r.status,b.substring(0,800));});}catch(e){}'
-    'return r;});};}'
-    'var _sdLog=console.log;'
-    'console.log=function(){try{PoTokenWebView.onJsLog(Array.prototype.join.call(arguments," "));}catch(e){}'
-    'return _sdLog.apply(console,arguments);};'
-    'window.onerror=function(m,u,l,c){try{PoTokenWebView.onJsError(String(m)+" @ "+String(u)+":"+String(l)+":"+String(c));}catch(e){}return false;};'
-    '</script>'
-)
-if "</head>" not in html:
-    raise SystemExit("HTML closing </head> marker not found")
+try: html = json.loads(m.group("literal"))
+except Exception as exc: raise SystemExit(f"Could not decode Smali HTML string: {exc}")
+if "window.fetch=function" in html: raise SystemExit("v29 instrumentation already exists")
+wrapper = ('<script>'
+ 'var _sdFetch=window.fetch;if(_sdFetch){window.fetch=function(){var a=arguments;return _sdFetch.apply(this,a).then(function(r){try{r.clone().text().then(function(b){PoTokenWebView.onJsFetch(String(a[0]),r.status,b.substring(0,800));});}catch(e){}return r;});};}'
+ 'var _sdLog=console.log;console.log=function(){try{PoTokenWebView.onJsLog(Array.prototype.join.call(arguments," "));}catch(e){}return _sdLog.apply(console,arguments);};'
+ 'window.onerror=function(m,u,l,c){try{PoTokenWebView.onJsError(String(m)+" @ "+String(u)+":"+String(l)+":"+String(c));}catch(e){}return false;};</script>')
+if "</head>" not in html: raise SystemExit("HTML closing </head> not found")
 html = html.replace("</head>", wrapper + "</head>", 1)
-
-# json.dumps produces a Smali-compatible quoted string with escaped quotes,
-# backslashes, and control characters. Keep the modified source as the sole
-# working buffer so subsequent method insertion cannot discard the HTML change.
 new_literal = json.dumps(html, ensure_ascii=False)
 new_source = source[:m.start("literal")] + new_literal + source[m.end("literal"):]
-
-# The base class already registers this exact instance as PoTokenWebView.
-# Verify the registration in the constructor; do not add a duplicate bridge.
-registration = re.compile(
-    r'const-string\s+\w+,\s*"PoTokenWebView"\s*'
-    r'(?:(?!\.end method)[\s\S]){0,500}?'
-    r'invoke-virtual\s+\{[^}]*\},\s*Landroid/webkit/WebView;->addJavascriptInterface'
-)
-if not registration.search(new_source):
-    raise SystemExit('VERIFY FAIL: PoTokenWebView JavaScript interface registration missing')
-
-new_methods = r'''
+# Existing constructor registration is authoritative; verify exact object name and call.
+registration = re.compile(r'const-string\s+\w+,\s*"PoTokenWebView"[\s\S]{0,500}?addJavascriptInterface\(Ljava/lang/Object;Ljava/lang/String;\)V')
+if not registration.search(new_source): raise SystemExit('VERIFY FAIL: PoTokenWebView JS bridge registration missing')
+methods = '''
 .method public final onJsFetch(Ljava/lang/String;ILjava/lang/String;)V
     .locals 3
     .annotation runtime Landroid/webkit/JavascriptInterface;
@@ -895,35 +548,17 @@ new_methods = r'''
 .end method
 '''
 for name in ("onJsFetch", "onJsLog", "onJsError"):
-    if re.search(rf'(?m)^\.method\b[^\n]*\b{name}\(', new_source):
-        raise SystemExit(f"Refusing duplicate method: {name}")
-
+    if re.search(rf'(?m)^\.method[^\n]*\b{name}\(', new_source): raise SystemExit(f"Duplicate method: {name}")
 last_end = new_source.rfind(".end method")
-if last_end < 0:
-    raise SystemExit("No .end method found for class-scope insertion")
+if last_end < 0: raise SystemExit("No class method terminator found")
 insert_pos = last_end + len(".end method")
-new_source = new_source[:insert_pos] + "\n" + new_methods + new_source[insert_pos:]
-
-# Hard verification before writing.
-if new_source.count("<!DOCTYPE html>") != 1:
-    raise SystemExit("VERIFY FAIL: HTML const-string count changed")
-if "window.fetch=function" not in new_source or "PoTokenWebView.onJsFetch" not in new_source:
-    raise SystemExit("VERIFY FAIL: JS fetch wrapper absent")
-if not re.search(r'const-string\s+\w+,\s*"PoTokenWebView"[\s\S]{0,500}?addJavascriptInterface', new_source):
-    raise SystemExit("VERIFY FAIL: JavaScript bridge registration absent")
+new_source = new_source[:insert_pos] + "\n" + methods + new_source[insert_pos:]
+if "PoTokenWebView.onJsFetch" not in new_source or "window.fetch=function" not in new_source: raise SystemExit("VERIFY FAIL: HTML wrapper missing")
 for name in ("onJsFetch", "onJsLog", "onJsError"):
-    if not re.search(rf'(?m)^\.method public final {name}\(', new_source):
-        raise SystemExit(f"VERIFY FAIL: {name} method absent")
-if new_source.count(".annotation runtime Landroid/webkit/JavascriptInterface;") < 3:
-    raise SystemExit("VERIFY FAIL: JavascriptInterface annotations missing")
-if len(list(root.glob("smali*/com/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView.smali"))) != 1:
-    raise SystemExit("VERIFY FAIL: PoTokenWebView class count changed")
-
+    if not re.search(rf'(?m)^\.method public final {name}\(', new_source): raise SystemExit(f"VERIFY FAIL: {name} missing")
+if new_source.count(".annotation runtime Landroid/webkit/JavascriptInterface;") < 3: raise SystemExit("VERIFY FAIL: JS annotations missing")
 target.write_text(new_source, encoding="utf-8")
-print("v29 PoTokenWebView JS logging patch applied and verified.")
-print("HTML wrapper: yes")
-print("Existing PoTokenWebView bridge registration: verified; no duplicate added")
-print("Methods: onJsFetch, onJsLog, onJsError")
+print("v29 JS diagnostics patched: HTML, existing bridge registration, and 3 methods verified.")
 PY
 
 # Fix setBlockNetworkLoads: analyze the complete enclosing method and patch the closest register assignment.
