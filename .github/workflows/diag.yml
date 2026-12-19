@@ -944,6 +944,38 @@ jobs:
             compare_one "4.4 ClientConfig.smali" "youtube/ClientConfig.smali"
             compare_one "4.5 YouTubeDataAdapter.smali" "youtube/YouTubeDataAdapter.smali"
             compare_one "4.6 YouTubeDataAdapterCompat.smali" "youtube/YouTubeDataAdapterCompat.smali"
+            echo "===== POTOKENWEBVIEW DIFF SPECIFIC ====="
+            ORIG=$(find "$TMP_DIR/snaptube_decoded" -path '*/potoken/PoTokenWebView.smali' 2>/dev/null | head -1)
+            OURS=$(find "$TMP_DIR/snapdragon_decoded" -path '*/potoken/PoTokenWebView.smali' 2>/dev/null | head -1)
+            if [ -z "$ORIG" ] || [ -z "$OURS" ]; then
+              echo "ERROR: Cannot find PoTokenWebView.smali"
+              echo "ORIG: $ORIG"
+              echo "OURS: $OURS"
+            else
+              echo "ORIG: $ORIG ($(wc -l < "$ORIG") lines)"
+              echo "OURS: $OURS ($(wc -l < "$OURS") lines)"
+              echo "--- ORIG methods ---"
+              grep -n '^\.method' "$ORIG" || true
+              echo "--- OURS methods ---"
+              grep -n '^\.method' "$OURS" || true
+              echo "--- ORIG const-strings ---"
+              grep -n 'const-string' "$ORIG" || true
+              echo "--- OURS const-strings ---"
+              grep -n 'const-string' "$OURS" || true
+              echo "--- FULL DIFF ---"
+              diff -u "$ORIG" "$OURS" 2>/dev/null || true
+            fi
+
+            ORIG_B=$(find "$TMP_DIR/snaptube_decoded" -path '*/potoken/BaseJsPatchPoTokenWebView.smali' 2>/dev/null | head -1)
+            OURS_B=$(find "$TMP_DIR/snapdragon_decoded" -path '*/potoken/BaseJsPatchPoTokenWebView.smali' 2>/dev/null | head -1)
+            if [ -n "$ORIG_B" ] && [ -n "$OURS_B" ]; then
+              echo "--- BaseJsPatchPoTokenWebView diff ---"
+              diff -u "$ORIG_B" "$OURS_B" 2>/dev/null | head -500 || true
+            else
+              echo "BaseJsPatchPoTokenWebView missing: ORIG=${ORIG_B:-MISSING} OURS=${OURS_B:-MISSING}"
+            fi
+            echo "===== END POTOKENWEBVIEW DIFF SPECIFIC ====="
+
             echo "===== PARSER POTOKEN METHODS ====="
             for ROOT in "$ORIGINAL_DIR" "$SNAPDRAGON_DIR"; do
               echo "--- $ROOT ---"
