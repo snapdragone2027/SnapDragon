@@ -617,6 +617,65 @@ jobs:
             grep -n 'onConsoleMessage\|WebChromeClient' "$FILE" | head -20 || true
 
             echo "===== END POTOKENWEBVIEW HTML + CONTEXT DIAG ====="
+            echo "===== POTOKENWEBVIEW CONTEXT DIAG v2 ====="
+
+            FILE=$(find "$WORK_DIR" -path '*/potoken/PoTokenWebView.smali' | head -1)
+
+            echo "--- 1) setBlockNetworkLoads value (around line 192) ---"
+            if [ -n "$FILE" ]; then sed -n '180,210p' "$FILE"; else echo "PoTokenWebView.smali NOT FOUND"; fi
+
+            echo "--- 2) All loadUrl / loadDataWithBaseURL calls ---"
+            if [ -n "$FILE" ]; then grep -n -B2 -A15 'loadUrl\|loadDataWithBaseURL' "$FILE" | head -120 || true; fi
+
+            echo "--- 3) Full HTML content at line 2091 (extract entire const-string) ---"
+            if [ -n "$FILE" ]; then
+              HTML_START=$(grep -n 'const-string.*<!DOCTYPE html>' "$FILE" | head -1 | cut -d: -f1)
+              if [ -n "$HTML_START" ]; then
+                echo "HTML starts at line $HTML_START"
+                sed -n "${HTML_START}p" "$FILE" | head -c 20000
+                echo ""
+                echo "--- END HTML ---"
+                echo "--- Following lines ---"
+                sed -n "$((HTML_START+1)),$((HTML_START+10))p" "$FILE"
+              else echo "HTML const-string marker not found"; fi
+            fi
+
+            echo "--- 4) Search for runBotGuard / obtainPoToken definitions ---"
+            if [ -n "$FILE" ]; then grep -n 'runBotGuard\|obtainPoToken' "$FILE" | head -30 || true; fi
+
+            echo "--- 5) Search for onJsInitializationError / onObtainPoTokenError ---"
+            if [ -n "$FILE" ]; then grep -n 'onJsInitializationError\|onObtainPoTokenError' "$FILE" | head -20 || true; fi
+
+            echo "--- 6) Search for script / iframe / src in HTML ---"
+            if [ -n "$FILE" ]; then grep -n 'script src\|iframe\|<script\|base\.js\|player' "$FILE" | head -30 || true; fi
+
+            echo "--- 7) Lo/qd5;->h() — what does it do? ---"
+            QD5=$(find "$WORK_DIR" -path '*/o/qd5.smali' | head -1)
+            if [ -n "$QD5" ]; then
+              echo "FILE: $QD5"
+              echo "LINES: $(wc -l < "$QD5")"
+              echo "--- Methods ---"
+              grep -n '^\.method' "$QD5" | head -30 || true
+              echo "--- Const strings ---"
+              grep -n 'const-string' "$QD5" | head -30 || true
+              echo "--- h() method full ---"
+              START=$(grep -n '^\.method.* h(' "$QD5" | head -1 | cut -d: -f1)
+              if [ -n "$START" ]; then
+                END=$(awk "NR>$START && /^\.end method/ {print NR; exit}" "$QD5")
+                sed -n "${START},${END}p" "$QD5"
+              else echo "METHOD h() NOT FOUND"; fi
+            else echo "Lo/qd5.smali NOT FOUND"; fi
+
+            echo "--- 8) Search for any visitorData/visitor across smali ---"
+            grep -rn 'visitorData\|visitor_data\|VISITOR_DATA\|visitor_id\|visitorId' "$WORK_DIR"/smali*/com/snaptube/ 2>/dev/null | head -20 || true
+
+            echo "--- 9) Search for ytcfg / YT_CONFIG across smali ---"
+            grep -rn 'ytcfg\|YT_CONFIG' "$WORK_DIR"/smali*/com/snaptube/ 2>/dev/null | head -20 || true
+
+            echo "--- 10) Check if WebChromeClient has onConsoleMessage or similar ---"
+            grep -rn 'onConsoleMessage\|console\.log' "$WORK_DIR"/smali*/com/snaptube/ 2>/dev/null | head -20 || true
+
+            echo "===== END POTOKENWEBVIEW CONTEXT DIAG v2 ====="
             echo "===== END NATIVE / POTOKEN CLASS DIAG ====="
           }
           run_clientconfig() {
