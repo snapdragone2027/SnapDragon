@@ -497,7 +497,18 @@ descriptor = "Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;"
 print(f"v32 target: {target} ({len(source)} chars)")
 
 # 1) Decode the real HTML constant, then re-encode it as a valid Smali string.
-literal_re = re.compile(r'(?m)^(?P<prefix>[ \t]*const-string(?:/jumbo)?[ \t]+\w+,[ \t]*)(?P<literal>"(?:\\.|[^"\\])*")[ \t]*if len(html_matches) != 1:
+literal_re = re.compile(r'(?m)^(?P<prefix>[ \t]*const-string(?:/jumbo)?[ \t]+\w+,[ \t]*)(?P<literal>"(?:\\.|[^"\\])*")[ \t]*$')
+html_matches = []
+for candidate in literal_re.finditer(source):
+    try:
+        decoded = json.loads(candidate.group("literal"))
+    except (TypeError, ValueError):
+        continue
+    lowered = decoded.lower()
+    if "<html" in lowered and "<head" in lowered:
+        html_matches.append(candidate)
+
+if len(html_matches) != 1:
     raise SystemExit(f"Expected exactly one BotGuard HTML const-string, found {len(html_matches)}")
 
 html_match = html_matches[0]
