@@ -434,6 +434,34 @@ jobs:
               echo "PoTokenWebView.smali NOT FOUND"
             fi
             echo "===== END POTOKENWEBVIEW METHODS FULL ====="
+            echo "===== POTOKEN DEEP DIAG ====="
+
+            FILE=$(find "$WORK_DIR" -path '*PoTokenWebView.smali' | head -1)
+            if [ -n "$FILE" ]; then
+              echo "--- 1) Lo/xo4;->j — HTTP executor ---"
+              for f in $(grep -rl '\.method.* j(' "$WORK_DIR"/smali*/o/xo4.smali 2>/dev/null); do
+                cat "$f" | head -200
+              done
+
+              echo "--- 2) Lo/pf8 — Create callback ---"
+              find "$WORK_DIR" -path '*pf8.smali' -exec cat {} \;
+
+              echo "--- 3) Lo/nf8 — GenerateIT callback ---"
+              find "$WORK_DIR" -path '*nf8.smali' -exec cat {} \;
+
+              echo "--- 4) Search for GetPot / jnn-pa in PoTokenWebView ---"
+              grep -n 'jnn-pa\|GetPot\|BoqService' "$FILE" || echo "(none)"
+
+              echo "--- 5) Search for BotGuard JS inside PoTokenWebView ---"
+              grep -n 'runBotGuard\|obtainPoToken\|BotGuard\|botguard' "$FILE" | head -40
+
+              echo "--- 6) All const-strings in PoTokenWebView ---"
+              grep -n 'const-string' "$FILE"
+            else
+              echo "PoTokenWebView.smali NOT FOUND"
+            fi
+
+            echo "===== END POTOKEN DEEP DIAG ====="
             echo "===== END NATIVE / POTOKEN CLASS DIAG ====="
           }
           run_clientconfig() {
