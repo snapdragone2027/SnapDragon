@@ -241,6 +241,16 @@ jobs:
               echo "PARSER_NOT_FOUND=$WORK_DIR/**/youtube/Parser.smali"
             fi
             echo "===== END REQUESTED PARSER POTOKEN CONTEXT ====="
+            echo "===== TRACE POTOKENWEBVIEW AND COMPLETABLEFUTURE ====="
+            echo "=== 1. Callers of PoTokenWebView\$a;->m ==="
+            grep -rn 'PoTokenWebView\$a;->m' "$WORK_DIR/smali_classes4/com/snaptube/extractor/pluginlib/youtube/" || echo "Not found"
+            echo "=== 2. Callers of PoTokenWebView;-><init> ==="
+            grep -rn 'PoTokenWebView;-><init>' "$WORK_DIR/smali_classes4/com/snaptube/extractor/pluginlib/youtube/" || echo "Not found"
+            echo "=== 3. CompletableFuture usage in Parser.smali ==="
+            grep -n 'CompletableFuture' "$WORK_DIR/smali_classes4/com/snaptube/extractor/pluginlib/youtube/Parser.smali" || echo "Not found"
+            echo "=== 4. .complete( calls in Parser.smali ==="
+            grep -n '\.complete(' "$WORK_DIR/smali_classes4/com/snaptube/extractor/pluginlib/youtube/Parser.smali" || echo "Not found"
+            echo "===== END TRACE POTOKENWEBVIEW AND COMPLETABLEFUTURE ====="
             if [ -n "$PARSER" ]; then grep -n -B5 -A20 'streamingData\|adaptiveFormats\|formats' "$PARSER" | head -120; fi
             for F in $(find "$WORK_DIR" -type f \( -name '*BotGuard*' -o -name '*PoToken*' -o -name '*PotToken*' -o -name '*GetPot*' \)); do
               echo "===== $F ====="; tr 'A-Za-z' 'N-ZA-Mn-za-m' < "$F" | xxd -p -c 60
