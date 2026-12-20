@@ -230,6 +230,17 @@ jobs:
             grep -rn 'GetPot\|getPot\|jnn-pa\|BoqService\|\$rpc' "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ --include='*.smali' 2>/dev/null | head -80
             grep -rn 'getPoTokenProvider\|addPoToken\|addPlayerPoToken' "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/ --include='*.smali' 2>/dev/null | head -80
             PARSER=$(find "$WORK_DIR" -path '*/youtube/Parser.smali' | head -1)
+            echo "===== REQUESTED PARSER POTOKEN CONTEXT ====="
+            if [ -n "$PARSER" ] && [ -f "$PARSER" ]; then
+              echo "PARSER_FILE=$PARSER"
+              echo "--- Parser.smali lines 6380-6450 ---"
+              sed -n '6380,6450p' "$PARSER" || true
+              echo "--- Parser.smali addPoToken context (-B 20 -A 30) ---"
+              grep -n -B 20 -A 30 'addPoToken' "$PARSER" || true
+            else
+              echo "PARSER_NOT_FOUND=$WORK_DIR/**/youtube/Parser.smali"
+            fi
+            echo "===== END REQUESTED PARSER POTOKEN CONTEXT ====="
             if [ -n "$PARSER" ]; then grep -n -B5 -A20 'streamingData\|adaptiveFormats\|formats' "$PARSER" | head -120; fi
             for F in $(find "$WORK_DIR" -type f \( -name '*BotGuard*' -o -name '*PoToken*' -o -name '*PotToken*' -o -name '*GetPot*' \)); do
               echo "===== $F ====="; tr 'A-Za-z' 'N-ZA-Mn-za-m' < "$F" | xxd -p -c 60
