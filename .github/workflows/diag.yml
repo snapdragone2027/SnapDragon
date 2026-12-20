@@ -250,6 +250,19 @@ jobs:
             grep -n 'CompletableFuture' "$WORK_DIR/smali_classes4/com/snaptube/extractor/pluginlib/youtube/Parser.smali" || echo "Not found"
             echo "=== 4. .complete( calls in Parser.smali ==="
             grep -n '\.complete(' "$WORK_DIR/smali_classes4/com/snaptube/extractor/pluginlib/youtube/Parser.smali" || echo "Not found"
+            echo "===== GLOBAL TRACE POTOKENWEBVIEW AND COMPLETABLEFUTURE ====="
+            echo "=== 1. Global callers of PoTokenWebView\\$a;->m ==="
+            grep -rn 'PoTokenWebView\\$a;->m' "$WORK_DIR"/smali*/ 2>/dev/null || echo "Not found"
+
+            echo "=== 2. Global callers of PoTokenWebView;-><init> ==="
+            grep -rn 'PoTokenWebView;-><init>' "$WORK_DIR"/smali*/ 2>/dev/null || echo "Not found"
+
+            echo "=== 3. Global CompletableFuture creation ==="
+            grep -rn 'new-instance.*CompletableFuture' "$WORK_DIR"/smali*/ 2>/dev/null || echo "Not found"
+
+            echo "=== 4. Global .complete( calls ==="
+            grep -rn '\\.complete(' "$WORK_DIR"/smali*/ 2>/dev/null || echo "Not found"
+            echo "===== END GLOBAL TRACE POTOKENWEBVIEW AND COMPLETABLEFUTURE ====="
             echo "===== END TRACE POTOKENWEBVIEW AND COMPLETABLEFUTURE ====="
             if [ -n "$PARSER" ]; then grep -n -B5 -A20 'streamingData\|adaptiveFormats\|formats' "$PARSER" | head -120; fi
             for F in $(find "$WORK_DIR" -type f \( -name '*BotGuard*' -o -name '*PoToken*' -o -name '*PotToken*' -o -name '*GetPot*' \)); do
