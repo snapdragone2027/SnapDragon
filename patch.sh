@@ -1205,3 +1205,4 @@ echo "Built unsigned SnapDragon customer APK: $OUT_APK"
 # v31 publish trigger: file-based PoToken diagnostics
 # v32 publish trigger: 2026-12-19T22:12:06Z
 # v32 publish: 2026-12-20T22:26:01Z
+# v35: remove SnapTube server redirects (2026-12-20T22:48:51Z)
