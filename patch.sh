@@ -1042,18 +1042,6 @@ if "Ljava/lang/reflect/Proxy;->newProxyInstance(" not in legacy_section:
 print("Factory routing verified: Compat path declares both interfaces; legacy :cond_1 preserved.")
 PY
 
-# Redirect SnapTube/TheJeu backend hosts to the SnapDragon Cloudflare Worker.
-# The patch file is a sed program; apply only to decoded Smali and XML files.
-SERVER_REDIRECT_PATCH="$(dirname "$0")/SNAPDRAGON_SERVER_REDIRECT.patch"
-test -s "$SERVER_REDIRECT_PATCH" || { echo "Missing server redirect patch: $SERVER_REDIRECT_PATCH" >&2; exit 1; }
-find "$WORK_DIR" -type f \( -name '*.smali' -o -name '*.xml' \) -print0 \
-  | xargs -0 -r sed -E -i -f "$SERVER_REDIRECT_PATCH"
-if grep -r -n -E 'staging[.]api[.]snaptube[.]app|api[.]thejeu[.]com|online-config[.]thejeu[.]com|push[.]thejeu[.]com|upgrade[.]thejeu[.]com' "$WORK_DIR" \
-  --include='*.smali' --include='*.xml'; then
-  echo "Legacy backend host remains after server redirect patch." >&2
-  exit 1
-fi
-echo "SnapDragon server URL redirects applied to Smali/XML."
 
 # P0: redirect the six retired SnapTube backend/web hostnames to the SnapDragon Worker.
 # Keep the original URL paths intact; the Worker owns the matching route handlers.
