@@ -1216,3 +1216,4 @@ echo "Built unsigned SnapDragon customer APK: $OUT_APK"
 # v30 publish trigger: 2026-12-19T19:41:30Z
 # v31 publish trigger: file-based PoToken diagnostics
 # v32 publish trigger: 2026-12-19T22:12:06Z
+# v32 publish: 2026-12-20T22:26:01Z
