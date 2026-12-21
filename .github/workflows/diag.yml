@@ -82,7 +82,7 @@ jobs:
       - name: Run selected diagnostics only
         shell: bash
         env:
-          DIAG_TYPE: ${{ inputs.diag_type || (github.event_name == 'push' && 'compare_orig') || 'potoken' }}
+          DIAG_TYPE: ${{ inputs.diag_type || (github.event_name == 'push' && 'potoken') || 'potoken' }}
         run: |
           set +e
           mkdir -p "$TMP_DIR"
@@ -1272,30 +1272,46 @@ jobs:
 
 
 
-            echo "===== SURGICAL TRACE: getVisitorData Signature & PoTokenWebView Usage ====="
-
-            echo "=== 1. Exact signature and implementation of getVisitorData ==="
-            # Search across all smali trees for the method definition
-            grep -rn -B 2 -A 15 "\.method.*getVisitorData" "$WORK_DIR"/smali* | head -n 40
-
-            echo ""
-            echo "=== 2. Any reference to getVisitorData or ClientSettings inside PoToken files ==="
-            grep -rn "getVisitorData\|ClientSettings" "$WORK_DIR"/smali*/*/*/potoken/ || echo "No direct references found in potoken directory"
-
-            echo ""
-            echo "=== 3. Context of PoTokenWebView instantiation and immediate next steps ==="
-            TARGET_PTW=$(find "$WORK_DIR"/smali* -path "*/potoken/PoTokenWebView.smali" | head -n 1)
-            if [ -n "$TARGET_PTW" ]; then
-              echo "--- Constructor of PoTokenWebView ---"
-              grep -n -B 2 -A 30 "\.method.*<init>" "$TARGET_PTW" | head -n 50
+            echo "===== SURGICAL TRACE: ClientSettings instance & HTML injection point ====="
+            
+            echo "=== 1. Who instantiates PoTokenWebView and what registers are available? ==="
+            TARGET_PTW_A=$(find "$WORK_DIR"/smali* -name "PoTokenWebView\\$a.smali" | head -n 1)
+            if [ -n "$TARGET_PTW_A" ]; then
+              echo "CALLER_FILE=$TARGET_PTW_A"
+              grep -n -B 30 -A 10 "PoTokenWebView;-><init>" "$TARGET_PTW_A" || true
+            else
+              echo "PoTokenWebView\\$a.smali not found"
             fi
 
             echo ""
-            echo "=== 4. Where is the HTML loaded in PoTokenWebView? ==="
+            echo "=== 2. Corrected search for ClientSettings/ClientParams in potoken directory ==="
+            find "$WORK_DIR"/smali* -path "*/potoken/*.smali" -type f -exec grep -nH -E "ClientSettings|ClientParams|getVisitorData" {} + 2>/dev/null || echo "No matches found in potoken"
+
+            echo ""
+            echo "=== 3. The exact method in PoTokenWebView that calls loadDataWithBaseURL ==="
+            TARGET_PTW=$(find "$WORK_DIR"/smali* -path "*/potoken/PoTokenWebView.smali" -type f | head -n 1)
             if [ -n "$TARGET_PTW" ]; then
-              grep -n -B 10 -A 10 "loadDataWithBaseURL\|loadUrl" "$TARGET_PTW"
+              LINE=$(grep -n "loadDataWithBaseURL" "$TARGET_PTW" | head -n 1 | cut -d: -f1)
+              if [ -n "$LINE" ]; then
+                echo "TARGET_PTW=$TARGET_PTW"
+                echo "Extracting method containing loadDataWithBaseURL at line $LINE:"
+                awk -v line="$LINE" '
+                  /^\\.method/ { in_method=1; method_content=""; found=0 }
+                  in_method { method_content = method_content $0 "\\n" }
+                  NR == line { found=1 }
+                  /^\\.end method/ && in_method {
+                    if (found) { print method_content; exit }
+                    in_method=0
+                  }
+                ' "$TARGET_PTW"
+              else
+                echo "loadDataWithBaseURL not found in PoTokenWebView.smali"
+              fi
+            else
+              echo "PoTokenWebView.smali not found"
             fi
-            echo "===== END FINAL NETWORK & PARSER TRACE ====="
+            echo "===== END SURGICAL TRACE: ClientSettings instance & HTML injection point ====="
+
             echo "===== END ROBUST POTOKEN FUTURE AND DF8 TRACE ====="
           }
           run_clientconfig() {
