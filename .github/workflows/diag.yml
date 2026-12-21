@@ -1570,6 +1570,7 @@ jobs:
             echo "===== END SNAPTUBE vs SNAPDRAGON COMPARISON ====="
           }
           run_build_candidate() {
+            set -euo pipefail
             echo "===== V36 UNSIGNED CANDIDATE BUILD ====="
             test -s base.apk || { echo "::error::Assembled source APK is missing"; return 1; }
             echo "Running the exact patch.sh pipeline against a fresh source decode."
@@ -1585,9 +1586,13 @@ jobs:
           import re, sys
 
           root = Path(sys.argv[1])
-          files = sorted(root.glob("smali*/com/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView.smali"))
+          files = sorted(root.rglob("PoTokenWebView.smali"))
           if len(files) != 1:
-              raise SystemExit(f"Expected exactly one decoded PoTokenWebView.smali, found {len(files)}")
+              print("PoTokenWebView candidates found:")
+              for path in files:
+                  print(path.relative_to(root))
+              raise SystemExit(f"Expected exactly one decoded PoTokenWebView.smali by filename, found {len(files)}")
+          print("POTOKEN_WEBVIEW_FILE=", files[0].relative_to(root))
           source = files[0].read_text(encoding="utf-8")
 
           def assert_enabled(method_name, signature):
