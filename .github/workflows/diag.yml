@@ -923,6 +923,37 @@ jobs:
             echo "=== 3. Trace df8 allocation and field references globally ==="
             grep -rn 'new-instance.*Lo/df8;' "$WORK_DIR"/smali*/ 2>/dev/null | head -80 || true
             grep -rnE 'Lo/df8;->|Lo/df8;' "$WORK_DIR"/smali*/ 2>/dev/null | head -160 || true
+            echo "===== POTOKEN EXECUTION FLOW: INTERFACE o AND RUNNABLE q ====="
+            echo "=== 1. Implementation of o(String) in PoTokenWebView.smali ==="
+            TARGET_PTW=$(find "$WORK_DIR"/smali* -type f -path "*/youtube/potoken/PoTokenWebView.smali" -print -quit)
+            if [ -n "$TARGET_PTW" ]; then
+              echo "FILE=$TARGET_PTW"
+              grep -n -B 2 -A 40 '\.method.*o(Ljava/lang/String;)Ljava/util/concurrent/Future;' "$TARGET_PTW" || echo "Method o not found in PoTokenWebView"
+            else echo "PoTokenWebView.smali NOT FOUND"; fi
+
+            echo ""
+            echo "=== 2. Implementation of o(String) in BaseJsPatchPoTokenWebView.smali ==="
+            TARGET_BJPTW=$(find "$WORK_DIR"/smali* -type f -path "*/youtube/potoken/BaseJsPatchPoTokenWebView.smali" -print -quit)
+            if [ -n "$TARGET_BJPTW" ]; then
+              echo "FILE=$TARGET_BJPTW"
+              grep -n -B 2 -A 40 '\.method.*o(Ljava/lang/String;)Ljava/util/concurrent/Future;' "$TARGET_BJPTW" || echo "Method o not found in BaseJsPatchPoTokenWebView"
+            else echo "BaseJsPatchPoTokenWebView.smali NOT FOUND"; fi
+
+            echo ""
+            echo "=== 3. Implementation of q in PoTokenWebView$a.smali ==="
+            TARGET_A=$(find "$WORK_DIR"/smali* -type f -name 'PoTokenWebView$a.smali' -print -quit)
+            if [ -n "$TARGET_A" ]; then
+              echo "FILE=$TARGET_A"
+              grep -n -B 2 -A 30 '\.method.*q(Lo/b94;Ljava/lang/Runnable;)V' "$TARGET_A" || echo "Method q not found"
+            else echo "PoTokenWebView$a.smali NOT FOUND"; fi
+
+            echo ""
+            echo "=== 4. visitorData / ytcfg references in PoToken files ==="
+            POTOKEN_DIR=$(find "$WORK_DIR"/smali* -type d -path "*/com/snaptube/extractor/pluginlib/youtube/potoken" -print -quit)
+            if [ -n "$POTOKEN_DIR" ]; then
+              grep -rnE 'visitorData|ytcfg|VISITOR_DATA' "$POTOKEN_DIR" --include='*.smali' || echo "No visitorData/ytcfg found in potoken directory"
+            else echo "PoToken directory NOT FOUND"; fi
+            echo "===== END POTOKEN EXECUTION FLOW ====="
             echo "===== END ROBUST POTOKEN FUTURE AND DF8 TRACE ====="
           }
           run_clientconfig() {
