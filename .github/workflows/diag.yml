@@ -1183,6 +1183,93 @@ jobs:
             echo "=== 4. External references to xo4 (response parsing) ==="
             grep -rn -F 'xo4' "$WORK_DIR"/smali* --include='*.smali' 2>/dev/null | grep -v '/o/xo4.smali:' | head -n 40 || echo "No external xo4 references found"
 
+            
+            echo "===== FINAL NETWORK RESPONSE & ERROR TRACE ====="
+
+            echo "=== 1. Full stc method containing visitor request error codes ==="
+            if [ -n "$TARGET_STC" ]; then
+              python3 - "$TARGET_STC" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1]); lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+          found=0
+          for i,line in enumerate(lines):
+              if line.startswith(".method "):
+                  end=next((j for j in range(i+1,len(lines)) if lines[j].strip()==".end method"),None)
+                  if end is None: continue
+                  body="\n".join(lines[i:end+1])
+                  if "parse visitor data fail" in body or "request visitor data fail" in body:
+                      found+=1
+                      print(f"===== STC_ERROR_METHOD_{found} L{i+1}-L{end+1} =====")
+                      print(body)
+                      print(f"===== END STC_ERROR_METHOD_{found} =====")
+          if not found: print("NO_STC_ERROR_METHOD_FOUND")
+          PY
+            else
+              echo "STC_FILE_NOT_FOUND"
+            fi
+
+            echo ""
+            echo "=== 2. Full body of xo4.j() network executor ==="
+            TARGET_XO4=$(find "$WORK_DIR"/smali* -type f -name "xo4.smali" -print 2>/dev/null | sort | head -n 1)
+            if [ -n "$TARGET_XO4" ]; then
+              echo "XO4_FILE=$TARGET_XO4"
+              python3 - "$TARGET_XO4" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1]); lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+          found=0
+          for i,line in enumerate(lines):
+              if line.startswith(".method ") and " j(" in line:
+                  end=next((j for j in range(i+1,len(lines)) if lines[j].strip()==".end method"),None)
+                  if end is None: continue
+                  found+=1
+                  print(f"===== XO4_J_METHOD_{found} L{i+1}-L{end+1} =====")
+                  print("\n".join(lines[i:end+1]))
+                  print(f"===== END XO4_J_METHOD_{found} =====")
+          if not found: print("XO4_J_METHOD_NOT_FOUND; signatures:")
+          if not found:
+              for line in lines:
+                  if line.startswith(".method "): print(line)
+          PY
+            else
+              echo "xo4.smali not found"
+            fi
+
+            echo ""
+            echo "=== 3. Full body of ro4.j() response getter ==="
+            TARGET_RO4=$(find "$WORK_DIR"/smali* -type f -name "ro4.smali" -print 2>/dev/null | sort | head -n 1)
+            if [ -n "$TARGET_RO4" ]; then
+              echo "RO4_FILE=$TARGET_RO4"
+              python3 - "$TARGET_RO4" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1]); lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+          found=0
+          for i,line in enumerate(lines):
+              if line.startswith(".method ") and " j()" in line:
+                  end=next((j for j in range(i+1,len(lines)) if lines[j].strip()==".end method"),None)
+                  if end is None: continue
+                  found+=1
+                  print(f"===== RO4_J_METHOD_{found} L{i+1}-L{end+1} =====")
+                  print("\n".join(lines[i:end+1]))
+                  print(f"===== END RO4_J_METHOD_{found} =====")
+          if not found: print("RO4_J_METHOD_NOT_FOUND; signatures:")
+          if not found:
+              for line in lines:
+                  if line.startswith(".method "): print(line)
+          PY
+            else
+              echo "ro4.smali not found"
+            fi
+
+            echo ""
+            echo "=== 4. Exact stc.a() response checks before ro4.j() ==="
+            if [ -n "$TARGET_STC" ]; then
+              grep -n -B 20 -A 25 -E 'invoke-static.*Lo/xo4;->j|invoke-virtual.*Lo/ro4;->j' "$TARGET_STC" || echo "xo4/ro4 response call sites not found"
+            fi
+            echo "===== END FINAL NETWORK RESPONSE & ERROR TRACE ====="
+
             echo "===== END FINAL NETWORK & PARSER TRACE ====="
             echo "===== END ROBUST POTOKEN FUTURE AND DF8 TRACE ====="
           }
