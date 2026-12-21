@@ -1273,35 +1273,43 @@ jobs:
 
 
             echo "===== SURGICAL TRACE: ClientSettings instance & HTML injection point ====="
-            
-            echo "=== 1. Who instantiates PoTokenWebView and what registers are available? ==="
-            TARGET_PTW_A=$(find "$WORK_DIR"/smali* -name "PoTokenWebView\\$a.smali" | head -n 1)
-            if [ -n "$TARGET_PTW_A" ]; then
-              echo "CALLER_FILE=$TARGET_PTW_A"
-              grep -n -B 30 -A 10 "PoTokenWebView;-><init>" "$TARGET_PTW_A" || true
-            else
-              echo "PoTokenWebView\\$a.smali not found"
-            fi
+
+            echo "=== 1. Instantiation of PoTokenWebView (new-instance and invoke-direct) ==="
+            find "$WORK_DIR"/smali* -type f -path '*/potoken/*.smali' -print0 |
+              xargs -0 -r grep -n -B 15 -A 15 -F 'PoTokenWebView;-><init>' || echo "Not found in potoken"
 
             echo ""
             echo "=== 2. Corrected search for ClientSettings/ClientParams in potoken directory ==="
-            find "$WORK_DIR"/smali* -path "*/potoken/*.smali" -type f -exec grep -nH -E "ClientSettings|ClientParams|getVisitorData" {} + 2>/dev/null || echo "No matches found in potoken"
+            find "$WORK_DIR"/smali* -type f -path '*/potoken/*.smali' -print0 |
+              xargs -0 -r grep -n -E 'ClientSettings|ClientParams|getVisitorData' || echo "No matches found in potoken"
 
             echo ""
-            echo "=== 3. The exact method in PoTokenWebView that calls loadDataWithBaseURL ==="
-            TARGET_PTW=$(find "$WORK_DIR"/smali* -path "*/potoken/PoTokenWebView.smali" -type f | head -n 1)
+            echo "=== 3. Full method containing loadDataWithBaseURL in PoTokenWebView.smali ==="
+            TARGET_PTW=$(find "$WORK_DIR"/smali* -type f -path '*/potoken/PoTokenWebView.smali' -print -quit)
             if [ -n "$TARGET_PTW" ]; then
-              LINE=$(grep -n "loadDataWithBaseURL" "$TARGET_PTW" | head -n 1 | cut -d: -f1)
+              LINE=$(grep -n -F 'loadDataWithBaseURL' "$TARGET_PTW" | head -n 1 | cut -d: -f1)
               if [ -n "$LINE" ]; then
-                echo "TARGET_PTW=$TARGET_PTW"
-                echo "Extracting method containing loadDataWithBaseURL at line $LINE:"
-                awk -v line="$LINE" '
-                  /^\\.method/ { in_method=1; method_content=""; found=0 }
-                  in_method { method_content = method_content $0 "\\n" }
-                  NR == line { found=1 }
-                  /^\\.end method/ && in_method {
-                    if (found) { print method_content; exit }
+                echo "Found loadDataWithBaseURL at line $LINE in $TARGET_PTW"
+                awk -v target="$LINE" '
+                  /^[[:space:]]*\.method[[:space:]]/ {
+                    in_method=1
+                    found=0
+                    method_content=""
+                  }
+                  in_method {
+                    method_content = method_content $0 "\n"
+                  }
+                  NR == target {
+                    if (in_method) found=1
+                    else print "ERROR: target line is outside a method"
+                  }
+                  /^[[:space:]]*\.end method[[:space:]]*$/ && in_method {
+                    if (found) {
+                      printf "%s", method_content
+                      exit
+                    }
                     in_method=0
+                    method_content=""
                   }
                 ' "$TARGET_PTW"
               else
