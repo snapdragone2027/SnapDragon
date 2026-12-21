@@ -1592,8 +1592,8 @@ jobs:
 
           def assert_enabled(method_name, signature):
               invoke_re = re.compile(
-                  r'invoke-virtual\\s+\\{p1,\\s*(v\\d+)\\},\\s*'
-                  r'Landroid/webkit/WebSettings;->' + re.escape(method_name) + re.escape(signature)
+                  r'invoke-virtual\s+\{p1,\s*(v\d+)\},\s*'
+                  r'Landroid/webkit/WebSettings;->' + re.escape(method_name) + signature
               )
               matches = list(invoke_re.finditer(source))
               if len(matches) != 1:
@@ -1601,14 +1601,14 @@ jobs:
               invoke = matches[0]
               reg = invoke.group(1)
               start = source.rfind(".method ", 0, invoke.start())
-              end_match = re.search(r"(?m)^\\.end method\\s*$", source[invoke.end():])
+              end_match = re.search(r"(?m)^\.end method\s*$", source[invoke.end():])
               if start < 0 or end_match is None:
                   raise SystemExit(f"Could not locate enclosing method for {method_name}")
               method_end = invoke.end() + end_match.end()
               method = source[start:method_end]
               relative = invoke.start() - start
               assignments = list(re.finditer(
-                  rf'const/(?:4|16|high16)\\s+{re.escape(reg)},\\s*(0x[0-9a-fA-F]+|[0-9]+)',
+                  rf'const/(?:4|16|high16)\s+{re.escape(reg)},\s*(0x[0-9a-fA-F]+|[0-9]+)',
                   method
               ))
               assignments = [m for m in assignments if m.start() < relative]
@@ -1620,8 +1620,8 @@ jobs:
                   raise SystemExit(f"{method_name} is not enabled: {assignments[-1].group(0)}")
               print(f"PASS {method_name}: {assignments[-1].group(0)}")
 
-          assert_enabled("setBlockNetworkLoads", r"\\(Z\\)V")
-          assert_enabled("setJavaScriptEnabled", r"\\(Z\\)V")
+          assert_enabled("setBlockNetworkLoads", r"\(Z\)V")
+          assert_enabled("setJavaScriptEnabled", r"\(Z\)V")
           print("PASS: v36 candidate APK decoded and both WebView invariants verified.")
           PY
             echo "===== V36 UNSIGNED CANDIDATE BUILD PASSED ====="
