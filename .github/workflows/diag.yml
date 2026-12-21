@@ -954,6 +954,41 @@ jobs:
               grep -rnE 'visitorData|ytcfg|VISITOR_DATA' "$POTOKEN_DIR" --include='*.smali' || echo "No visitorData/ytcfg found in potoken directory"
             else echo "PoToken directory NOT FOUND"; fi
             echo "===== END POTOKEN EXECUTION FLOW ====="
+            echo "===== VISITORDATA BREAKPOINT AND RUNNABLE BODIES ====="
+            echo "=== 1. Context of visitorData empty in potoken/a.smali ==="
+            TARGET_A=$(find "$WORK_DIR"/smali* -type f -path "*/youtube/potoken/a.smali" -print -quit)
+            if [ -n "$TARGET_A" ]; then
+              echo "FILE=$TARGET_A"
+              grep -n -B 12 -A 18 'visitorData empty' "$TARGET_A" || sed -n '520,560p' "$TARGET_A"
+            else
+              echo "potoken/a.smali not found"
+            fi
+
+            echo ""
+            echo "=== 2. Context of visitorData in search/c.smali ==="
+            TARGET_C=$(find "$WORK_DIR"/smali* -type f -path "*/search/c.smali" -print -quit)
+            if [ -n "$TARGET_C" ]; then
+              echo "FILE=$TARGET_C"
+              echo "--- Lines 610-640 ---"
+              sed -n '610,640p' "$TARGET_C"
+              echo "--- Lines 970-1000 ---"
+              sed -n '970,1000p' "$TARGET_C"
+            else
+              echo "search/c.smali not found"
+            fi
+
+            echo ""
+            echo "=== 3. Full body of qf8, rf8, wf8 classes ==="
+            for CLASS in qf8 rf8 wf8; do
+              TARGET=$(find "$WORK_DIR"/smali* -type f -name "${CLASS}.smali" -print -quit)
+              if [ -n "$TARGET" ]; then
+                echo "--- ${CLASS}.smali: $TARGET ---"
+                cat "$TARGET"
+              else
+                echo "${CLASS}.smali not found"
+              fi
+            done
+            echo "===== END VISITORDATA BREAKPOINT AND RUNNABLE BODIES ====="
             echo "===== END ROBUST POTOKEN FUTURE AND DF8 TRACE ====="
           }
           run_clientconfig() {
