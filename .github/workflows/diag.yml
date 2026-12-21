@@ -1353,6 +1353,39 @@ jobs:
               fi
             fi
 
+
+            echo "===== EXACT METHOD SIGNATURE & CONDITION FOR potoken/a.smali ====="
+            TARGET_POTA=$(find "$WORK_DIR"/smali* -type f -path "*/potoken/a.smali" -print -quit)
+            if [ -n "$TARGET_POTA" ]; then
+              echo "TARGET_POTA=$TARGET_POTA"
+              awk '
+                /^[[:space:]]*\.method[[:space:]]/ {
+                  in_method=1
+                  method_content=$0 "\n"
+                  found_cond=0
+                  next
+                }
+                in_method {
+                  method_content=method_content $0 "\n"
+                  if (/:cond_1/) found_cond=1
+                  if (/visitorData empty/) found_visitor=1
+                }
+                /^[[:space:]]*\.end method[[:space:]]*$/ && in_method {
+                  if (found_cond && found_visitor) {
+                    printf "%s", method_content
+                    exit
+                  }
+                  in_method=0
+                  method_content=""
+                  found_cond=0
+                  found_visitor=0
+                }
+              ' "$TARGET_POTA"
+            else
+              echo "potoken/a.smali not found"
+            fi
+            echo "===== END EXACT METHOD SIGNATURE & CONDITION ====="
+
             echo "===== END ROBUST POTOKEN FUTURE AND DF8 TRACE ====="
           }
           run_clientconfig() {
