@@ -1117,6 +1117,73 @@ jobs:
           if not found: print("NO_GETVISITORDATA_METHOD_SIGNATURE_FOUND")
           PY
             echo "===== END FINAL COMPREHENSIVE POTOKEN AND VISITORDATA TRACE ====="
+
+            echo "===== FINAL NETWORK & PARSER TRACE ====="
+
+            echo "=== 1. Full body of Parser.obtainVisitorData ==="
+            TARGET_PARSER=$(find "$WORK_DIR"/smali* -type f -path "*/youtube/Parser.smali" -print 2>/dev/null | sort | head -n 1)
+            if [ -n "$TARGET_PARSER" ]; then
+              echo "PARSER_FILE=$TARGET_PARSER"
+              python3 - "$TARGET_PARSER" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+          hits = [i for i, line in enumerate(lines) if ".method" in line and "obtainVisitorData" in line]
+          if not hits:
+              print("obtainVisitorData method not found")
+          for hit in hits:
+              end = next((j for j in range(hit + 1, len(lines)) if lines[j].strip() == ".end method"), None)
+              print(f"===== PARSER_OBTAIN_VISITOR_DATA L{hit+1}-L{end+1 if end is not None else 'UNKNOWN'} =====")
+              print("\n".join(lines[hit:end+1] if end is not None else lines[hit:]))
+              print("===== END PARSER_OBTAIN_VISITOR_DATA =====")
+          PY
+            else
+              echo "PARSER_NOT_FOUND"
+            fi
+
+            echo ""
+            echo "=== 2. Full stc method handling visitor_id request and response ==="
+            TARGET_STC=$(find "$WORK_DIR"/smali* -type f -path "*/o/stc.smali" -print 2>/dev/null | sort | head -n 1)
+            if [ -n "$TARGET_STC" ]; then
+              echo "STC_FILE=$TARGET_STC"
+              python3 - "$TARGET_STC" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+          hits = [i for i, line in enumerate(lines) if "visitor_id" in line]
+          if not hits:
+              print("visitor_id string not found in stc.smali")
+          for hit in hits:
+              start = next((j for j in range(hit, -1, -1) if lines[j].startswith(".method ")), None)
+              end = next((j for j in range(hit, len(lines)) if lines[j].strip() == ".end method"), None)
+              if start is None or end is None:
+                  print(f"METHOD_BOUNDARY_NOT_FOUND_FOR_VISITOR_ID_LINE_{hit+1}")
+                  continue
+              print(f"===== STC_VISITOR_ID_METHOD L{start+1}-L{end+1} =====")
+              print("\n".join(lines[start:end+1]))
+              print("===== END STC_VISITOR_ID_METHOD =====")
+          PY
+            else
+              echo "STC_FILE_NOT_FOUND"
+            fi
+
+            echo ""
+            echo "=== 3. Exact context of stc.a() calls inside potoken/a.smali ==="
+            TARGET_POTA=$(find "$WORK_DIR"/smali* -type f -path "*/potoken/a.smali" -print 2>/dev/null | sort | head -n 1)
+            if [ -n "$TARGET_POTA" ]; then
+              echo "POTOKEN_A_FILE=$TARGET_POTA"
+              grep -n -B 15 -A 20 -F 'Lo/stc;->a()' "$TARGET_POTA" || echo "stc.a() call not found in potoken/a.smali"
+            else
+              echo "POTOKEN_A_FILE_NOT_FOUND"
+            fi
+
+            echo ""
+            echo "=== 4. External references to xo4 (response parsing) ==="
+            grep -rn -F 'xo4' "$WORK_DIR"/smali* --include='*.smali' 2>/dev/null | grep -v '/o/xo4.smali:' | head -n 40 || echo "No external xo4 references found"
+
+            echo "===== END FINAL NETWORK & PARSER TRACE ====="
             echo "===== END ROBUST POTOKEN FUTURE AND DF8 TRACE ====="
           }
           run_clientconfig() {
