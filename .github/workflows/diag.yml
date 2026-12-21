@@ -1320,6 +1320,28 @@ jobs:
             fi
             echo "===== END SURGICAL TRACE: ClientSettings instance & HTML injection point ====="
 
+            echo "===== SURGICAL PATCH PREP: stc fallback & search/c field ====="
+
+            echo "=== 1. Exact Smali context of 'visitorData empty' throw in stc.smali ==="
+            TARGET_STC=$(find "$WORK_DIR"/smali* -path "*/o/stc.smali" -print -quit)
+            if [ -n "$TARGET_STC" ]; then
+              echo "TARGET_STC=$TARGET_STC"
+              grep -n -B 20 -A 10 -F "visitorData empty" "$TARGET_STC" || echo "visitorData empty string not found"
+            else
+              echo "stc.smali not found"
+            fi
+
+            echo ""
+            echo "=== 2. Exact declaration of the static field 'b' in search/c.smali ==="
+            TARGET_C=$(find "$WORK_DIR"/smali* -path "*/search/c.smali" -print -quit)
+            if [ -n "$TARGET_C" ]; then
+              echo "TARGET_C=$TARGET_C"
+              grep -n -B 2 -A 2 -E '^\\.field.* b:Ljava/lang/String;' "$TARGET_C" || echo "static String field b declaration not found"
+            else
+              echo "search/c.smali not found"
+            fi
+            echo "===== END SURGICAL PATCH PREP: stc fallback & search/c field ====="
+
             echo "===== END ROBUST POTOKEN FUTURE AND DF8 TRACE ====="
           }
           run_clientconfig() {
