@@ -1270,6 +1270,38 @@ jobs:
             fi
             echo "===== END FINAL NETWORK RESPONSE & ERROR TRACE ====="
 
+
+
+            echo "===== FINAL PAYLOAD & HEADERS TRACE ====="
+
+            echo "=== 1. Full body of stc.b() (The JSON payload builder) ==="
+            TARGET_STC=$(find "$WORK_DIR"/smali* -path "*/o/stc.smali" | head -n 1)
+            if [ -n "$TARGET_STC" ]; then
+              grep -n -B 5 -A 60 "\.method.*b()Lorg/json/JSONObject;" "$TARGET_STC" || echo "Method b() not found"
+            fi
+
+            echo ""
+            echo "=== 2. Header and Cookie setup in stc.a() right before xo4.j() call ==="
+            if [ -n "$TARGET_STC" ]; then
+              LINE=$(grep -n "invoke-static.*xo4.*j" "$TARGET_STC" | head -n 1 | cut -d: -f1)
+              if [ -n "$LINE" ]; then
+                echo "Extracting 40 lines before xo4.j() call at line $LINE:"
+                sed -n "$((LINE-40)),$((LINE+5))p" "$TARGET_STC"
+              else
+                echo "xo4.j() call not found in stc.a()"
+              fi
+            fi
+
+            echo ""
+            echo "=== 3. Does go4.a() drop the response body on non-200 status? ==="
+            TARGET_GO4=$(find "$WORK_DIR"/smali* -name "go4.smali" | head -n 1)
+            if [ -n "$TARGET_GO4" ]; then
+              grep -n -B 5 -A 30 "\.method.*a(" "$TARGET_GO4" | head -n 60
+            else
+              echo "go4.smali not found"
+            fi
+            echo "===== END FINAL PAYLOAD & HEADERS TRACE ====="
+
             echo "===== END FINAL NETWORK & PARSER TRACE ====="
             echo "===== END ROBUST POTOKEN FUTURE AND DF8 TRACE ====="
           }
