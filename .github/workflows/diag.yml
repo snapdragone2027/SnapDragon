@@ -867,7 +867,7 @@ jobs:
 
             echo "===== END NATIVE / POTOKEN CLASS DIAG ====="
             echo "===== FULL PoToken FLOW SOURCE ====="
-            echo "=== 1. Full body of method k in PoTokenWebView\$a.smali ==="
+            echo "=== 1. Full body of method k in PoTokenWebView$a.smali ==="
             TARGET_A=$(find "$WORK_DIR"/smali* -type f -name 'PoTokenWebView\$a.smali' -print -quit)
             if [ -n "$TARGET_A" ]; then
               echo "File: $TARGET_A"
