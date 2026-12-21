@@ -989,6 +989,93 @@ jobs:
               fi
             done
             echo "===== END VISITORDATA BREAKPOINT AND RUNNABLE BODIES ====="
+            echo "===== FINAL COMPREHENSIVE POTOKEN AND VISITORDATA TRACE ====="
+            echo "=== 1. Full method containing visitorData empty ==="
+            TARGET_A=$(find "$WORK_DIR" -type f -path '*/potoken/a.smali' -print | sort | head -n 1)
+            if [ -n "$TARGET_A" ]; then
+              echo "FILE=$TARGET_A"
+              python3 - "$TARGET_A" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1]); lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+          hits=[i for i,line in enumerate(lines) if "visitorData empty" in line]
+          if not hits:
+              print("VISITORDATA_EMPTY_LITERAL_NOT_FOUND")
+          else:
+              shown=set()
+              for hit in hits:
+                  start=next((j for j in range(hit,-1,-1) if lines[j].startswith(".method ")),None)
+                  end=next((j for j in range(hit,len(lines)) if lines[j].strip()==".end method"),None)
+                  if start is None or end is None:
+                      print(f"METHOD_BOUNDARY_NOT_FOUND_FOR_LINE_{hit+1}")
+                      continue
+                  if start not in shown:
+                      shown.add(start)
+                      print(f"===== METHOD L{start+1}-L{end+1} =====")
+                      print("\n".join(lines[start:end+1]))
+                      print("===== END METHOD =====")
+          PY
+            else
+              echo "potoken/a.smali not found"
+            fi
+
+            echo ""
+            echo "=== 2. Full methods containing visitorData in every search/c.smali ==="
+            FOUND_C=0
+            while IFS= read -r TARGET_C; do
+              [ -n "$TARGET_C" ] || continue
+              FOUND_C=1
+              echo "FILE=$TARGET_C"
+              python3 - "$TARGET_C" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1]); lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+          hits=[i for i,line in enumerate(lines) if "visitorData" in line]
+          print("VISITORDATA_MATCH_LINES="+(",".join(str(i+1) for i in hits) if hits else "NONE"))
+          shown=set()
+          for hit in hits:
+              start=next((j for j in range(hit,-1,-1) if lines[j].startswith(".method ")),None)
+              end=next((j for j in range(hit,len(lines)) if lines[j].strip()==".end method"),None)
+              if start is None or end is None:
+                  print(f"METHOD_BOUNDARY_NOT_FOUND_FOR_LINE_{hit+1}")
+                  continue
+              if start not in shown:
+                  shown.add(start)
+                  print(f"===== METHOD L{start+1}-L{end+1} =====")
+                  print("\n".join(lines[start:end+1]))
+                  print("===== END METHOD =====")
+          PY
+            done < <(find "$WORK_DIR" -type f -path '*/search/c.smali' -print | sort)
+            [ "$FOUND_C" -eq 1 ] || echo "No search/c.smali found in any smali package"
+
+            echo ""
+            echo "=== 3. Global visitorData assignments and getter calls ==="
+            echo "--- const-string references ---"
+            grep -rn -F 'visitorData' "$WORK_DIR"/smali* --include='*.smali' 2>/dev/null | head -160 || true
+            echo "--- sput/iput instructions on lines mentioning visitorData ---"
+            grep -rnE '(sput|iput).*(visitorData|VISITOR_DATA|visitor_data)' "$WORK_DIR"/smali* --include='*.smali' 2>/dev/null | head -80 || true
+            echo "--- getVisitorData references ---"
+            grep -rn -F 'getVisitorData' "$WORK_DIR"/smali* --include='*.smali' 2>/dev/null | head -100 || true
+
+            echo ""
+            echo "=== 4. Exact getVisitorData method signatures and bodies ==="
+            python3 - "$WORK_DIR" <<'PY'
+          from pathlib import Path
+          import sys
+          root=Path(sys.argv[1]); found=0
+          for p in sorted(root.glob("smali*/**/*.smali")):
+              try: lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+              except OSError: continue
+              for i,line in enumerate(lines):
+                  if line.startswith(".method ") and "getVisitorData" in line:
+                      end=next((j for j in range(i+1,len(lines)) if lines[j].strip()==".end method"),None)
+                      found+=1
+                      print(f"===== {p} L{i+1}-L{(end+1) if end is not None else 'UNKNOWN'} =====")
+                      print("\n".join(lines[i:end+1] if end is not None else lines[i:]))
+                      print("===== END GETTER =====")
+          if not found: print("NO_GETVISITORDATA_METHOD_SIGNATURE_FOUND")
+          PY
+            echo "===== END FINAL COMPREHENSIVE POTOKEN AND VISITORDATA TRACE ====="
             echo "===== END ROBUST POTOKEN FUTURE AND DF8 TRACE ====="
           }
           run_clientconfig() {
