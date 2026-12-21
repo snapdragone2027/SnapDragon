@@ -1320,32 +1320,37 @@ jobs:
             fi
             echo "===== END SURGICAL TRACE: ClientSettings instance & HTML injection point ====="
 
-            echo "===== SURGICAL PATCH PREP: Corrected Targets ====="
+            echo "===== FINAL SURGICAL TRACE: potoken/a cond_1 and stc.a network flow ====="
 
-            echo "=== 1. Exact context of 'visitorData empty' throw in potoken/a.smali ==="
+            echo "=== 1. Full method in potoken/a.smali containing 'visitorData empty' ==="
             TARGET_POTA=$(find "$WORK_DIR/smali"* -path "*/potoken/a.smali" | head -n 1)
             if [ -n "$TARGET_POTA" ]; then
-              grep -n -B 15 -A 10 "visitorData empty" "$TARGET_POTA" || echo "Not found in potoken/a.smali"
-            fi
-
-            echo ""
-            echo "=== 2. All .field declarations and visitorData context in search/c.smali ==="
-            TARGET_C=$(find "$WORK_DIR/smali"* -path "*/search/c.smali" | head -n 1)
-            if [ -n "$TARGET_C" ]; then
-              echo "File: $TARGET_C"
-              echo "--- Field declarations ---"
-              grep -n "\.field" "$TARGET_C" | head -n 20
-              echo "--- visitorData context ---"
-              grep -n -B 5 -A 5 "visitorData" "$TARGET_C" | head -n 40
+              awk '
+                /\.method/ { in_method=1; method_content="" }
+                in_method { method_content = method_content $0 "\n" }
+                /visitorData empty/ { found=1 }
+                /\.end method/ && in_method && found { print method_content; exit }
+              ' "$TARGET_POTA"
             else
-              echo "search/c.smali not found"
+              echo "potoken/a.smali not found"
             fi
 
             echo ""
-            echo "=== 3. The exact block in stc.smali that sets Lo/stc;->b ==="
+            echo "=== 2. Full method in stc.smali that makes the network request and parses response ==="
             TARGET_STC=$(find "$WORK_DIR/smali"* -path "*/o/stc.smali" | head -n 1)
             if [ -n "$TARGET_STC" ]; then
-              grep -n -B 10 -A 10 "sput-object.*Lo/stc;->b" "$TARGET_STC" || echo "sput-object to Lo/stc;->b not found"
+              LINE=$(grep -n "visitor_id" "$TARGET_STC" | head -n 1 | cut -d: -f1)
+              if [ -n "$LINE" ]; then
+                echo "Extracting method containing 'visitor_id' at line $LINE:"
+                awk -v line="$LINE" '
+                  /\.method/ { in_method=1; method_content="" }
+                  in_method { method_content = method_content $0 "\n" }
+                  NR == line { found=1 }
+                  /\.end method/ && in_method && found { print method_content; exit }
+                ' "$TARGET_STC"
+              else
+                echo "'visitor_id' not found in stc.smali"
+              fi
             fi
 
             echo "===== END ROBUST POTOKEN FUTURE AND DF8 TRACE ====="
