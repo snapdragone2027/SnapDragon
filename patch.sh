@@ -836,7 +836,8 @@ print("  - HTML wrappers: fetch / XMLHttpRequest / sendBeacon / console / Functi
 print("  - Log file: /storage/emulated/0/Android/data/com.snapdragon.customer/files/PoToken.log")
 PY
 
-# Fix setBlockNetworkLoads: analyze the complete enclosing method and patch the closest register assignment.
+# Preserve the original WebView network-load setting exactly as shipped in the verified base APK.
+# The prior v28-era patch changed true (0x1) to false (0x0); do not mutate this setting.
 python3 - "$WORK_DIR" <<'PY'
 from pathlib import Path
 import re
@@ -853,58 +854,33 @@ invoke_re = re.compile(
     r'invoke-virtual\s+\{p1,\s*(v\d+)\},\s*Landroid/webkit/WebSettings;->setBlockNetworkLoads\(Z\)V'
 )
 invocations = list(invoke_re.finditer(source))
-print("=" * 60)
-print("DIAG v2: setBlockNetworkLoads analysis")
-print("=" * 60)
-print(f"PoTokenWebView: {target}")
-print(f"setBlockNetworkLoads invocations: {len(invocations)}")
 if len(invocations) != 1:
-    raise SystemExit(f"Expected exactly one exact setBlockNetworkLoads invocation, found {len(invocations)}")
+    raise SystemExit(f"Expected exactly one setBlockNetworkLoads invocation, found {len(invocations)}")
 
 invoke = invocations[0]
 reg = invoke.group(1)
 method_start = source.rfind(".method ", 0, invoke.start())
 method_end_match = re.search(r"(?m)^\.end method\s*$", source[invoke.end():])
 if method_start < 0 or method_end_match is None:
-    raise SystemExit("Could not identify the complete enclosing method")
+    raise SystemExit("Could not identify complete setBlockNetworkLoads method")
 method_end = invoke.end() + method_end_match.end()
 method = source[method_start:method_end]
 relative_invoke = invoke.start() - method_start
-
-print(f"Target register: {reg}")
-print("Complete enclosing method:")
-print(method)
-
 const_re = re.compile(
     rf'const/(?:4|16|high16)\s+{re.escape(reg)},\s*(0x[0-9a-fA-F]+|[0-9]+)'
 )
-assignments = [
-    match for match in const_re.finditer(method)
-    if match.start() < relative_invoke
-]
-print(f"Assignments to {reg} before invocation: {len(assignments)}")
-for index, match in enumerate(assignments):
-    print(f"  [{index}] {match.group(0)!r} at method offset {match.start()}")
-
+assignments = [m for m in const_re.finditer(method) if m.start() < relative_invoke]
 if not assignments:
-    raise SystemExit(f"MANUAL REVIEW REQUIRED: no const assignment to {reg} before setBlockNetworkLoads")
-
+    raise SystemExit(f"No boolean assignment to {reg} before setBlockNetworkLoads")
 closest = assignments[-1]
 value_text = closest.group(1)
-value = int(value_text, 16) if value_text.lower().startswith("0x") else int(value_text, 10)
-if value == 0:
-    print(f"Already fixed: closest preceding assignment is {closest.group(0)!r}; no edit needed.")
-elif value == 1:
-    old = closest.group(0)
-    new = old[:old.rfind(value_text)] + "0x0"
-    updated_method = method[:closest.start()] + new + method[closest.end():]
-    updated_source = source[:method_start] + updated_method + source[method_end:]
-    target.write_text(updated_source, encoding="utf-8")
-    print(f"Patched closest preceding assignment: {old!r} -> {new!r}")
-else:
-    raise SystemExit(f"Unexpected boolean value for {reg}: {value_text!r}; refusing automatic patch")
-
-print("DIAG v2 complete")
+value = int(value_text, 16) if value_text.lower().startswith("0x") else int(value_text)
+if value != 1:
+    raise SystemExit(
+        f"Original WebView setting is not true: {closest.group(0)!r}; "
+        "refusing to guess or rewrite the method"
+    )
+print(f"Verified original setBlockNetworkLoads=true ({closest.group(0)}); preserved unchanged.")
 PY
 
 # Fix setJavaScriptEnabled: ensure JavaScript is enabled for BotGuard
