@@ -497,8 +497,7 @@ jobs:
 
             echo "--- 2) p0() full ---"
             START=$(grep -n '^\.method.* p0(' "$FILE" | head -1 | cut -d: -f1)
-            if [ -n "$START" ]; then
-              END=$(awk "NR>$START && /^\.end method/ {print NR; exit}" "$FILE")
+            if [ -n "$START" ]; then              END=$(awk "NR>$START && /^\.end method/ {print NR; exit}" "$FILE")
               echo "Lines $START-$END"
               sed -n "${START},${END}p" "$FILE"
             else
@@ -954,35 +953,84 @@ jobs:
               grep -rnE 'visitorData|ytcfg|VISITOR_DATA' "$POTOKEN_DIR" --include='*.smali' || echo "No visitorData/ytcfg found in potoken directory"
             else echo "PoToken directory NOT FOUND"; fi
             echo "===== END POTOKEN EXECUTION FLOW ====="
-            echo "===== FINAL GOLDEN TRACE: stc extraction and callers ====="
-            
-            echo "=== 1. Full method in o/stc.smali that extracts and sets visitorData (around lines 340-380) ==="
-            TARGET_STC=$(find "$WORK_DIR/smali"* -path "*/o/stc.smali" | head -n 1)
+            echo "===== FINAL STC DECONSTRUCTION ====="
+
+            TARGET_STC=$(find "$WORK_DIR"/smali* -type f -path "*/o/stc.smali" -print | sort | head -n 1)
             if [ -n "$TARGET_STC" ]; then
-              echo "File: $TARGET_STC"
-              sed -n '330,400p' "$TARGET_STC"
+              echo "STC_FILE=$TARGET_STC"
+              python3 - "$TARGET_STC" "$WORK_DIR" <<'PY'
+          from pathlib import Path
+          import sys
+
+          stc = Path(sys.argv[1])
+          root = Path(sys.argv[2])
+          lines = stc.read_text(encoding="utf-8", errors="replace").splitlines()
+
+          def emit_method(path, lines, hit, label):
+              start = next((i for i in range(hit, -1, -1) if lines[i].startswith(".method ")), None)
+              end = next((i for i in range(hit, len(lines)) if lines[i].strip() == ".end method"), None)
+              if start is None or end is None:
+                  print(f"{label}: METHOD_BOUNDARY_NOT_FOUND at line {hit+1}")
+                  return
+              print(f"===== {label}: {path} L{start+1}-L{end+1} =====")
+              print("\n".join(lines[start:end+1]))
+              print(f"===== END {label} =====")
+
+          print("=== 1. Full method that writes Lo/stc;->b ===")
+          writes = [i for i, line in enumerate(lines) if "sput-object" in line and "Lo/stc;->b:Ljava/lang/String;" in line]
+          if writes:
+              emit_method(stc, lines, writes[0], "STC_VISITORDATA_WRITER")
+          else:
+              print("STC_VISITORDATA_WRITER_NOT_FOUND")
+
+          print("\n=== 2. Full body of stc.b() returning JSONObject ===")
+          methods = [i for i, line in enumerate(lines) if line.startswith(".method ") and " b()Lorg/json/JSONObject;" in line]
+          if methods:
+              emit_method(stc, lines, methods[0], "STC_B_JSONOBJECT_METHOD")
+          else:
+              print("STC_B_JSONOBJECT_METHOD_NOT_FOUND; available methods:")
+              for i, line in enumerate(lines):
+                  if line.startswith(".method "):
+                      print(f"{i+1}: {line}")
+
+          print("\n=== 3. Full method containing the stc.b() invocation (previously around line 229) ===")
+          calls = [i for i, line in enumerate(lines) if "Lo/stc;->b()Lorg/json/JSONObject;" in line and "invoke-" in line]
+          if calls:
+              emit_method(stc, lines, calls[0], "STC_JSON_CALLER")
+          else:
+              print("STC_JSON_CALLER_NOT_FOUND")
+
+          print("\n=== STC class fields and initialization methods ===")
+          for i, line in enumerate(lines):
+              if line.startswith(".field ") or line.startswith(".method") and ("<clinit>" in line or "<init>" in line):
+                  print(f"{i+1}: {line}")
+
+          print("\n=== 4. All external Lo/stc; references with caller method and surrounding context ===")
+          refs = 0
+          for path in sorted(root.glob("smali*/**/*.smali")):
+              if path.resolve() == stc.resolve():
+                  continue
+              try:
+                  src = path.read_text(encoding="utf-8", errors="replace").splitlines()
+              except OSError:
+                  continue
+              hits = [i for i, line in enumerate(src) if "Lo/stc;->" in line]
+              for hit in hits:
+                  refs += 1
+                  method_start = next((k for k in range(hit, -1, -1) if src[k].startswith(".method ")), None)
+                  method = src[method_start] if method_start is not None else "METHOD_HEADER_NOT_FOUND"
+                  lo, hi = max(0, hit-12), min(len(src), hit+13)
+                  print(f"===== EXTERNAL_STC_REF_{refs}: {path}:{hit+1} =====")
+                  print(f"CALLER_METHOD: {method}")
+                  print("\n".join(f"{n+1}: {src[n]}" for n in range(lo, hi)))
+                  print(f"===== END EXTERNAL_STC_REF_{refs} =====")
+          if not refs:
+              print("NO_EXTERNAL_LO_STC_REFERENCES_FOUND")
+          PY
             else
-              echo "o/stc.smali not found"
+              echo "STC_FILE_NOT_FOUND"
             fi
-
-            echo ""
-            echo "=== 2. Who calls the method in stc.smali that sets the visitorData field? ==="
-            # We look for invoke-static or invoke-virtual targeting stc.smali, excluding the getter 'a()'
-            grep -rn "Lo/stc;->" "$WORK_DIR/smali"* | grep -v "a()Ljava/lang/String;" | grep "invoke" | head -n 20
-
-            echo ""
-            echo "=== 3. Exact context where search/c static field 'b' is SET (sput-object) ==="
-            # This will find the exact file (premium or customer) and show the context
-            grep -rn "sput-object.*Lcom/snaptube/[^/]*search/c;->b:Ljava/lang/String;" "$WORK_DIR/smali"* | head -n 5
-            
-            # Let's also print 30 lines around the first match to see the JSON extraction
-            MATCH_FILE=$(grep -rn "sput-object.*Lcom/snaptube/[^/]*search/c;->b:Ljava/lang/String;" "$WORK_DIR/smali"* | head -n 1 | cut -d: -f1)
-            if [ -n "$MATCH_FILE" ]; then
-              MATCH_LINE=$(grep -rn "sput-object.*Lcom/snaptube/[^/]*search/c;->b:Ljava/lang/String;" "$WORK_DIR/smali"* | head -n 1 | cut -d: -f2)
-              echo "--- Context around line $MATCH_LINE in $MATCH_FILE ---"
-              sed -n "$((MATCH_LINE-30)),$((MATCH_LINE+30))p" "$MATCH_FILE"
-            fi
-            echo "===== END FINAL GOLDEN TRACE ====="
+            echo "===== END FINAL STC DECONSTRUCTION ====="
             echo "===== FINAL COMPREHENSIVE POTOKEN AND VISITORDATA TRACE ====="
             echo "=== 1. Full method containing visitorData empty ==="
             TARGET_A=$(find "$WORK_DIR" -type f -path '*/potoken/a.smali' -print | sort | head -n 1)
@@ -997,8 +1045,7 @@ jobs:
               print("VISITORDATA_EMPTY_LITERAL_NOT_FOUND")
           else:
               shown=set()
-              for hit in hits:
-                  start=next((j for j in range(hit,-1,-1) if lines[j].startswith(".method ")),None)
+              for hit in hits:                  start=next((j for j in range(hit,-1,-1) if lines[j].startswith(".method ")),None)
                   end=next((j for j in range(hit,len(lines)) if lines[j].strip()==".end method"),None)
                   if start is None or end is None:
                       print(f"METHOD_BOUNDARY_NOT_FOUND_FOR_LINE_{hit+1}")
