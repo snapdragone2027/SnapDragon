@@ -83,7 +83,7 @@ jobs:
       - name: Run selected diagnostics only
         shell: bash
         env:
-          DIAG_TYPE: ${{ inputs.diag_type || (github.event_name == 'push' && 'build_candidate') || 'potoken' }}
+          DIAG_TYPE: ${{ inputs.diag_type || 'potoken' }}
         run: |
           set +e
           mkdir -p "$TMP_DIR"
