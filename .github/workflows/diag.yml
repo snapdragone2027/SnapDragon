@@ -954,38 +954,35 @@ jobs:
               grep -rnE 'visitorData|ytcfg|VISITOR_DATA' "$POTOKEN_DIR" --include='*.smali' || echo "No visitorData/ytcfg found in potoken directory"
             else echo "PoToken directory NOT FOUND"; fi
             echo "===== END POTOKEN EXECUTION FLOW ====="
-            echo "===== FINAL LINK TRACE: stc, search/c, and visitorData flow ====="
-
-            echo "=== 1. Full implementation of Lo/stc;->a() ==="
-            TARGET_STC=$(find "$WORK_DIR/smali"* -name "stc.smali" | head -n 1)
+            echo "===== FINAL GOLDEN TRACE: stc extraction and callers ====="
+            
+            echo "=== 1. Full method in o/stc.smali that extracts and sets visitorData (around lines 340-380) ==="
+            TARGET_STC=$(find "$WORK_DIR/smali"* -path "*/o/stc.smali" | head -n 1)
             if [ -n "$TARGET_STC" ]; then
               echo "File: $TARGET_STC"
-              grep -n -B 5 -A 40 "\.method.*a()Ljava/lang/String;" "$TARGET_STC"
+              sed -n '330,400p' "$TARGET_STC"
             else
-              echo "stc.smali not found"
+              echo "o/stc.smali not found"
             fi
 
             echo ""
-            echo "=== 2. Where is Lo/stc; populated? (setters, constructors, or field assignments) ==="
-            grep -rn "Lo/stc;->" "$WORK_DIR/smali"* | grep -v "invoke-virtual.*a()" | grep -v "sget-object" | head -n 30
+            echo "=== 2. Who calls the method in stc.smali that sets the visitorData field? ==="
+            # We look for invoke-static or invoke-virtual targeting stc.smali, excluding the getter 'a()'
+            grep -rn "Lo/stc;->" "$WORK_DIR/smali"* | grep -v "a()Ljava/lang/String;" | grep "invoke" | head -n 20
 
             echo ""
-            echo "=== 3. Where is search/c->b (visitorData) READ? ==="
-            grep -rn "Lcom/snaptube/search/c;->b:Ljava/lang/String;" "$WORK_DIR/smali"* | grep "sget-object" | head -n 30
-
-            echo ""
-            echo "=== 4. Full context of search/c.smali saving visitorData ==="
-            TARGET_C=$(find "$WORK_DIR/smali"* -path "*/search/c.smali" | head -n 1)
-            if [ -n "$TARGET_C" ]; then
-              grep -n "visitorData" "$TARGET_C" | while read -r line; do
-                linenum=$(echo "$line" | cut -d: -f1)
-                echo "--- Context around line $linenum in search/c.smali ---"
-                sed -n "$((linenum-40)),$((linenum+40))p" "$TARGET_C"
-              done
-            else
-              echo "search/c.smali not found"
+            echo "=== 3. Exact context where search/c static field 'b' is SET (sput-object) ==="
+            # This will find the exact file (premium or customer) and show the context
+            grep -rn "sput-object.*Lcom/snaptube/[^/]*search/c;->b:Ljava/lang/String;" "$WORK_DIR/smali"* | head -n 5
+            
+            # Let's also print 30 lines around the first match to see the JSON extraction
+            MATCH_FILE=$(grep -rn "sput-object.*Lcom/snaptube/[^/]*search/c;->b:Ljava/lang/String;" "$WORK_DIR/smali"* | head -n 1 | cut -d: -f1)
+            if [ -n "$MATCH_FILE" ]; then
+              MATCH_LINE=$(grep -rn "sput-object.*Lcom/snaptube/[^/]*search/c;->b:Ljava/lang/String;" "$WORK_DIR/smali"* | head -n 1 | cut -d: -f2)
+              echo "--- Context around line $MATCH_LINE in $MATCH_FILE ---"
+              sed -n "$((MATCH_LINE-30)),$((MATCH_LINE+30))p" "$MATCH_FILE"
             fi
-            echo "===== END FINAL LINK TRACE ====="
+            echo "===== END FINAL GOLDEN TRACE ====="
             echo "===== FINAL COMPREHENSIVE POTOKEN AND VISITORDATA TRACE ====="
             echo "=== 1. Full method containing visitorData empty ==="
             TARGET_A=$(find "$WORK_DIR" -type f -path '*/potoken/a.smali' -print | sort | head -n 1)
