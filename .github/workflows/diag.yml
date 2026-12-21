@@ -866,26 +866,64 @@ jobs:
             echo "===== END REQUESTED POTOKEN DIAGNOSTICS ====="
 
             echo "===== END NATIVE / POTOKEN CLASS DIAG ====="
-            echo "===== FULL PoToken FLOW SOURCE ====="
-            echo "=== 1. Full body of method k in PoTokenWebView$a.smali ==="
+            echo "===== ROBUST POTOKEN FUTURE AND DF8 TRACE ====="
+            echo "=== 1. Find complete method by Context -> Future signature ==="
             TARGET_A=$(find "$WORK_DIR"/smali* -type f -name 'PoTokenWebView\$a.smali' -print -quit)
             if [ -n "$TARGET_A" ]; then
-              echo "File: $TARGET_A"
-              awk '/^\.method .*k(Landroid\/content\/Context;)Ljava\/util\/concurrent\/Future;/ { printing=1 } printing { print } printing && /^\.end method/ { found=1; exit } END { if (!found) print "METHOD_K_NOT_FOUND" }' "$TARGET_A"
+              echo "FILE=$TARGET_A"
+              python3 - "$TARGET_A" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+          signature = "Landroid/content/Context;)Ljava/util/concurrent/Future;"
+          found = False
+          i = 0
+          while i < len(lines):
+              if lines[i].startswith(".method ") and signature in lines[i]:
+                  found = True
+                  start = i
+                  end = next((j for j in range(i + 1, len(lines)) if lines[j].strip() == ".end method"), None)
+                  print(f"METHOD_HEADER_LINE={start + 1}")
+                  if end is None:
+                      print("METHOD_END_NOT_FOUND")
+                      print("\n".join(lines[start:]))
+                      break
+                  print("\n".join(lines[start:end + 1]))
+                  print(f"METHOD_END_LINE={end + 1}")
+                  i = end + 1
+              else:
+                  i += 1
+          if not found:
+              print("SIGNATURE_NOT_FOUND")
+              print("AVAILABLE_METHOD_HEADERS:")
+              for n, line in enumerate(lines, 1):
+                  if line.startswith(".method "):
+                      print(f"{n}: {line}")
+          PY
             else
-              echo "PoTokenWebView\$a.smali not found"
+              echo "PoTokenWebView\$a.smali NOT_FOUND"
             fi
 
             echo ""
-            echo "=== 2. Context (lines 750-820) in potoken/b.smali ==="
-            TARGET_B=$(find "$WORK_DIR"/smali* -type f -path '*/youtube/potoken/b.smali' -print -quit)
-            if [ -n "$TARGET_B" ]; then
-              echo "File: $TARGET_B"
-              sed -n '750,820p' "$TARGET_B"
-            else
-              echo "b.smali not found"
-            fi
-            echo "===== END FULL PoToken FLOW SOURCE ====="
+            echo "=== 2. Locate and print df8 class definition ==="
+            FOUND_DF8=0
+            while IFS= read -r DF8; do
+              [ -n "$DF8" ] || continue
+              FOUND_DF8=1
+              echo "DF8_FILE=$DF8"
+              grep -nE '^\.class |^\.super |^\.field |^\.method |visitorData|visitor_data|VISITOR_DATA|poToken|purl' "$DF8" || true
+              echo "--- FULL DF8 CLASS ---"
+              cat "$DF8"
+              echo "--- END DF8 CLASS ---"
+            done < <(find "$WORK_DIR"/smali* -type f -name 'df8.smali' -print | sort)
+            [ "$FOUND_DF8" -eq 1 ] || echo "DF8_CLASS_FILE_NOT_FOUND"
+
+            echo ""
+            echo "=== 3. Trace df8 allocation and field references globally ==="
+            grep -rn 'new-instance.*Lo/df8;' "$WORK_DIR"/smali*/ 2>/dev/null | head -80 || true
+            grep -rnE 'Lo/df8;->|Lo/df8;' "$WORK_DIR"/smali*/ 2>/dev/null | head -160 || true
+            echo "===== END ROBUST POTOKEN FUTURE AND DF8 TRACE ====="
           }
           run_clientconfig() {
             echo "===== CLIENTCONFIG DIAG ====="
