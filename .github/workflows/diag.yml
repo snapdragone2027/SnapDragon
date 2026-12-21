@@ -866,6 +866,26 @@ jobs:
             echo "===== END REQUESTED POTOKEN DIAGNOSTICS ====="
 
             echo "===== END NATIVE / POTOKEN CLASS DIAG ====="
+            echo "===== FULL PoToken FLOW SOURCE ====="
+            echo "=== 1. Full body of method k in PoTokenWebView\$a.smali ==="
+            TARGET_A=$(find "$WORK_DIR"/smali* -type f -name 'PoTokenWebView\$a.smali' -print -quit)
+            if [ -n "$TARGET_A" ]; then
+              echo "File: $TARGET_A"
+              awk '/^\.method .*k(Landroid\/content\/Context;)Ljava\/util\/concurrent\/Future;/ { printing=1 } printing { print } printing && /^\.end method/ { found=1; exit } END { if (!found) print "METHOD_K_NOT_FOUND" }' "$TARGET_A"
+            else
+              echo "PoTokenWebView\$a.smali not found"
+            fi
+
+            echo ""
+            echo "=== 2. Context (lines 750-820) in potoken/b.smali ==="
+            TARGET_B=$(find "$WORK_DIR"/smali* -type f -path '*/youtube/potoken/b.smali' -print -quit)
+            if [ -n "$TARGET_B" ]; then
+              echo "File: $TARGET_B"
+              sed -n '750,820p' "$TARGET_B"
+            else
+              echo "b.smali not found"
+            fi
+            echo "===== END FULL PoToken FLOW SOURCE ====="
           }
           run_clientconfig() {
             echo "===== CLIENTCONFIG DIAG ====="
