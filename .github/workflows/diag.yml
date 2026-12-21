@@ -16,6 +16,7 @@ on:
           - potoken
           - clientconfig
           - compare_orig
+          - build_candidate
           - all
 permissions:
   contents: read
@@ -59,7 +60,7 @@ jobs:
           if ! command -v protoc >/dev/null 2>&1; then
             sudo apt-get update && sudo apt-get install -y protobuf-compiler
           fi
-          python3 -m pip install --user blackboxprotobuf
+          python3 -m pip install --user blackboxprotobuf Pillow
       - name: Fetch verified original APK parts
         uses: actions/checkout@v4
         with:
@@ -82,7 +83,7 @@ jobs:
       - name: Run selected diagnostics only
         shell: bash
         env:
-          DIAG_TYPE: ${{ inputs.diag_type || (github.event_name == 'push' && 'potoken') || 'potoken' }}
+          DIAG_TYPE: ${{ inputs.diag_type || (github.event_name == 'push' && 'build_candidate') || 'potoken' }}
         run: |
           set +e
           mkdir -p "$TMP_DIR"
@@ -1568,11 +1569,70 @@ jobs:
             done
             echo "===== END SNAPTUBE vs SNAPDRAGON COMPARISON ====="
           }
+          run_build_candidate() {
+            echo "===== V36 UNSIGNED CANDIDATE BUILD ====="
+            test -s base.apk || { echo "::error::Assembled source APK is missing"; return 1; }
+            echo "Running the exact patch.sh pipeline against a fresh source decode."
+            APK_PATH=base.apk bash patch.sh
+            test -s unsigned_snapdragon.apk || { echo "::error::patch.sh did not produce unsigned_snapdragon.apk"; return 1; }
+            unzip -tq unsigned_snapdragon.apk
+            sha256sum unsigned_snapdragon.apk
+            CANDIDATE_DIR="$TMP_DIR/v36_candidate_decoded"
+            rm -rf "$CANDIDATE_DIR"
+            apktool d unsigned_snapdragon.apk -o "$CANDIDATE_DIR" -f
+            python3 - "$CANDIDATE_DIR" <<'PY'
+          from pathlib import Path
+          import re, sys
+
+          root = Path(sys.argv[1])
+          files = sorted(root.glob("smali*/com/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView.smali"))
+          if len(files) != 1:
+              raise SystemExit(f"Expected exactly one decoded PoTokenWebView.smali, found {len(files)}")
+          source = files[0].read_text(encoding="utf-8")
+
+          def assert_enabled(method_name, signature):
+              invoke_re = re.compile(
+                  r'invoke-virtual\\s+\\{p1,\\s*(v\\d+)\\},\\s*'
+                  r'Landroid/webkit/WebSettings;->' + re.escape(method_name) + re.escape(signature)
+              )
+              matches = list(invoke_re.finditer(source))
+              if len(matches) != 1:
+                  raise SystemExit(f"Expected exactly one {method_name} invocation, found {len(matches)}")
+              invoke = matches[0]
+              reg = invoke.group(1)
+              start = source.rfind(".method ", 0, invoke.start())
+              end_match = re.search(r"(?m)^\\.end method\\s*$", source[invoke.end():])
+              if start < 0 or end_match is None:
+                  raise SystemExit(f"Could not locate enclosing method for {method_name}")
+              method_end = invoke.end() + end_match.end()
+              method = source[start:method_end]
+              relative = invoke.start() - start
+              assignments = list(re.finditer(
+                  rf'const/(?:4|16|high16)\\s+{re.escape(reg)},\\s*(0x[0-9a-fA-F]+|[0-9]+)',
+                  method
+              ))
+              assignments = [m for m in assignments if m.start() < relative]
+              if not assignments:
+                  raise SystemExit(f"No boolean assignment found before {method_name}")
+              literal = assignments[-1].group(1)
+              value = int(literal, 16) if literal.lower().startswith("0x") else int(literal)
+              if value != 1:
+                  raise SystemExit(f"{method_name} is not enabled: {assignments[-1].group(0)}")
+              print(f"PASS {method_name}: {assignments[-1].group(0)}")
+
+          assert_enabled("setBlockNetworkLoads", r"\\(Z\\)V")
+          assert_enabled("setJavaScriptEnabled", r"\\(Z\\)V")
+          print("PASS: v36 candidate APK decoded and both WebView invariants verified.")
+          PY
+            echo "===== V36 UNSIGNED CANDIDATE BUILD PASSED ====="
+          }
+
           case "$DIAG_TYPE" in
             youtube_basejs) run_youtube_basejs ;;
             potoken) run_potoken ;;
             clientconfig) run_clientconfig ;;
             compare_orig) run_compare_orig ;;
+            build_candidate) run_build_candidate ;;
             all) run_youtube_basejs; run_potoken; run_clientconfig; run_secondary; run_compare_orig ;;
             *) echo "::error::Unknown diagnostic type: $DIAG_TYPE"; exit 2 ;;
           esac
