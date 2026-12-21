@@ -954,41 +954,38 @@ jobs:
               grep -rnE 'visitorData|ytcfg|VISITOR_DATA' "$POTOKEN_DIR" --include='*.smali' || echo "No visitorData/ytcfg found in potoken directory"
             else echo "PoToken directory NOT FOUND"; fi
             echo "===== END POTOKEN EXECUTION FLOW ====="
-            echo "===== VISITORDATA BREAKPOINT AND RUNNABLE BODIES ====="
-            echo "=== 1. Context of visitorData empty in potoken/a.smali ==="
-            TARGET_A=$(find "$WORK_DIR"/smali* -type f -path "*/youtube/potoken/a.smali" -print -quit)
-            if [ -n "$TARGET_A" ]; then
-              echo "FILE=$TARGET_A"
-              grep -n -B 12 -A 18 'visitorData empty' "$TARGET_A" || sed -n '520,560p' "$TARGET_A"
+            echo "===== FINAL LINK TRACE: stc, search/c, and visitorData flow ====="
+
+            echo "=== 1. Full implementation of Lo/stc;->a() ==="
+            TARGET_STC=$(find "$WORK_DIR/smali"* -name "stc.smali" | head -n 1)
+            if [ -n "$TARGET_STC" ]; then
+              echo "File: $TARGET_STC"
+              grep -n -B 5 -A 40 "\.method.*a()Ljava/lang/String;" "$TARGET_STC"
             else
-              echo "potoken/a.smali not found"
+              echo "stc.smali not found"
             fi
 
             echo ""
-            echo "=== 2. Context of visitorData in search/c.smali ==="
-            TARGET_C=$(find "$WORK_DIR"/smali* -type f -path "*/search/c.smali" -print -quit)
+            echo "=== 2. Where is Lo/stc; populated? (setters, constructors, or field assignments) ==="
+            grep -rn "Lo/stc;->" "$WORK_DIR/smali"* | grep -v "invoke-virtual.*a()" | grep -v "sget-object" | head -n 30
+
+            echo ""
+            echo "=== 3. Where is search/c->b (visitorData) READ? ==="
+            grep -rn "Lcom/snaptube/search/c;->b:Ljava/lang/String;" "$WORK_DIR/smali"* | grep "sget-object" | head -n 30
+
+            echo ""
+            echo "=== 4. Full context of search/c.smali saving visitorData ==="
+            TARGET_C=$(find "$WORK_DIR/smali"* -path "*/search/c.smali" | head -n 1)
             if [ -n "$TARGET_C" ]; then
-              echo "FILE=$TARGET_C"
-              echo "--- Lines 610-640 ---"
-              sed -n '610,640p' "$TARGET_C"
-              echo "--- Lines 970-1000 ---"
-              sed -n '970,1000p' "$TARGET_C"
+              grep -n "visitorData" "$TARGET_C" | while read -r line; do
+                linenum=$(echo "$line" | cut -d: -f1)
+                echo "--- Context around line $linenum in search/c.smali ---"
+                sed -n "$((linenum-40)),$((linenum+40))p" "$TARGET_C"
+              done
             else
               echo "search/c.smali not found"
             fi
-
-            echo ""
-            echo "=== 3. Full body of qf8, rf8, wf8 classes ==="
-            for CLASS in qf8 rf8 wf8; do
-              TARGET=$(find "$WORK_DIR"/smali* -type f -name "${CLASS}.smali" -print -quit)
-              if [ -n "$TARGET" ]; then
-                echo "--- ${CLASS}.smali: $TARGET ---"
-                cat "$TARGET"
-              else
-                echo "${CLASS}.smali not found"
-              fi
-            done
-            echo "===== END VISITORDATA BREAKPOINT AND RUNNABLE BODIES ====="
+            echo "===== END FINAL LINK TRACE ====="
             echo "===== FINAL COMPREHENSIVE POTOKEN AND VISITORDATA TRACE ====="
             echo "=== 1. Full method containing visitorData empty ==="
             TARGET_A=$(find "$WORK_DIR" -type f -path '*/potoken/a.smali' -print | sort | head -n 1)
