@@ -1542,3 +1542,70 @@ jobs:
           grep -rn 'getVisitorData' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -50 || true
 
           echo "===== END ====="
+
+      - name: DIAG stc and a()
+        shell: bash
+        run: |
+          set +e
+          echo "===== STC + A() DIAG ====="
+
+          echo "--- 1) Lo/stc.smali — full ---"
+          STC=$(find "$WORK_DIR" -path '*o/stc.smali' 2>/dev/null | head -1)
+          if [ -n "$STC" ]; then
+            echo "File: $STC"
+            echo "Lines: $(wc -l < "$STC")"
+            echo "--- fields ---"
+            grep -n '^\.field' "$STC" | head -30
+            echo "--- methods ---"
+            grep -n '^\.method' "$STC" | head -30
+            echo "--- a() method (full) ---"
+            grep -n -A 100 '^\.method public final a(' "$STC" | head -150
+          else
+            echo "stc.smali not found — searching for stc"
+            find "$WORK_DIR" -name 'stc.smali' 2>/dev/null | head -5
+          fi
+
+          echo "--- 2) a.smali — a(String) method full ---"
+          A_FILE=$(find "$WORK_DIR" -path '*potoken/a.smali' 2>/dev/null | head -1)
+          if [ -n "$A_FILE" ]; then
+            echo "File: $A_FILE"
+            echo "--- a(String) method (lines 205-421) ---"
+            sed -n '205,421p' "$A_FILE"
+          fi
+
+          echo "--- 3) a.smali — d() method full (lines 422-995) ---"
+          if [ -n "$A_FILE" ]; then
+            echo "--- d() method (lines 422-995) ---"
+            sed -n '422,995p' "$A_FILE"
+          fi
+
+          echo "--- 4) All callers of a(String) — full path ---"
+          grep -rn 'potoken/a;->a(' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -30 || true
+
+          echo "--- 5) All callers of a.d(String, boolean) ---"
+          grep -rn 'potoken/a;->d(' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -30 || true
+
+          echo "--- 6) Parser — d() context ---"
+          PARSER=$(find "$WORK_DIR" -path '*youtube/Parser.smali' 2>/dev/null | head -1)
+          if [ -n "$PARSER" ]; then
+            echo "--- Parser potoken/a usage ---"
+            grep -n -B 30 -A 30 'potoken/a;->' "$PARSER" | head -200
+          fi
+
+          echo "--- 7) Parser — a(String) call site ---"
+          if [ -n "$PARSER" ]; then
+            grep -n -B 50 -A 20 'potoken/a;->a(' "$PARSER" | head -150
+          fi
+
+          echo "--- 8) Search for Lo/stc usage ---"
+          grep -rn 'Lo/stc;' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | grep -v '/o/stc.smali:' | head -30 || true
+
+          echo "--- 9) Search for stc.a() calls ---"
+          grep -rn 'Lo/stc;->a(' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -30 || true
+
+          echo "--- 10) stc.smali — any reference to visitorData ---"
+          if [ -n "$STC" ]; then
+            grep -n 'visitorData\|VISITOR_DATA\|visitor' "$STC" | head -30 || true
+          fi
+
+          echo "===== END ====="
