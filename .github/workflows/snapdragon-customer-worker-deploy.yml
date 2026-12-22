@@ -150,9 +150,14 @@ jobs:
           set -euo pipefail
           BASE="https://snapdragon.bbtt77290.workers.dev"
           RAILWAY="https://video-extractor-2027-production.up.railway.app"
-          health="$(curl --connect-timeout 15 --max-time 30 -fsS "$RAILWAY/health")"
-          echo "$health" | jq -e '.status == "ok" and .service == "snapdragon-video-extractor" and .po_token_provider_configured == true' >/dev/null
-          echo "Railway extractor health and local PoToken provider passed."
+          health=""
+          for attempt in $(seq 1 30); do
+            health="$(curl --connect-timeout 15 --max-time 30 -fsS "$RAILWAY/health" 2>/dev/null || true)"
+            if echo "$health" | jq -e '.debug == true' >/dev/null 2>&1; then break; fi
+            sleep 10
+          done
+          echo "$health" | jq -e '.status == "ok" and .service == "snapdragon-video-extractor" and .po_token_provider_configured == true and .debug == true' >/dev/null
+          echo "Railway extractor is healthy with temporary yt-dlp diagnostics enabled."
 
           invalid_extract="$(curl --connect-timeout 15 --max-time 30 -sS -o /dev/null -w '%{http_code}' -X POST "$BASE/api/app/video/extract" -H 'Content-Type: application/json' --data '{"url":"not-a-url"}')"
           test "$invalid_extract" = "400"
