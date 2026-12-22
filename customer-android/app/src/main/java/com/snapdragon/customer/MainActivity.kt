@@ -59,6 +59,7 @@ private val DragonRed = Color(0xFFE53935)
 class MainActivity : ComponentActivity() {
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private val storagePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private var sharedUrl by mutableStateOf("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,14 +71,31 @@ class MainActivity : ComponentActivity() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         }
-        setContent { SnapDragonApp() }
+        sharedUrl = extractSharedUrl(intent)
+        setContent { SnapDragonApp(sharedUrl) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        sharedUrl = extractSharedUrl(intent)
+    }
+
+    private fun extractSharedUrl(intent: Intent?): String {
+        val text = when (intent?.action) {
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+            Intent.ACTION_VIEW -> intent.dataString
+            else -> null
+        }.orEmpty()
+        return Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE)
+            .find(text)?.value?.trimEnd(')', ']', '}', ',', '.') ?: ""
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @UnstableApi
 @Composable
-private fun SnapDragonApp() {
+private fun SnapDragonApp(initialSharedUrl: String = "") {
     var tab by remember { mutableStateOf("Home") }
     var address by remember { mutableStateOf("") }
     var page by remember { mutableStateOf("https://www.google.com") }
@@ -109,6 +127,22 @@ private fun SnapDragonApp() {
         remoteConfig = runCatching { SnapDragonApi.config() }.getOrDefault(AppRemoteConfig(adsEnabled = false))
         remoteNotifications = runCatching { SnapDragonApi.notifications() }.getOrDefault(emptyList())
         if (remoteConfig.forceUpdate) remoteRelease = runCatching { SnapDragonApi.release() }.getOrNull()
+    }
+    LaunchedEffect(initialSharedUrl) {
+        val shared = initialSharedUrl.trim()
+        if (shared.startsWith("https://") || shared.startsWith("http://")) {
+            address = shared
+            tab = "Home"
+            busy = true
+            status = "Extracting shared link…"
+            runCatching { extractor.extract(shared) }
+                .onSuccess {
+                    candidates = it
+                    status = if (it.isEmpty()) "No media formats returned for this link." else "\${it.size} media option(s) found."
+                }
+                .onFailure { status = it.message ?: "Extraction failed." }
+            busy = false
+        }
     }
     LaunchedEffect(tab) {
         if (tab == "Downloads") while (true) {
