@@ -175,13 +175,20 @@ private fun SnapDragonApp(initialSharedUrl: String = "") {
                 navigationIcon = { if (playing != null) IconButton(onClick = { playing = null }) {
                     Icon(Icons.Default.ArrowBack, "Back", tint = Color.White)
                 } },
+                actions = {
+                    IconButton(onClick = { playing = null; tab = "Browser" }) {
+                        Icon(Icons.Default.Language, "Open browser", tint = Color.White)
+                    }
+                    IconButton(onClick = { playing = null; tab = "Settings" }) {
+                        Icon(Icons.Default.Settings, "Settings", tint = Color.White)
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Ink, titleContentColor = Color.White)
             )
         }, bottomBar = {
             NavigationBar(containerColor = Panel) {
                 listOf("Home" to Icons.Default.Home, "Search" to Icons.Default.Search,
-                    "Browser" to Icons.Default.Language, "Downloads" to Icons.Default.Download,
-                    "Library" to Icons.Default.VideoLibrary, "Settings" to Icons.Default.Settings)
+                    "Downloads" to Icons.Default.Download, "Library" to Icons.Default.VideoLibrary)
                     .forEach { (name, icon) ->
                         NavigationBarItem(selected = tab == name, onClick = { playing = null; tab = name },
                             icon = { Icon(icon, contentDescription = name) }, label = { Text(name) })
@@ -200,34 +207,137 @@ private fun SnapDragonApp(initialSharedUrl: String = "") {
             } else Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
                 when (tab) {
                     "Home" -> {
-                        Text("Discover and save", style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
-                        Text("Independent browser, search and media workspace.", color = Color.LightGray)
-                        if (remoteConfig.maintenanceMode) Text(remoteConfig.maintenanceMessage.ifBlank { "Service maintenance is active." },
-                            color = Color(0xFFFFC46B), modifier = Modifier.padding(vertical = 8.dp))
-                        RemoteAdSlot(AdPlacement.NATIVE_MYFILE_ALL_PLAY_LIST, remoteConfig.adsEnabled)
-                        Spacer(Modifier.height(18.dp))
-                        OutlinedTextField(value = address, onValueChange = { address = it }, modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Video page URL") }, singleLine = true)
-                        Button(onClick = {
-                            val target = address.trim()
-                            scope.launch {
-                                busy = true; status = "Inspecting page…"; candidates = emptyList()
-                                runCatching { extractor.extract(target) }
-                                    .onSuccess { candidates = it; status = if (it.isEmpty()) "No directly exposed media found." else "${it.size} media option(s) found." }
-                                    .onFailure { status = it.message ?: "Extraction failed." }
-                                busy = false
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            item {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Discover", style = MaterialTheme.typography.headlineMedium,
+                                        color = Color.White, fontWeight = FontWeight.Bold)
+                                    Text("Videos, music and downloads in one place.",
+                                        color = Color.LightGray, style = MaterialTheme.typography.bodyMedium)
+                                }
                             }
-                        }, enabled = !busy && address.startsWith("http"), modifier = Modifier.fillMaxWidth()) {
-                            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            else Icon(Icons.Default.Search, null)
-                            Spacer(Modifier.width(8.dp)); Text("Find media")
-                        }
-                        Text(status, color = Color.LightGray, modifier = Modifier.padding(vertical = 8.dp))
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(candidates) { item ->
-                                CandidateCard(item, onPlay = { playing = item.mediaUrl }, onDownload = {
-                                    pendingCandidate = item
-                                })
+                            item {
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = Panel),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("Download media", color = Color.White,
+                                                    style = MaterialTheme.typography.titleLarge,
+                                                    fontWeight = FontWeight.Bold)
+                                                Text("Paste a video link to find available formats.",
+                                                    color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            Icon(Icons.Default.Downloading, null, tint = DragonRed,
+                                                modifier = Modifier.size(34.dp))
+                                        }
+                                        OutlinedTextField(
+                                            value = address,
+                                            onValueChange = { address = it },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            label = { Text("Paste video link") },
+                                            placeholder = { Text("https://…") },
+                                            singleLine = true,
+                                            leadingIcon = { Icon(Icons.Default.Link, null) }
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Button(
+                                                onClick = {
+                                                    val target = address.trim()
+                                                    scope.launch {
+                                                        busy = true
+                                                        status = "Inspecting page…"
+                                                        candidates = emptyList()
+                                                        runCatching { extractor.extract(target) }
+                                                            .onSuccess {
+                                                                candidates = it
+                                                                status = if (it.isEmpty()) "No media formats found for this link."
+                                                                    else "${it.size} media option(s) found."
+                                                            }
+                                                            .onFailure { status = it.message ?: "Extraction failed." }
+                                                        busy = false
+                                                    }
+                                                },
+                                                enabled = !busy && (address.startsWith("https://") || address.startsWith("http://")),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                                else Icon(Icons.Default.Download, null)
+                                                Spacer(Modifier.width(7.dp))
+                                                Text("Find media")
+                                            }
+                                            OutlinedButton(
+                                                onClick = { page = "https://www.google.com"; tab = "Browser" }
+                                            ) {
+                                                Icon(Icons.Default.Language, null)
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("Browser")
+                                            }
+                                        }
+                                        Text(status, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                            item {
+                                Text("Quick access", color = Color.White,
+                                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    listOf(
+                                        Triple("Search", Icons.Default.Search, "Search"),
+                                        Triple("Downloads", Icons.Default.Download, "Downloads"),
+                                        Triple("Library", Icons.Default.VideoLibrary, "Library")
+                                    ).forEach { (label, icon, destination) ->
+                                        Card(
+                                            onClick = { tab = destination },
+                                            colors = CardDefaults.cardColors(containerColor = Panel),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Column(
+                                                Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(icon, null, tint = DragonRed)
+                                                Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Text("Supported platforms", color = Color.White,
+                                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    listOf("YouTube", "TikTok", "Instagram", "Facebook", "Vimeo").forEach { platform ->
+                                        Surface(color = Panel, shape = MaterialTheme.shapes.large) {
+                                            Text(platform, color = Color.LightGray,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                                style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                }
+                            }
+                            if (remoteConfig.maintenanceMode) {
+                                item {
+                                    Text(remoteConfig.maintenanceMessage.ifBlank { "Service maintenance is active." },
+                                        color = Color(0xFFFFC46B))
+                                }
+                            }
+                            item { RemoteAdSlot(AdPlacement.NATIVE_MYFILE_ALL_PLAY_LIST, remoteConfig.adsEnabled) }
+                            if (candidates.isNotEmpty()) {
+                                item {
+                                    Text("Available formats", color = Color.White,
+                                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                }
+                                items(candidates) { item ->
+                                    CandidateCard(item, onPlay = { playing = item.mediaUrl },
+                                        onDownload = { pendingCandidate = item })
+                                }
                             }
                         }
                     }
