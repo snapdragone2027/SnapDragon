@@ -1,5 +1,6 @@
 // SnapDragon video pipeline diagnostic rollout.
 // Node runtime enabled for YouTube JavaScript challenge handling.
+// Production smoke covers MP3 conversion and byte-range resume.
 import { handleAdminAuth } from "./admin-auth";
 import { handleAdminSecurity } from "./admin-security";
 import { handleAds } from "./ads";
