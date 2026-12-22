@@ -339,6 +339,90 @@ jobs:
 
           echo "===== END ====="
 
+      - name: DIAG r and b methods v2
+        shell: bash
+        run: |
+          echo "===== R() + B() DIAG v2 ====="
+
+          echo "--- 1) PoTokenWebView.r() — full method ---"
+          PTV=$(find "$WORK_DIR" -path '*potoken/PoTokenWebView.smali' 2>/dev/null | head -1)
+          if [ -n "$PTV" ]; then
+            echo "File: $PTV"
+            echo "Lines: $(wc -l < "$PTV")"
+
+            R_LINE=$(grep -n '\.method.* r(' "$PTV" | head -1 | cut -d: -f1)
+            echo "r() at line: $R_LINE"
+
+            if [ -n "$R_LINE" ]; then
+              R_END=$(awk -v start="$R_LINE" 'NR > start && /^\.end method/ {print NR; exit}' "$PTV")
+              echo "Method end: $R_END"
+
+              if [ -n "$R_END" ]; then
+                echo "--- r() full method (lines $R_LINE to $R_END) ---"
+                awk -v start="$R_LINE" -v end="$R_END" 'NR >= start && NR <= end' "$PTV"
+              else
+                echo "WARNING: cannot find .end method after line $R_LINE"
+                echo "--- next 100 lines from $R_LINE ---"
+                awk -v start="$R_LINE" 'NR >= start && NR <= start+100' "$PTV"
+              fi
+            fi
+          fi
+
+          echo "--- 2) BaseJsPatchPoTokenWebView.b() — full method ---"
+          BP=$(find "$WORK_DIR" -path '*potoken/BaseJsPatchPoTokenWebView.smali' 2>/dev/null | head -1)
+          if [ -n "$BP" ]; then
+            echo "File: $BP"
+            echo "Lines: $(wc -l < "$BP")"
+
+            B_LINE=$(grep -n '\.method.* b(' "$BP" | head -1 | cut -d: -f1)
+            echo "b() at line: $B_LINE"
+
+            if [ -n "$B_LINE" ]; then
+              B_END=$(awk -v start="$B_LINE" 'NR > start && /^\.end method/ {print NR; exit}' "$BP")
+              echo "Method end: $B_END"
+
+              if [ -n "$B_END" ]; then
+                echo "--- b() full method (lines $B_LINE to $B_END) ---"
+                awk -v start="$B_LINE" -v end="$B_END" 'NR >= start && NR <= end' "$BP"
+              else
+                echo "WARNING: cannot find .end method after line $B_LINE"
+                echo "--- next 100 lines from $B_LINE ---"
+                awk -v start="$B_LINE" 'NR >= start && NR <= start+100' "$BP"
+              fi
+            fi
+          fi
+
+          echo "--- 3) Double-check: verify with head/tail ---"
+          if [ -n "$PTV" ] && [ -n "$R_LINE" ] && [ -n "$R_END" ]; then
+            echo "--- PoTokenWebView.r() — alternative (head/tail) ---"
+            head -n "$R_END" "$PTV" | tail -n +"$R_LINE"
+          fi
+
+          if [ -n "$BP" ] && [ -n "$B_LINE" ] && [ -n "$B_END" ]; then
+            echo "--- BaseJsPatchPoTokenWebView.b() — alternative (head/tail) ---"
+            head -n "$B_END" "$BP" | tail -n +"$B_LINE"
+          fi
+
+          echo "--- 4) Search for evaluateJavascript in PoTokenWebView ---"
+          if [ -n "$PTV" ]; then
+            echo "--- evaluateJavascript calls ---"
+            grep -n -B 20 -A 10 'evaluateJavascript' "$PTV" | head -200
+          fi
+
+          echo "--- 5) Search for evaluateJavascript in BaseJsPatchPoTokenWebView ---"
+          if [ -n "$BP" ]; then
+            echo "--- evaluateJavascript calls ---"
+            grep -n -B 20 -A 10 'evaluateJavascript' "$BP" | head -200
+          fi
+
+          echo "--- 6) Search for the HTML/template used in evaluateJavascript ---"
+          if [ -n "$PTV" ]; then
+            echo "--- const-string with JS template ---"
+            grep -n 'const-string.*function\|const-string.*window\|const-string.*PoToken' "$PTV" | head -30
+          fi
+
+          echo "===== END ====="
+
       - name: DIAG r and b methods
         shell: bash
         run: |
