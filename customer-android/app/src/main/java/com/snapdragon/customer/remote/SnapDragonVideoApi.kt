@@ -46,7 +46,7 @@ object SnapDragonVideoApi {
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 val detail = runCatching { JSONObject(raw).optString("detail") }.getOrNull()
-                error(detail?.takeIf(String::isNotBlank) ?: "SnapDragon extractor HTTP \${response.code}")
+                error(detail?.takeIf(String::isNotBlank) ?: "SnapDragon extractor HTTP ${response.code}")
             }
             JSONObject(raw)
         }
