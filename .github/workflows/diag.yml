@@ -1,5 +1,5 @@
 name: SnapDragon Diagnostic
-# DIAG timestamp trigger: 2026-12-23 LAST visitorData trace
+# DIAG timestamp trigger: 2026-12-23 DF8 GF8 implementation trace
 on:
   push:
     branches: [phase3-p0-snaptubeapp-hosts, main]
