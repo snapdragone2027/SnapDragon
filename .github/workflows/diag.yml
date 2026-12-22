@@ -1772,3 +1772,112 @@ jobs:
           grep -rn 'visitorData\|VISITOR_DATA' "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/potoken/ 2>/dev/null | head -30 || true
 
           echo "===== END ====="
+
+      - name: DIAG o() implementations
+        shell: bash
+        run: |
+          set +e
+          echo "===== O() IMPL DIAG ====="
+
+          echo "--- 1) eg0 — what does BaseJsPatchPoTokenWebView.o(String) do? ---"
+          EG0=$(find "$WORK_DIR" -path '*o/eg0.smali' 2>/dev/null | head -1)
+          if [ -n "$EG0" ]; then
+            echo "File: $EG0"
+            echo "Lines: $(wc -l < "$EG0")"
+            echo "--- fields ---"
+            grep -n '^\.field' "$EG0" | head -20
+            echo "--- methods ---"
+            grep -n '^\.method' "$EG0" | head -20
+            echo "--- run() or execute() ---"
+            grep -n -A 80 '^\.method public final run(' "$EG0" | head -100
+          else
+            echo "eg0 not found — searching"
+            find "$WORK_DIR" -name 'eg0.smali' 2>/dev/null | head -5
+          fi
+
+          echo "--- 2) qf8 — what does PoTokenWebView.o(String) use? ---"
+          QF8=$(find "$WORK_DIR" -path '*o/qf8.smali' 2>/dev/null | head -1)
+          if [ -n "$QF8" ]; then
+            echo "File: $QF8"
+            echo "Lines: $(wc -l < "$QF8")"
+            echo "--- fields ---"
+            grep -n '^\.field' "$QF8" | head -20
+            echo "--- methods ---"
+            grep -n '^\.method' "$QF8" | head -20
+            echo "--- run() method ---"
+            grep -n -A 80 '^\.method public final run(' "$QF8" | head -100
+          else
+            echo "qf8 not found"
+          fi
+
+          echo "--- 3) rf8 — what does PoTokenWebView.o(String) use? ---"
+          RF8=$(find "$WORK_DIR" -path '*o/rf8.smali' 2>/dev/null | head -1)
+          if [ -n "$RF8" ]; then
+            echo "File: $RF8"
+            echo "Lines: $(wc -l < "$RF8")"
+            echo "--- fields ---"
+            grep -n '^\.field' "$RF8" | head -20
+            echo "--- methods ---"
+            grep -n '^\.method' "$RF8" | head -20
+            echo "--- run() method ---"
+            grep -n -A 80 '^\.method public final run(' "$RF8" | head -100
+          else
+            echo "rf8 not found"
+          fi
+
+          echo "--- 4) PoTokenWebView.o(String) — full method ---"
+          PTV=$(find "$WORK_DIR" -path '*potoken/PoTokenWebView.smali' 2>/dev/null | head -1)
+          if [ -n "$PTV" ]; then
+            echo "--- PoTokenWebView o() method ---"
+            grep -n -A 180 '^\.method public.*o(Ljava/lang/String;)' "$PTV" | head -220
+          fi
+
+          echo "--- 5) BaseJsPatchPoTokenWebView.o(String) — full method ---"
+          BP=$(find "$WORK_DIR" -path '*potoken/BaseJsPatchPoTokenWebView.smali' 2>/dev/null | head -1)
+          if [ -n "$BP" ]; then
+            echo "--- BaseJsPatchPoTokenWebView o() method ---"
+            grep -n -A 180 '^\.method public.*o(Ljava/lang/String;)' "$BP" | head -220
+          fi
+
+          echo "--- 6) Parser — gf8.b usage context ---"
+          PARSER=$(find "$WORK_DIR" -path '*youtube/Parser.smali' 2>/dev/null | head -1)
+          if [ -n "$PARSER" ]; then
+            echo "--- Parser gf8.b usage ---"
+            grep -n -B 20 -A 20 'gf8;->b:\|iget-object.*gf8;->b:' "$PARSER" | head -150 || true
+
+            echo "--- Parser gf8.c usage ---"
+            grep -n -B 20 -A 20 'gf8;->c:\|iget-object.*gf8;->c:' "$PARSER" | head -150 || true
+
+            echo "--- Parser gf8.a usage ---"
+            grep -n -B 20 -A 20 'gf8;->a:\|iget-object.*gf8;->a:' "$PARSER" | head -150 || true
+          fi
+
+          echo "--- 7) gf8.a/b/c — what are the fields? ---"
+          GF8=$(find "$WORK_DIR" -path '*o/gf8.smali' -o -path '*lo/gf8.smali' 2>/dev/null | head -1)
+          if [ -n "$GF8" ]; then
+            echo "File: $GF8"
+            echo "--- constructor calls with 3 args ---"
+            grep -rn 'gf8;-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -20 || true
+            echo "--- constructor calls context ---"
+            CALLERS=$(grep -rln 'gf8;-><init>' "$WORK_DIR"/smali*/ 2>/dev/null | head -5)
+            for CALLER in $CALLERS; do
+              echo "=== CALLER: $CALLER ==="
+              grep -n -B 30 -A 10 'gf8;-><init>' "$CALLER" | head -80
+            done
+          fi
+
+          echo "--- 8) PoTokenWebView — all o() related methods ---"
+          if [ -n "$PTV" ]; then
+            grep -n 'o(\|o0(\|q0(' "$PTV" | head -30
+          fi
+
+          echo "--- 9) Search for eg0 in entire codebase ---"
+          grep -rn 'eg0' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | grep -v '/o/eg0.smali:' | head -30 || true
+
+          echo "--- 10) Search for qf8, rf8 in entire codebase ---"
+          echo "--- qf8 ---"
+          grep -rn 'qf8' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | grep -v '/o/qf8.smali:' | head -20 || true
+          echo "--- rf8 ---"
+          grep -rn 'rf8' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | grep -v '/o/rf8.smali:' | head -20 || true
+
+          echo "===== END ====="
