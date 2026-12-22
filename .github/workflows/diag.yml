@@ -1330,3 +1330,60 @@ jobs:
           echo "--- 8) All callers of getVisitorData ---"
           grep -rn 'getVisitorData' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -30 || true
           echo "===== END ====="
+
+      - name: DIAG 3 points
+        shell: bash
+        run: |
+          set +e
+          echo "===== 3 POINTS DIAG ====="
+
+          echo "--- 1) potoken/a.smali — f(Context, String) ---"
+          A_FILE=$(find "$WORK_DIR" -path '*potoken/a.smali' 2>/dev/null | head -1)
+          if [ -n "$A_FILE" ]; then
+            echo "File: $A_FILE"
+            echo "Lines: $(wc -l < "$A_FILE")"
+            echo "--- f() method (full) ---"
+            grep -n -A 100 '^\.method public final f(' "$A_FILE" | head -150
+          fi
+
+          echo "--- 2) BaseJsPatchPoTokenWebView\$b.smali — g(Context, CompletableFuture, String) ---"
+          BPB=$(find "$WORK_DIR" -path '*potoken/BaseJsPatchPoTokenWebView\$b.smali' 2>/dev/null | head -1)
+          if [ -n "$BPB" ]; then
+            echo "File: $BPB"
+            echo "Lines: $(wc -l < "$BPB")"
+            echo "--- g() method (full) ---"
+            grep -n -A 100 '^\.method public static final g(' "$BPB" | head -150
+          fi
+
+          echo "--- 3) Callers of a.f() ---"
+          grep -rn 'a;->f(' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -30 || true
+
+          echo "--- 4) Callers of \$b.g() ---"
+          grep -rn 'BaseJsPatchPoTokenWebView\$b;->g(' "$WORK_DIR"/smali*/ 2>/dev/null | head -30 || true
+
+          echo "--- 5) Context of a.f() callers ---"
+          CALLERS=$(grep -rln 'a;->f(' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -5)
+          for CALLER in $CALLERS; do
+            echo "=== CALLER: $CALLER ==="
+            grep -n -B 30 -A 10 'a;->f(' "$CALLER" | head -80
+          done
+
+          echo "--- 6) Context of \$b.g() callers ---"
+          CALLERS2=$(grep -rln 'BaseJsPatchPoTokenWebView\$b;->g(' "$WORK_DIR"/smali*/ 2>/dev/null | head -5)
+          for CALLER in $CALLERS2; do
+            echo "=== CALLER: $CALLER ==="
+            grep -n -B 30 -A 10 'BaseJsPatchPoTokenWebView\$b;->g(' "$CALLER" | head -80
+          done
+
+          echo "--- 7) potoken/a.smali — all methods ---"
+          if [ -n "$A_FILE" ]; then
+            echo "--- all methods in a.smali ---"
+            grep -n '^\.method' "$A_FILE" | head -50
+            echo "--- all fields in a.smali ---"
+            grep -n '^\.field' "$A_FILE" | head -30
+          fi
+
+          echo "--- 8) All callers of potoken/a.smali ---"
+          grep -rn 'potoken/a;->' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -30 || true
+
+          echo "===== END ====="
