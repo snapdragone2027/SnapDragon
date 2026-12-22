@@ -1609,3 +1609,84 @@ jobs:
           fi
 
           echo "===== END ====="
+
+      - name: DIAG last
+        shell: bash
+        run: |
+          set +e
+          echo "===== LAST DIAG ====="
+
+          echo "--- 1) stc.smali — a() full (lines 225-end) + b() full ---"
+          STC=$(find "$WORK_DIR" -path '*o/stc.smali' 2>/dev/null | head -1)
+          if [ -n "$STC" ]; then
+            echo "File: $STC"
+            echo "Lines: $(wc -l < "$STC")"
+            echo "--- a() method (lines 225-end) ---"
+            sed -n '225,$p' "$STC"
+            echo "--- b() method (full) ---"
+            grep -n -A 100 '^\.method public final b(' "$STC" | head -150
+          fi
+
+          echo "--- 2) df8.o(String) — implementation ---"
+          DF8=$(find "$WORK_DIR" -path '*lo/df8.smali' -o -path '*o/df8.smali' 2>/dev/null | head -1)
+          if [ -n "$DF8" ]; then
+            echo "File: $DF8"
+            echo "Lines: $(wc -l < "$DF8")"
+            echo "--- o() method (full) ---"
+            grep -n -A 60 '^\.method public abstract o(' "$DF8" | head -80
+            echo "--- all methods in df8 ---"
+            grep -n '^\.method' "$DF8" | head -30
+          else
+            echo "df8.smali not found — searching"
+            find "$WORK_DIR" -name 'df8.smali' 2>/dev/null | head -10
+          fi
+
+          echo "--- 3) gf8.smali — all fields + methods ---"
+          GF8=$(find "$WORK_DIR" -path '*lo/gf8.smali' -o -path '*o/gf8.smali' 2>/dev/null | head -1)
+          if [ -n "$GF8" ]; then
+            echo "File: $GF8"
+            echo "Lines: $(wc -l < "$GF8")"
+            echo "--- fields ---"
+            grep -n '^\.field' "$GF8" | head -30
+            echo "--- methods ---"
+            grep -n '^\.method' "$GF8" | head -30
+            echo "--- constructor ---"
+            grep -n -A 60 '^\.method public constructor <init>' "$GF8" | head -80
+          else
+            echo "gf8.smali not found — searching"
+            find "$WORK_DIR" -name 'gf8.smali' 2>/dev/null | head -10
+          fi
+
+          echo "--- 4) Track visitorData from gf8 to PoTokenWebView / runBotGuard ---"
+          echo "--- Search for gf8 usage ---"
+          grep -rn 'gf8' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | grep -v '/o/gf8.smali:' | grep -v '/lo/gf8.smali:' | head -30 || true
+
+          echo "--- Search for visitorData in PoTokenWebView ---"
+          PTV=$(find "$WORK_DIR" -path '*potoken/PoTokenWebView.smali' 2>/dev/null | head -1)
+          if [ -n "$PTV" ]; then
+            echo "PoTokenWebView: $PTV"
+            grep -n 'visitorData\|VISITOR_DATA' "$PTV" | head -20 || true
+          fi
+
+          echo "--- Search for visitorData in BaseJsPatchPoTokenWebView ---"
+          BP=$(find "$WORK_DIR" -path '*potoken/BaseJsPatchPoTokenWebView.smali' 2>/dev/null | head -1)
+          if [ -n "$BP" ]; then
+            echo "BaseJsPatchPoTokenWebView: $BP"
+            grep -n 'visitorData\|VISITOR_DATA' "$BP" | head -20 || true
+          fi
+
+          echo "--- Search for visitorData in Parser ---"
+          PARSER=$(find "$WORK_DIR" -path '*youtube/Parser.smali' 2>/dev/null | head -1)
+          if [ -n "$PARSER" ]; then
+            echo "Parser: $PARSER"
+            grep -n 'visitorData\|VISITOR_DATA' "$PARSER" | head -30 || true
+          fi
+
+          echo "--- Search for 'o(' method callers in a.smali ---"
+          A_FILE=$(find "$WORK_DIR" -path '*potoken/a.smali' 2>/dev/null | head -1)
+          if [ -n "$A_FILE" ]; then
+            echo "--- a.smali calls to o() ---"
+            grep -n 'invoke-virtual.*df8;->o(\|invoke-interface.*df8;->o(' "$A_FILE" | head -20 || true
+          fi
+
+          echo "===== END ====="
