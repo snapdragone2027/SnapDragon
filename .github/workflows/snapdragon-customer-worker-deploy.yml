@@ -144,3 +144,32 @@ jobs:
           check_redirect "/client-pages/YouTubePlayer.html" "$BASE/"
           check_redirect "/list/playlist/smoke" "$BASE/"
           echo "All six legacy route groups passed their HTTP contract checks."
+      - name: Verify first-party YouTube extraction and download
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://snapdragon.bbtt77290.workers.dev"
+          RAILWAY="https://video-extractor-2027-production.up.railway.app"
+          health="$(curl --connect-timeout 15 --max-time 30 -fsS "$RAILWAY/health")"
+          echo "$health" | jq -e '.status == "ok" and .service == "snapdragon-video-extractor" and .po_token_provider_configured == true' >/dev/null
+          echo "Railway extractor health and local PoToken provider passed."
+
+          invalid_extract="$(curl --connect-timeout 15 --max-time 30 -sS -o /dev/null -w '%{http_code}' -X POST "$BASE/api/app/video/extract" -H 'Content-Type: application/json' --data '{"url":"not-a-url"}')"
+          test "$invalid_extract" = "400"
+          invalid_download="$(curl --connect-timeout 15 --max-time 30 -sS -o /dev/null -w '%{http_code}' "$BASE/api/app/video/download")"
+          test "$invalid_download" = "400"
+          echo "Worker extraction and download routes are live and have their secret bindings."
+
+          YOUTUBE_URL="https://www.youtube.com/watch?v=BaW_jenozKc"
+          extracted="$(curl --connect-timeout 20 --max-time 120 -fsS -X POST "$BASE/api/app/video/extract" -H 'Content-Type: application/json' --data "$(jq -n --arg url "$YOUTUBE_URL" '{url:$url}')")"
+          echo "$extracted" | jq -e '.status == "ok" and (.formats | length > 0)' >/dev/null
+          format_id="$(printf '%s' "$extracted" | jq -er '[.formats[] | select(.progressive == true or .video_only == true)][0].format_id')"
+          test -n "$format_id"
+          download_json="$(curl --connect-timeout 20 --max-time 120 -fsS -X POST "$BASE/api/app/video/download-url" -H 'Content-Type: application/json' --data "$(jq -n --arg url "$YOUTUBE_URL" --arg format_id "$format_id" '{url:$url,format_id:$format_id,audio_only:false}')")"
+          download_path="$(printf '%s' "$download_json" | jq -er '.download_url | select(startswith("/api/app/video/download?token="))')"
+          output="$(mktemp --suffix=.mp4)"
+          trap 'rm -f "$output"' EXIT
+          curl --connect-timeout 20 --max-time 240 -fsS "$BASE$download_path" -o "$output"
+          bytes="$(wc -c < "$output")"
+          test "$bytes" -gt 1000
+          echo "YouTube extract -> format selection -> signed Worker URL -> merged download passed ($bytes bytes)."
