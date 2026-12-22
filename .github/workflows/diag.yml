@@ -1180,3 +1180,98 @@ jobs:
             *) echo "::error::Unknown diagnostic type: $DIAG_TYPE"; exit 2 ;;
           esac
           echo "Diagnostic finished. No patched APK, signature, audit, or release was produced."
+
+      - name: DIAG BaseJsPatchPoTokenWebView$b
+        shell: bash
+        run: |
+          set +e
+          echo "===== BASEPATCH\$B DIAG ====="
+
+          echo "--- 1) BaseJsPatchPoTokenWebView\$b.smali ---"
+          BPB=$(find "$WORK_DIR" -path '*potoken/BaseJsPatchPoTokenWebView$b.smali' 2>/dev/null | head -1)
+          if [ -n "$BPB" ]; then
+            echo "File: $BPB"
+            echo "Lines: $(wc -l < "$BPB")"
+            echo "--- fields ---"
+            grep -n '^\.field' "$BPB" | head -40
+            echo "--- methods ---"
+            grep -n '^\.method' "$BPB" | head -50
+            for SPEC in 'public final j(' 'public static final g(' 'public final f(' 'public final i(' 'public final h('; do
+              echo "--- $SPEC method (full) ---"
+              python3 - "$BPB" "$SPEC" <<'PY'
+          from pathlib import Path
+          import sys
+          lines=Path(sys.argv[1]).read_text(encoding="utf-8",errors="replace").splitlines()
+          spec=sys.argv[2]
+          found=False
+          for i,line in enumerate(lines):
+              if line.startswith(".method") and spec in line:
+                  end=next((j for j in range(i+1,len(lines)) if lines[j].strip()==".end method"),None)
+                  if end is not None:
+                      found=True
+                      print(f"METHOD_LINES={i+1}-{end+1}")
+                      print(*lines[i:end+1],sep="\n")
+          if not found: print("METHOD NOT FOUND:",spec)
+          PY
+            done
+            echo "--- Constructor calls to BaseJsPatchPoTokenWebView ---"
+            grep -n -B 10 -A 5 'invoke-direct.*BaseJsPatchPoTokenWebView;-><init>' "$BPB" | head -60
+          else
+            echo "BaseJsPatchPoTokenWebView\$b.smali NOT FOUND"
+          fi
+
+          echo "--- 2) BaseJsPatchPoTokenWebView — usage of field b ---"
+          BP=$(find "$WORK_DIR" -path '*potoken/BaseJsPatchPoTokenWebView.smali' 2>/dev/null | head -1)
+          if [ -n "$BP" ]; then
+            echo "--- field b usage in outer class ---"
+            grep -nE 'iget-object.*->b:|sget-object.*->b:|iput-object.*->b:' "$BP" | head -30
+          fi
+          if [ -n "$BPB" ]; then
+            echo "--- field b usage in inner class ---"
+            grep -nE 'iget-object.*->b:|sget-object.*->b:|iput-object.*->b:' "$BPB" | head -30
+          fi
+
+          echo "--- 3) BaseJsPatchPoTokenWebView — getter for b? ---"
+          if [ -n "$BP" ]; then
+            grep -n -B 4 -A 12 -E '^\.method.*\(\)Ljava/lang/String;|^\.method.*get.*\(\)Ljava/lang/String;' "$BP" | head -100
+          fi
+
+          echo "--- 4) Parser — how visitorData is extracted ---"
+          PARSER=$(find "$WORK_DIR" -path '*youtube/Parser.smali' 2>/dev/null | head -1)
+          if [ -n "$PARSER" ]; then
+            echo "--- Parser visitorData context ---"
+            grep -n -B 10 -A 10 'visitorData' "$PARSER" | head -140
+            echo "--- Parser ytcfg context ---"
+            grep -n -B 5 -A 10 'ytcfg\|VISITOR_DATA' "$PARSER" | head -100
+          else
+            echo "Parser.smali NOT FOUND"
+          fi
+
+          echo "--- 5) Parser — calls to BaseJsPatchPoTokenWebView or PoTokenWebView ---"
+          if [ -n "$PARSER" ]; then
+            grep -nE 'BaseJsPatch|PoTokenWebView|getVisitorData|visitorData' "$PARSER" | head -60
+          fi
+
+          echo "--- 6) ClientSettings — full getVisitorData and usage ---"
+          CS=$(find "$WORK_DIR" -type f -path '*/com/snaptube/dataadapter/youtube/ClientSettings.smali' -print -quit)
+          if [ -n "$CS" ]; then
+            echo "File: $CS"
+            python3 - "$CS" <<'PY'
+          from pathlib import Path
+          import sys
+          lines=Path(sys.argv[1]).read_text(encoding="utf-8",errors="replace").splitlines()
+          for i,line in enumerate(lines):
+              if line.startswith(".method") and ("getVisitorData" in line or "visitorData" in line):
+                  end=next((j for j in range(i+1,len(lines)) if lines[j].strip()==".end method"),None)
+                  if end is not None:
+                      print(f"METHOD_LINES={i+1}-{end+1}")
+                      print(*lines[i:end+1],sep="\n")
+          PY
+            grep -n -B 8 -A 12 'visitorData' "$CS" | head -120
+          else
+            echo "Exact com/snaptube/dataadapter/youtube/ClientSettings.smali NOT FOUND"
+          fi
+
+          echo "--- 7) All callers of getVisitorData ---"
+          grep -rn 'getVisitorData' "$WORK_DIR"/smali*/ --include='*.smali' 2>/dev/null | head -80 || true
+          echo "===== END BASEPATCH\$B DIAG ====="
