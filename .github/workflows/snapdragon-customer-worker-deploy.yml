@@ -153,11 +153,11 @@ jobs:
           health=""
           for attempt in $(seq 1 30); do
             health="$(curl --connect-timeout 15 --max-time 30 -fsS "$RAILWAY/health" 2>/dev/null || true)"
-            if echo "$health" | jq -e '.debug == true' >/dev/null 2>&1; then break; fi
+            if echo "$health" | jq -e '.debug == false' >/dev/null 2>&1; then break; fi
             sleep 10
           done
-          echo "$health" | jq -e '.status == "ok" and .service == "snapdragon-video-extractor" and .po_token_provider_configured == true and .debug == true' >/dev/null
-          echo "Railway extractor is healthy with temporary yt-dlp diagnostics enabled."
+          echo "$health" | jq -e '.status == "ok" and .service == "snapdragon-video-extractor" and .po_token_provider_configured == true and .debug == false' >/dev/null
+          echo "Railway extractor is healthy and verbose diagnostics are disabled."
 
           invalid_extract="$(curl --connect-timeout 15 --max-time 30 -sS -o /dev/null -w '%{http_code}' -X POST "$BASE/api/app/video/extract" -H 'Content-Type: application/json' --data '{"url":"not-a-url"}')"
           test "$invalid_extract" = "400"
@@ -178,3 +178,21 @@ jobs:
           bytes="$(wc -c < "$output")"
           test "$bytes" -gt 1000
           echo "YouTube extract -> format selection -> signed Worker URL -> merged download passed ($bytes bytes)."
+
+          range_file="$(mktemp)"
+          range_status="$(curl --connect-timeout 20 --max-time 240 -sS -o "$range_file" -w '%{http_code}' -H 'Range: bytes=0-1023' "$BASE$download_path")"
+          test "$range_status" = "206"
+          test "$(wc -c < "$range_file")" -eq 1024
+          rm -f "$range_file"
+          echo "HTTP byte-range resume contract passed."
+
+          audio_json="$(curl --connect-timeout 20 --max-time 120 -fsS -X POST "$BASE/api/app/video/download-url" -H 'Content-Type: application/json' --data "$(jq -n --arg url "$YOUTUBE_URL" '{url:$url,audio_only:true}')")"
+          audio_path="$(printf '%s' "$audio_json" | jq -er '.download_url | select(startswith("/api/app/video/download?token="))')"
+          audio_output="$(mktemp --suffix=.mp3)"
+          trap 'rm -f "$output" "$audio_output"' EXIT
+          curl --connect-timeout 20 --max-time 240 -fsS "$BASE$audio_path" -o "$audio_output"
+          audio_bytes="$(wc -c < "$audio_output")"
+          audio_mime="$(file --brief --mime-type "$audio_output")"
+          test "$audio_bytes" -gt 1000
+          test "$audio_mime" = "audio/mpeg"
+          echo "MP3 audio-only extraction and conversion passed ($audio_bytes bytes)."
