@@ -1387,3 +1387,75 @@ jobs:
           grep -rn 'potoken/a;->' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -30 || true
 
           echo "===== END ====="
+      - name: DIAG v5 source
+        shell: bash
+        run: |
+          set +e
+          echo "===== V5 SOURCE DIAG ====="
+
+          echo "--- 1) a.smali:557 — context around invoke-virtual f() ---"
+          A_FILE=$(find "$WORK_DIR" -path '*potoken/a.smali' 2>/dev/null | head -1)
+          if [ -n "$A_FILE" ]; then
+            echo "File: $A_FILE"
+            echo "Lines: $(wc -l < "$A_FILE")"
+            echo "--- context around line 557 (a.f() call) ---"
+            sed -n '500,600p' "$A_FILE"
+            echo "--- full f() method (lines 1028-1137) ---"
+            sed -n '1028,1137p' "$A_FILE"
+          fi
+
+          echo "--- 2) Find where v5 is set (before line 557) ---"
+          if [ -n "$A_FILE" ]; then
+            echo "--- Search for v5 assignments before line 557 ---"
+            awk 'NR<600 && NR>400' "$A_FILE" | grep -n 'v5' | head -50
+          fi
+
+          echo "--- 3) a.smali — full methods that call f(String) ---"
+          if [ -n "$A_FILE" ]; then
+            echo "--- all methods that invoke f(String) ---"
+            grep -n -B 5 'invoke-virtual.*a;->f(' "$A_FILE" | head -50
+          fi
+
+          echo "--- 4) What calls a.f() from outside a.smali ---"
+          grep -rn 'com/snaptube/extractor/pluginlib/youtube/potoken/a;->f(' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -30 || true
+
+          echo "--- 5) Parser — how does it call a.f()? ---"
+          PARSER=$(find "$WORK_DIR" -path '*youtube/Parser.smali' 2>/dev/null | head -1)
+          if [ -n "$PARSER" ]; then
+            echo "--- Parser usage of potoken/a ---"
+            grep -n -B 10 -A 10 'potoken/a;->' "$PARSER" | head -100
+          fi
+
+          echo "--- 6) o/uf0.smali — b() method ---"
+          UF0=$(find "$WORK_DIR" -path '*o/uf0.smali' 2>/dev/null | head -1)
+          if [ -n "$UF0" ]; then
+            echo "File: $UF0"
+            echo "Lines: $(wc -l < "$UF0")"
+            echo "--- full b() method ---"
+            grep -n -A 50 '^\.method public final b(' "$UF0" | head -80
+          fi
+
+          echo "--- 7) a.smali — full d() method (line 422) ---"
+          if [ -n "$A_FILE" ]; then
+            echo "--- d() method (lines 422-470) ---"
+            sed -n '422,470p' "$A_FILE"
+          fi
+
+          echo "--- 8) a.smali — full a() method (line 205) ---"
+          if [ -n "$A_FILE" ]; then
+            echo "--- a() method (lines 205-260) ---"
+            sed -n '205,260p' "$A_FILE"
+          fi
+
+          echo "--- 9) Search for visitorData in a.smali ---"
+          if [ -n "$A_FILE" ]; then
+            grep -n 'visitorData\|VISITOR_DATA\|getVisitorData\|visitor' "$A_FILE" | head -30 || true
+          fi
+
+          echo "--- 10) Search for caller of a() method ---"
+          if [ -n "$A_FILE" ]; then
+            echo "--- methods that call a(Ljava/lang/String;) ---"
+            grep -rn 'potoken/a;->a(' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -30 || true
+          fi
+
+          echo "===== END ====="
