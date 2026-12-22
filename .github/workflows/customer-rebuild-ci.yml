@@ -2,7 +2,7 @@ name: SnapDragon customer rebuild CI
 
 on:
   push:
-    branches: [rebase-new-base]
+    branches: [rebase-new-base, phase3-p0-snaptubeapp-hosts]
     paths:
       - 'customer-android/**'
       - '.github/workflows/customer-rebuild-ci.yml'
