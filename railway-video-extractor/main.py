@@ -71,8 +71,8 @@ def validate_source_url(raw_url: str) -> str:
 
 def ydl_options() -> dict[str, Any]:
     return {
-        "quiet": True,
-        "no_warnings": True,
+        "quiet": not EXTRACTOR_DEBUG,
+        "no_warnings": not EXTRACTOR_DEBUG,
         "verbose": EXTRACTOR_DEBUG,
         "noplaylist": True,
         "skip_download": True,
@@ -247,6 +247,7 @@ def health() -> dict[str, Any]:
         "service": "snapdragon-video-extractor",
         "extractor": "yt-dlp",
         "po_token_provider_configured": bool(POT_PROVIDER_URL),
+        "debug": EXTRACTOR_DEBUG,
     }
 
 
