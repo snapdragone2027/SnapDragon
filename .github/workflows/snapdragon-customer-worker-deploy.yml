@@ -96,7 +96,7 @@ jobs:
           config_ads="$(printf '%s' "$config" | jq -c '.ads')"
           printf '%s' "$config_ads" | jq -e 'type == "array" and all(.[]; .source_type == "first_party")' >/dev/null
           echo "Customer bootstrap contains only first-party SnapDragon campaigns."
-          echo "Customer config serves app settings and Admin-managed ads; video downloads stay on-device."
+          echo "Customer config serves app settings and Admin-managed ads; video extraction and merged downloads use the first-party Worker and Railway service."
           release="$(curl --connect-timeout 15 --max-time 30 -fsS "$BASE/api/app/release")"
           version="$(printf '%s' "$release" | jq -er '.version | select(test("^v[0-9]+$"))')"
           apk_url="$(printf '%s' "$release" | jq -er '.apk_url | select(startswith("https://github.com/snapdragone2027/SnapDragon/releases/download/"))')"

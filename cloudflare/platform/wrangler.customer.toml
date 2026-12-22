@@ -5,6 +5,7 @@ compatibility_date = "2025-11-25"
 [vars]
 DASHBOARD_ORIGIN = "https://snapdragon.bbtt77290.workers.dev"
 ADMIN_API_ENABLED = "true"
+VIDEO_EXTRACTOR_URL = "https://video-extractor-2027-production.up.railway.app"
 
 [assets]
 directory = "./dashboard"

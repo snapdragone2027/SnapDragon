@@ -14,6 +14,8 @@ export interface Env {
   CUSTOMER_CONFIG_VERSION?: string;
   ADMIN_MFA_ENCRYPTION_KEY?: string;
   ADMIN_API_ENABLED?: string;
+  VIDEO_EXTRACTOR_URL?: string;
+  VIDEO_EXTRACTOR_API_KEY?: string;
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -113,6 +115,78 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         return withHeaders(new Response(null, { status: 403 }));
       }
       return withHeaders(new Response(null, { status: 204 }), origin, allowedOrigin);
+    }
+
+    // First-party video extraction proxy. Railway credentials stay in Worker secrets.
+    if (
+      request.method === "POST" &&
+      (url.pathname === "/api/app/video/extract" || url.pathname === "/api/app/video/download-url")
+    ) {
+      if (!env.VIDEO_EXTRACTOR_URL || !env.VIDEO_EXTRACTOR_API_KEY) {
+        return withHeaders(Response.json({ error: "video_extractor_not_configured" }, { status: 503 }), origin, allowedOrigin);
+      }
+      const rawBody = await request.text();
+      if (rawBody.length > 16384) {
+        return withHeaders(Response.json({ error: "request_too_large" }, { status: 413 }), origin, allowedOrigin);
+      }
+      let payload: { url?: unknown };
+      try {
+        payload = JSON.parse(rawBody) as { url?: unknown };
+      } catch {
+        return withHeaders(Response.json({ error: "invalid_json" }, { status: 400 }), origin, allowedOrigin);
+      }
+      if (typeof payload.url !== "string" || !/^https?:\\/\\//i.test(payload.url)) {
+        return withHeaders(Response.json({ error: "invalid_url" }, { status: 400 }), origin, allowedOrigin);
+      }
+      const endpoint = url.pathname.endsWith("/download-url") ? "download-url" : "extract";
+      const upstreamUrl = env.VIDEO_EXTRACTOR_URL.replace(/\\/+$/, "") + "/" + endpoint;
+      try {
+        const upstream = await fetch(upstreamUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "X-API-Key": env.VIDEO_EXTRACTOR_API_KEY
+          },
+          body: rawBody
+        });
+        const headers = new Headers();
+        headers.set("Content-Type", upstream.headers.get("Content-Type") || "application/json");
+        headers.set("Cache-Control", "no-store");
+        const disposition = upstream.headers.get("Content-Disposition");
+        if (disposition) headers.set("Content-Disposition", disposition);
+        return withHeaders(new Response(upstream.body, { status: upstream.status, headers }), origin, allowedOrigin);
+      } catch {
+        return withHeaders(Response.json({ error: "video_extractor_unavailable" }, { status: 502 }), origin, allowedOrigin);
+      }
+    }
+
+    // Signed download URLs expire after 15 minutes. Stream the file through Worker.
+    if (request.method === "GET" && url.pathname === "/api/app/video/download") {
+      if (!env.VIDEO_EXTRACTOR_URL || !env.VIDEO_EXTRACTOR_API_KEY) {
+        return withHeaders(Response.json({ error: "video_extractor_not_configured" }, { status: 503 }), origin, allowedOrigin);
+      }
+      const token = url.searchParams.get("token");
+      if (!token || token.length > 8192) {
+        return withHeaders(Response.json({ error: "invalid_download_token" }, { status: 400 }), origin, allowedOrigin);
+      }
+      try {
+        const upstreamUrl = env.VIDEO_EXTRACTOR_URL.replace(/\\/+$/, "") + "/download?token=" + encodeURIComponent(token);
+        const upstream = await fetch(upstreamUrl, {
+          method: "GET",
+          headers: { "X-API-Key": env.VIDEO_EXTRACTOR_API_KEY }
+        });
+        const headers = new Headers();
+        headers.set("Content-Type", upstream.headers.get("Content-Type") || "application/octet-stream");
+        headers.set("Cache-Control", "no-store");
+        for (const name of ["Content-Disposition", "Content-Length"]) {
+          const value = upstream.headers.get(name);
+          if (value) headers.set(name, value);
+        }
+        return withHeaders(new Response(upstream.body, { status: upstream.status, headers }), origin, allowedOrigin);
+      } catch {
+        return withHeaders(Response.json({ error: "video_download_unavailable" }, { status: 502 }), origin, allowedOrigin);
+      }
     }
 
     // Retired ad-SDK endpoints terminate here with explicit no-fill JSON.
