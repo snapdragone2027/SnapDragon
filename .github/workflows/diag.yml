@@ -338,6 +338,98 @@ jobs:
 
           echo "===== END ====="
 
+      - name: DIAG r and b methods
+        shell: bash
+        run: |
+          set +e
+          echo "===== R() + B() DIAG ====="
+          echo "--- 1) Find PoTokenWebView.r() — by method name ---"
+          PTV=$(find "$WORK_DIR" -path '*potoken/PoTokenWebView.smali' 2>/dev/null | head -1)
+          if [ -n "$PTV" ]; then
+            echo "File: $PTV"
+            echo "--- all methods in PoTokenWebView ---"
+            grep -n '^\.method' "$PTV" | head -60
+            echo "--- Search for r( method (any return type) ---"
+            grep -n '\.method.* r(' "$PTV" | head -20
+            echo "--- Search for r( method — exact line ---"
+            R_LINE=$(grep -n '\.method.* r(' "$PTV" | head -1 | cut -d: -f1)
+            if [ -n "$R_LINE" ]; then
+              echo "r() at line: $R_LINE"
+              echo "--- r() full method ---"
+              R_END=$(awk "NR>$R_LINE && /^\.end method/ {print NR; exit}" "$PTV")
+              echo "Method end: $R_END"
+              sed -n "\${R_LINE},\${R_END}p" "$PTV"
+            fi
+          fi
+          echo "--- 2) Find BaseJsPatchPoTokenWebView.b() — by method name ---"
+          BP=$(find "$WORK_DIR" -path '*potoken/BaseJsPatchPoTokenWebView.smali' 2>/dev/null | head -1)
+          if [ -n "$BP" ]; then
+            echo "File: $BP"
+            echo "--- all methods in BaseJsPatchPoTokenWebView ---"
+            grep -n '^\.method' "$BP" | head -60
+            echo "--- Search for b( method (any return type) ---"
+            grep -n '\.method.* b(' "$BP" | head -20
+            echo "--- Search for b( method — exact line ---"
+            B_LINE=$(grep -n '\.method.* b(' "$BP" | head -1 | cut -d: -f1)
+            if [ -n "$B_LINE" ]; then
+              echo "b() at line: $B_LINE"
+              echo "--- b() full method ---"
+              B_END=$(awk "NR>$B_LINE && /^\.end method/ {print NR; exit}" "$BP")
+              echo "Method end: $B_END"
+              sed -n "\${B_LINE},\${B_END}p" "$BP"
+            fi
+          fi
+          echo "--- 3) Search for r() in rf8 invoke context ---"
+          RF8=$(find "$WORK_DIR" -path '*o/rf8.smali' 2>/dev/null | head -1)
+          if [ -n "$RF8" ]; then
+            echo "--- rf8 invoke() ---"
+            grep -n -A 50 '^\.method public.*invoke(' "$RF8" | head -80
+          fi
+          echo "--- 4) Search for b() in eg0 run context ---"
+          EG0=$(find "$WORK_DIR" -path '*o/eg0.smali' 2>/dev/null | head -1)
+          if [ -n "$EG0" ]; then
+            echo "--- eg0 run() ---"
+            grep -n -A 50 '^\.method public final run(' "$EG0" | head -80
+          fi
+          echo "--- 5) Search for identifier in evaluateJavascript ---"
+          if [ -n "$PTV" ]; then
+            echo "--- evaluateJavascript context in PoTokenWebView ---"
+            grep -n -B 20 -A 10 'evaluateJavascript' "$PTV" | head -200
+          fi
+          echo "--- 6) Search for evaluateJavascript in BaseJsPatchPoTokenWebView ---"
+          if [ -n "$BP" ]; then
+            echo "--- evaluateJavascript context in BaseJsPatchPoTokenWebView ---"
+            grep -n -B 20 -A 10 'evaluateJavascript' "$BP" | head -200
+          fi
+          echo "--- 7) Compare o(String) callers — what value goes to WebView? ---"
+          echo "--- a.smali calls to df8.o() — context ---"
+          A_FILE=$(find "$WORK_DIR" -path '*potoken/a.smali' 2>/dev/null | head -1)
+          if [ -n "$A_FILE" ]; then
+            echo "--- a.smali o() calls ---"
+            grep -n -B 30 -A 10 'invoke-virtual.*df8;->o(\|invoke-interface.*df8;->o(' "$A_FILE" | head -150
+          fi
+          echo "--- 8) Parser calls to df8.o() ---"
+          PARSER=$(find "$WORK_DIR" -path '*youtube/Parser.smali' 2>/dev/null | head -1)
+          if [ -n "$PARSER" ]; then
+            echo "--- Parser o() calls ---"
+            grep -n -B 30 -A 10 'df8;->o(\|PoTokenWebView' "$PARSER" | head -200
+          fi
+          echo "--- 9) Parser — gf8 usage ---"
+          if [ -n "$PARSER" ]; then
+            echo "--- Parser gf8 usage ---"
+            grep -n -B 10 -A 10 'gf8' "$PARSER" | head -200
+          fi
+          echo "--- 10) What does the value look like — identifier vs visitorData? ---"
+          echo "--- Search for 'identifier' as a variable/string in PoTokenWebView ---"
+          if [ -n "$PTV" ]; then
+            grep -n 'const-string.*identifier\|"identifier"' "$PTV" | head -20
+          fi
+          echo "--- Search for 'visitorData' in PoTokenWebView ---"
+          if [ -n "$PTV" ]; then
+            grep -n 'visitorData' "$PTV" | head -20 || true
+          fi
+          echo "===== END ====="
+
       - name: Run selected diagnostics only
         shell: bash
         env:
