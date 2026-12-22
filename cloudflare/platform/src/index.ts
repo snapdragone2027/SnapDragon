@@ -171,7 +171,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         return withHeaders(Response.json({ error: "invalid_download_token" }, { status: 400 }), origin, allowedOrigin);
       }
       try {
-        const upstreamUrl = env.VIDEO_EXTRACTOR_URL.replace(/\\/+$/, "") + "/download?token=" + encodeURIComponent(token);
+        const upstreamUrl = env.VIDEO_EXTRACTOR_URL.replace(/\/+$/, "") + "/download?token=" + encodeURIComponent(token);
         const upstream = await fetch(upstreamUrl, {
           method: "GET",
           headers: { "X-API-Key": env.VIDEO_EXTRACTOR_API_KEY }
