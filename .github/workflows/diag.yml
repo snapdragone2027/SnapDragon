@@ -237,6 +237,106 @@ jobs:
 
           echo "===== END BASEPATCH DIAG ====="
 
+      - name: DIAG final
+        shell: bash
+        run: |
+          set +e
+          echo "===== FINAL DIAG ====="
+
+          echo "--- 1) qf8.invoke() — full method ---"
+          QF8=$(find "$WORK_DIR" -path '*o/qf8.smali' 2>/dev/null | head -1)
+          if [ -n "$QF8" ]; then
+            echo "File: $QF8"
+            echo "Lines: $(wc -l < "$QF8")"
+            echo "--- all methods ---"
+            grep -n '^\.method' "$QF8"
+            echo "--- invoke() or run() or call() ---"
+            grep -n -A 80 '^\.method public.*invoke(\|^\.method public.*run(\|^\.method public.*call(' "$QF8" | head -120
+          fi
+
+          echo "--- 2) rf8.invoke() — full method ---"
+          RF8=$(find "$WORK_DIR" -path '*o/rf8.smali' 2>/dev/null | head -1)
+          if [ -n "$RF8" ]; then
+            echo "File: $RF8"
+            echo "Lines: $(wc -l < "$RF8")"
+            echo "--- all methods ---"
+            grep -n '^\.method' "$RF8"
+            echo "--- invoke() or run() or call() ---"
+            grep -n -A 80 '^\.method public.*invoke(\|^\.method public.*run(\|^\.method public.*call(' "$RF8" | head -120
+          fi
+
+          echo "--- 3) PoTokenWebView.r() — full method ---"
+          PTV=$(find "$WORK_DIR" -path '*potoken/PoTokenWebView.smali' 2>/dev/null | head -1)
+          if [ -n "$PTV" ]; then
+            echo "--- PoTokenWebView r() method ---"
+            grep -n -A 100 '^\.method public final r(' "$PTV" | head -150
+          fi
+
+          echo "--- 4) BaseJsPatchPoTokenWebView.b() — full method ---"
+          BP=$(find "$WORK_DIR" -path '*potoken/BaseJsPatchPoTokenWebView.smali' 2>/dev/null | head -1)
+          if [ -n "$BP" ]; then
+            echo "--- BaseJsPatchPoTokenWebView b() method ---"
+            grep -n -A 100 '^\.method public final b(' "$BP" | head -150
+          fi
+
+          echo "--- 5) PoTokenWebView — how does the String get used in HTML/JS? ---"
+          if [ -n "$PTV" ]; then
+            echo "--- Search for identifier in PoTokenWebView ---"
+            grep -n -B 5 -A 10 'identifier\|visitorData\|VISITOR_DATA' "$PTV" | head -200
+
+            echo "--- Search for String parameter usage in HTML ---"
+            grep -n 'evaluateJavascript\|loadDataWithBaseURL\|loadUrl' "$PTV" | head -30
+          fi
+
+          echo "--- 6) BaseJsPatchPoTokenWebView — how does the String get used? ---"
+          if [ -n "$BP" ]; then
+            echo "--- Search for string usage in BaseJsPatchPoTokenWebView ---"
+            grep -n 'loadUrl\|loadDataWithBaseURL\|evaluateJavascript\|Embed\|video' "$BP" | head -30
+          fi
+
+          echo "--- 7) The String in o(String) — is it visitorData or videoId? ---"
+          echo "--- Context of o() callers in a.smali ---"
+          A_FILE=$(find "$WORK_DIR" -path '*potoken/a.smali' 2>/dev/null | head -1)
+          if [ -n "$A_FILE" ]; then
+            echo "--- a.smali o() calls context ---"
+            grep -n -B 20 -A 10 'invoke-virtual.*df8;->o(\|invoke-interface.*df8;->o(' "$A_FILE" | head -150
+          fi
+
+          echo "--- 8) gf8.b / gf8.c — what's stored in them? ---"
+          GF8=$(find "$WORK_DIR" -path '*o/gf8.smali' -o -path '*lo/gf8.smali' 2>/dev/null | head -1)
+          if [ -n "$GF8" ]; then
+            echo "gf8: $GF8"
+            echo "--- fields ---"
+            grep -n '^\.field' "$GF8"
+            echo "--- constructors ---"
+            grep -n -A 30 '^\.method public constructor <init>' "$GF8" | head -80
+          fi
+
+          echo "--- 9) Parser — where does the String go after o()? ---"
+          PARSER=$(find "$WORK_DIR" -path '*youtube/Parser.smali' 2>/dev/null | head -1)
+          if [ -n "$PARSER" ]; then
+            echo "--- Parser o() callers ---"
+            grep -n -B 20 -A 10 'invoke-virtual.*df8;->o(\|invoke-interface.*df8;->o(' "$PARSER" | head -150
+
+            echo "--- Parser gf8 usage ---"
+            grep -n -B 10 -A 10 'gf8' "$PARSER" | head -200
+          fi
+
+          echo "--- 10) Potoken provider b.smali — full ---"
+          B_FILE=$(find "$WORK_DIR" -path '*potoken/b.smali' 2>/dev/null | head -1)
+          if [ -n "$B_FILE" ]; then
+            echo "File: $B_FILE"
+            echo "Lines: $(wc -l < "$B_FILE")"
+            echo "--- methods ---"
+            grep -n '^\.method' "$B_FILE" | head -30
+            echo "--- a(String) method ---"
+            grep -n -A 100 '^\.method public final a(' "$B_FILE" | head -150
+            echo "--- g(String, boolean) method ---"
+            grep -n -A 100 '^\.method public final g(' "$B_FILE" | head -150
+          fi
+
+          echo "===== END ====="
+
       - name: Run selected diagnostics only
         shell: bash
         env:
