@@ -135,11 +135,11 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       } catch {
         return withHeaders(Response.json({ error: "invalid_json" }, { status: 400 }), origin, allowedOrigin);
       }
-      if (typeof payload.url !== "string" || !/^https?:\\/\\//i.test(payload.url)) {
+      if (typeof payload.url !== "string" || !/^https?:\/\//i.test(payload.url)) {
         return withHeaders(Response.json({ error: "invalid_url" }, { status: 400 }), origin, allowedOrigin);
       }
       const endpoint = url.pathname.endsWith("/download-url") ? "download-url" : "extract";
-      const upstreamUrl = env.VIDEO_EXTRACTOR_URL.replace(/\\/+$/, "") + "/" + endpoint;
+      const upstreamUrl = env.VIDEO_EXTRACTOR_URL.replace(/\/+$/, "") + "/" + endpoint;
       try {
         const upstream = await fetch(upstreamUrl, {
           method: "POST",
