@@ -1,5 +1,5 @@
 name: SnapDragon Diagnostic
-# DIAG timestamp trigger: 2026-12-23 P2 SOURCE DIAG constructor and visitorData trace
+# DIAG timestamp trigger: 2026-12-23 3 POINTS DIAG f-g caller and argument trace
 on:
   push:
     branches: [phase3-p0-snaptubeapp-hosts, main]
