@@ -1275,3 +1275,58 @@ jobs:
           echo "--- 7) All callers of getVisitorData ---"
           grep -rn 'getVisitorData' "$WORK_DIR"/smali*/ --include='*.smali' 2>/dev/null | head -80 || true
           echo "===== END BASEPATCH\$B DIAG ====="
+
+      - name: DIAG p2 source
+        shell: bash
+        run: |
+          set +e
+          echo "===== P2 SOURCE DIAG ====="
+          echo "--- 1) BaseJsPatchPoTokenWebView\$b — constructor ---"
+          BPB=$(find "$WORK_DIR" -path '*potoken/BaseJsPatchPoTokenWebView$b.smali' 2>/dev/null | head -1)
+          if [ -n "$BPB" ]; then
+            echo "File: $BPB"
+            echo "Lines: $(wc -l < "$BPB")"
+            echo "--- constructor (full) ---"
+            grep -n -A 60 '^\.method public constructor <init>' "$BPB" | head -80
+            echo "--- all new-instance BaseJsPatchPoTokenWebView\$b ---"
+            grep -rn 'new-instance.*BaseJsPatchPoTokenWebView$b' "$WORK_DIR"/smali*/ 2>/dev/null | head -20 || true
+            echo "--- all invoke-direct BaseJsPatchPoTokenWebView\$b-><init> ---"
+            grep -rn 'invoke-direct.*BaseJsPatchPoTokenWebView$b;-><init>' "$WORK_DIR"/smali*/ 2>/dev/null | head -20 || true
+          fi
+          echo "--- 2) BaseJsPatchPoTokenWebView\$b — all callers (outside itself) ---"
+          grep -rn 'BaseJsPatchPoTokenWebView$b' "$WORK_DIR"/smali*/ 2>/dev/null | grep -v 'BaseJsPatchPoTokenWebView$b.smali' | head -30 || true
+          echo "--- 3) BaseJsPatchPoTokenWebView — constructor calls ---"
+          BP=$(find "$WORK_DIR" -path '*potoken/BaseJsPatchPoTokenWebView.smali' 2>/dev/null | head -1)
+          if [ -n "$BP" ]; then
+            echo "--- BaseJsPatchPoTokenWebView new-instance ---"
+            grep -rn 'new-instance.*BaseJsPatchPoTokenWebView;' "$WORK_DIR"/smali*/ 2>/dev/null | head -20 || true
+            echo "--- BaseJsPatchPoTokenWebView invoke-direct <init> ---"
+            grep -rn 'invoke-direct.*BaseJsPatchPoTokenWebView;-><init>' "$WORK_DIR"/smali*/ 2>/dev/null | head -20 || true
+          fi
+          echo "--- 4) BaseJsPatchPoTokenWebView\$b — context of constructor calls ---"
+          CALLERS=$(grep -rln 'new-instance.*BaseJsPatchPoTokenWebView$b' "$WORK_DIR"/smali*/ 2>/dev/null | head -5)
+          for CALLER in $CALLERS; do
+            echo "=== CALLER: $CALLER ==="
+            grep -n -B 20 -A 10 'new-instance.*BaseJsPatchPoTokenWebView$b' "$CALLER" | head -60
+          done
+          echo "--- 5) Parser — where does visitorData come from ---"
+          PARSER=$(find "$WORK_DIR" -path '*youtube/Parser.smali' 2>/dev/null | head -1)
+          if [ -n "$PARSER" ]; then
+            echo "--- Parser visitorData context (full) ---"
+            grep -n -B 15 -A 15 'visitorData\|VISITOR_DATA\|ytcfg' "$PARSER" | head -200
+          fi
+          echo "--- 6) Parser — BaseJsPatchPoTokenWebView\$b usage ---"
+          if [ -n "$PARSER" ]; then
+            grep -n 'BaseJsPatchPoTokenWebView\|PoTokenWebView\|getVisitorData' "$PARSER" | head -40
+          fi
+          echo "--- 7) YtbMusicExtractor, AbsWebClientRequest, ClientParams — visitorData usage ---"
+          for CLS in YtbMusicExtractor AbsWebClientRequest ClientParams; do
+            FILE=$(find "$WORK_DIR" -path "*\${CLS}.smali" 2>/dev/null | head -1)
+            if [ -n "$FILE" ]; then
+              echo "=== $CLS ==="
+              grep -n -B 5 -A 5 'getVisitorData\|visitorData' "$FILE" | head -30
+            fi
+          done
+          echo "--- 8) All callers of getVisitorData ---"
+          grep -rn 'getVisitorData' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -30 || true
+          echo "===== END ====="
