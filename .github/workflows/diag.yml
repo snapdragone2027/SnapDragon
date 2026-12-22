@@ -1,5 +1,5 @@
 name: SnapDragon Diagnostic
-# DIAG timestamp trigger: 2026-12-23 STC + A() trace
+# DIAG timestamp trigger: 2026-12-23 LAST visitorData trace
 on:
   push:
     branches: [phase3-p0-snaptubeapp-hosts, main]
