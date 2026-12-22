@@ -165,6 +165,78 @@ jobs:
           fi
           echo "===== END VISITORDATA DIAG ====="
 
+      - name: DIAG BaseJsPatchPoTokenWebView
+        shell: bash
+        run: |
+          echo "===== BASEPATCH DIAG ====="
+
+          echo "--- 1) BaseJsPatchPoTokenWebView.smali ---"
+          BP=$(find "$WORK_DIR" -path '*potoken/BaseJsPatchPoTokenWebView.smali' 2>/dev/null | head -1)
+          if [ -n "$BP" ]; then
+            echo "File: $BP"
+            echo "Lines: $(wc -l < "$BP")"
+            echo "--- fields ---"
+            grep -n '^\.field' "$BP" | head -40 || true
+            echo "--- constructor (full) ---"
+            python3 - "$BP" <<'PY'
+          from pathlib import Path
+          import sys
+          lines = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace").splitlines()
+          found = False
+          for i, line in enumerate(lines):
+              if line.startswith(".method") and "<init>(" in line:
+                  end = next((j for j in range(i + 1, len(lines)) if lines[j].strip() == ".end method"), None)
+                  if end is not None:
+                      found = True
+                      print(f"CONSTRUCTOR_LINES={i+1}-{end+1}")
+                      print(*lines[i:end+1], sep="\\n")
+          if not found:
+              print("CONSTRUCTOR NOT FOUND")
+          PY
+            echo "--- methods ---"
+            grep -n '^\.method' "$BP" | head -50 || true
+          else
+            echo "BaseJsPatchPoTokenWebView.smali NOT FOUND"
+          fi
+
+          echo "--- 2) BaseJsPatchPoTokenWebView — callers/references ---"
+          grep -rn 'BaseJsPatchPoTokenWebView' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | grep -v 'BaseJsPatchPoTokenWebView.smali' | head -30 || true
+
+          echo "--- 3) BaseJsPatchPoTokenWebView — new-instance ---"
+          grep -rn 'new-instance.*BaseJsPatchPoTokenWebView' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -20 || true
+
+          echo "--- 4) BaseJsPatchPoTokenWebView — invoke-direct <init> ---"
+          grep -rn 'invoke-direct.*BaseJsPatchPoTokenWebView;-><init>' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -20 || true
+
+          echo "--- 5) PoTokenWebView — callers ---"
+          PTV=$(find "$WORK_DIR" -path '*potoken/PoTokenWebView.smali' 2>/dev/null | head -1)
+          if [ -n "$PTV" ]; then
+            echo "--- PoTokenWebView new-instance ---"
+            grep -rn 'new-instance.*PoTokenWebView' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -20 || true
+            echo "--- PoTokenWebView invoke-direct <init> ---"
+            grep -rn 'invoke-direct.*PoTokenWebView;-><init>' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -20 || true
+          else
+            echo "PoTokenWebView.smali NOT FOUND"
+          fi
+
+          echo "--- 6) Parser — BaseJsPatchPoTokenWebView / PoTokenWebView usage ---"
+          PARSER=$(find "$WORK_DIR" -path '*youtube/Parser.smali' 2>/dev/null | head -1)
+          if [ -n "$PARSER" ]; then
+            grep -n 'BaseJsPatchPoTokenWebView\|PoTokenWebView\|visitorData\|getVisitorData' "$PARSER" | head -40 || true
+          else
+            echo "Parser.smali NOT FOUND"
+          fi
+
+          echo "--- 7) ClientSettings — getVisitorData ---"
+          CS=$(find "$WORK_DIR" -path '*ClientSettings.smali' 2>/dev/null | head -1)
+          if [ -n "$CS" ]; then
+            grep -n -A 20 '^\.method public.*getVisitorData' "$CS" | head -30 || true
+          else
+            echo "ClientSettings.smali NOT FOUND"
+          fi
+
+          echo "===== END BASEPATCH DIAG ====="
+
       - name: Run selected diagnostics only
         shell: bash
         env:
