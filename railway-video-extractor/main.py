@@ -5,6 +5,8 @@ import hmac
 import ipaddress
 import json
 import mimetypes
+import logging
+import re
 import os
 import tempfile
 import time
@@ -13,7 +15,7 @@ from typing import Any
 from urllib.parse import quote, urlsplit
 
 import yt_dlp
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
@@ -23,7 +25,9 @@ MAX_URL_LENGTH = 4096
 API_KEY = os.getenv("EXTRACTOR_API_KEY", "")
 POT_PROVIDER_URL = os.getenv("POT_PROVIDER_URL", "http://127.0.0.1:4416")
 MAX_DOWNLOAD_BYTES = int(os.getenv("MAX_DOWNLOAD_BYTES", str(2 * 1024 * 1024 * 1024)))
-DOWNLOAD_TOKEN_TTL = 900
+DOWNLOAD_TOKEN_TTL = 86400
+EXTRACTOR_DEBUG = os.getenv("EXTRACTOR_DEBUG", "false").lower() == "true"
+logger = logging.getLogger("uvicorn.error")
 
 
 class ExtractRequest(BaseModel):
@@ -33,6 +37,7 @@ class ExtractRequest(BaseModel):
 class DownloadUrlRequest(ExtractRequest):
     format_id: str | None = Field(default=None, max_length=128)
     audio_only: bool = False
+    audio_format: str = Field(default="mp3", pattern="^(mp3|m4a|opus)$")
 
 
 def verify_api_key(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> None:
@@ -68,6 +73,7 @@ def ydl_options() -> dict[str, Any]:
     return {
         "quiet": True,
         "no_warnings": True,
+        "verbose": EXTRACTOR_DEBUG,
         "noplaylist": True,
         "skip_download": True,
         "socket_timeout": 20,
@@ -77,8 +83,7 @@ def ydl_options() -> dict[str, Any]:
         "ignoreerrors": False,
         "extractor_args": {
             "youtube": {
-                "player_client": ["mweb", "web_safari", "android_vr"],
-                "fetch_pot": ["auto"],
+                "player_client": ["mweb", "tv", "web_safari"],
             },
             "youtubepot-bgutilhttp": {
                 "base_url": [POT_PROVIDER_URL],
@@ -96,9 +101,12 @@ def extract_info(source_url: str) -> dict[str, Any]:
             return info
     except HTTPException:
         raise
-    except yt_dlp.utils.DownloadError:
+    except yt_dlp.utils.DownloadError as error:
+        safe_message = re.sub(r"(https?://[^?\\s]+)\\?[^\\s]+", r"\\1?[redacted]", str(error))[:500]
+        logger.warning("yt-dlp extraction failed: %s", safe_message)
         raise HTTPException(status_code=422, detail="media_unavailable_or_extraction_blocked")
-    except Exception:
+    except Exception as error:
+        logger.exception("Unexpected yt-dlp extraction failure: %s", type(error).__name__)
         raise HTTPException(status_code=502, detail="extractor_upstream_error")
 
 
@@ -181,12 +189,13 @@ def _b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
 
 
-def create_download_token(url: str, format_id: str | None, audio_only: bool, merge_audio: bool, secret: str, now: int | None = None) -> str:
+def create_download_token(url: str, format_id: str | None, audio_only: bool, merge_audio: bool, audio_format: str, secret: str, now: int | None = None) -> str:
     payload = {
         "url": url,
         "format_id": format_id,
         "audio_only": audio_only,
         "merge_audio": merge_audio,
+        "audio_format": audio_format,
         "exp": (now if now is not None else int(time.time())) + DOWNLOAD_TOKEN_TTL,
     }
     encoded = _b64url(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
@@ -222,6 +231,12 @@ def download_options(payload: dict[str, Any], output_template: str) -> dict[str,
     if format_id:
         # yt-dlp merges the chosen video-only format with the best compatible audio.
         options["format"] = str(format_id) if payload.get("audio_only") or not payload.get("merge_audio") else f"{format_id}+bestaudio/best"
+    if payload.get("audio_only"):
+        options["postprocessors"] = [{
+            "key": "FFmpegExtractAudio",
+            "preferredcodec": payload.get("audio_format", "mp3"),
+            "preferredquality": "192",
+        }]
     return options
 
 
@@ -251,7 +266,7 @@ def download_url(request: DownloadUrlRequest) -> dict[str, Any]:
     info = extract_info(source_url)
     result = serialize_info(info)
     selected = choose_format(result["formats"], request)
-    token = create_download_token(source_url, selected["format_id"], request.audio_only, selected["video_only"], API_KEY)
+    token = create_download_token(source_url, selected["format_id"], request.audio_only, selected["video_only"], request.audio_format, API_KEY)
     return {
         "status": "ok",
         "title": result["title"],
@@ -263,7 +278,7 @@ def download_url(request: DownloadUrlRequest) -> dict[str, Any]:
 
 
 @app.get("/download", dependencies=[Depends(verify_api_key)])
-def download(token: str = Query(min_length=16, max_length=8192)) -> StreamingResponse:
+def download(request: Request, token: str = Query(min_length=16, max_length=8192)) -> StreamingResponse:
     payload = read_download_token(token, API_KEY)
     temporary = tempfile.TemporaryDirectory(prefix="snapdragon-video-")
     output_template = str(Path(temporary.name) / "%(title).80B.%(ext)s")
@@ -277,20 +292,57 @@ def download(token: str = Query(min_length=16, max_length=8192)) -> StreamingRes
         size = output.stat().st_size
         if size > MAX_DOWNLOAD_BYTES:
             raise HTTPException(status_code=413, detail="download_too_large")
+        start, end, status_code = 0, size - 1, 200
+        range_header = request.headers.get("range")
+        if range_header:
+            try:
+                unit, spec = range_header.split("=", 1)
+                if unit.strip().lower() != "bytes" or "," in spec:
+                    raise ValueError("unsupported range")
+                left, right = spec.split("-", 1)
+                if not left:
+                    suffix = int(right)
+                    if suffix <= 0:
+                        raise ValueError("invalid suffix")
+                    start = max(0, size - suffix)
+                else:
+                    start = int(left)
+                end = int(right) if right else size - 1
+                if start < 0 or start >= size or end < start:
+                    raise ValueError("range outside file")
+                end = min(end, size - 1)
+                status_code = 206
+            except Exception:
+                temporary.cleanup()
+                raise HTTPException(
+                    status_code=416,
+                    detail="range_not_satisfiable",
+                    headers={"Content-Range": f"bytes */{size}"},
+                )
         media_type = mimetypes.guess_type(output.name)[0] or "application/octet-stream"
         headers = {
             "Content-Disposition": "attachment; filename*=UTF-8''" + quote(output.name),
-            "Content-Length": str(size),
+            "Content-Length": str(end - start + 1),
+            "Accept-Ranges": "bytes",
             "Cache-Control": "no-store",
         }
+        if status_code == 206:
+            headers["Content-Range"] = f"bytes {start}-{end}/{size}"
 
         def stream_file():
             with output.open("rb") as source:
-                while chunk := source.read(1024 * 1024):
+                source.seek(start)
+                remaining = end - start + 1
+                while remaining > 0:
+                    chunk = source.read(min(1024 * 1024, remaining))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
                     yield chunk
 
         return StreamingResponse(
             stream_file(),
+            status_code=status_code,
             media_type=media_type,
             headers=headers,
             background=BackgroundTask(temporary.cleanup),
@@ -298,9 +350,11 @@ def download(token: str = Query(min_length=16, max_length=8192)) -> StreamingRes
     except HTTPException:
         temporary.cleanup()
         raise
-    except yt_dlp.utils.DownloadError:
+    except yt_dlp.utils.DownloadError as error:
+        logger.warning("yt-dlp download failed: %s", str(error)[:500])
         temporary.cleanup()
         raise HTTPException(status_code=502, detail="download_failed_or_source_blocked")
-    except Exception:
+    except Exception as error:
+        logger.exception("Unexpected download failure: %s", type(error).__name__)
         temporary.cleanup()
         raise HTTPException(status_code=502, detail="download_processing_failed")
