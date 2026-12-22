@@ -1459,3 +1459,86 @@ jobs:
           fi
 
           echo "===== END ====="
+
+      - name: DIAG f(v5) method
+        shell: bash
+        run: |
+          set +e
+          echo "===== F(V5) METHOD DIAG ====="
+
+          A_FILE=$(find "$WORK_DIR" -path '*potoken/a.smali' 2>/dev/null | head -1)
+          if [ -z "$A_FILE" ]; then
+            echo "a.smali NOT FOUND"
+            exit 0
+          fi
+
+          echo "File: $A_FILE"
+          echo "Lines: $(wc -l < "$A_FILE")"
+
+          echo "--- 1) Find the method that contains f(v5) call ---"
+          F_LINE=$(grep -n 'invoke-virtual.*a;->f(' "$A_FILE" | head -1 | cut -d: -f1)
+          echo "f(v5) call at line: $F_LINE"
+
+          if [ -n "$F_LINE" ]; then
+            METHOD_START=$(awk "NR<$F_LINE && /^\\.method / {last=NR} END {print last}" "$A_FILE")
+            METHOD_END=$(awk "NR>$F_LINE && /^\\.end method/ {print NR; exit}" "$A_FILE")
+
+            echo "Method start: $METHOD_START, end: $METHOD_END"
+            echo "--- Method header ---"
+            sed -n "${METHOD_START}p" "$A_FILE"
+
+            echo "--- Method body (full) ---"
+            sed -n "${METHOD_START},${METHOD_END}p" "$A_FILE"
+          fi
+
+          echo "--- 2) All methods in a.smali ---"
+          grep -n '^\\.method' "$A_FILE"
+
+          echo "--- 3) Search for 'visitorData empty' message ---"
+          grep -n -B 30 -A 30 'visitorData empty' "$A_FILE" | head -100
+
+          echo "--- 4) Search for 'p1' and 'p2' context ---"
+          VD_LINE=$(grep -n 'visitorData empty' "$A_FILE" | head -1 | cut -d: -f1)
+          if [ -n "$VD_LINE" ]; then
+            echo "--- Context around 'visitorData empty' (line $VD_LINE) ---"
+            VD_START=$(awk "NR<$VD_LINE && /^\\.method / {last=NR} END {print last}" "$A_FILE")
+            VD_END=$(awk "NR>$VD_LINE && /^\\.end method/ {print NR; exit}" "$A_FILE")
+            echo "Method start: $VD_START, end: $VD_END"
+            echo "--- Method header ---"
+            sed -n "${VD_START}p" "$A_FILE"
+            echo "--- Full method ---"
+            sed -n "${VD_START},${VD_END}p" "$A_FILE"
+          fi
+
+          echo "--- 5) Find callers of the method (from step 1) ---"
+          if [ -n "$METHOD_START" ]; then
+            METHOD_SIG=$(sed -n "${METHOD_START}p" "$A_FILE" | sed 's/\\.method //; s/^[^ ]* //')
+            echo "Method signature: $METHOD_SIG"
+            METHOD_NAME=$(echo "$METHOD_SIG" | sed -E 's/.* ([a-zA-Z0-9_]+)\\(.*/\\1/')
+            echo "Method name: $METHOD_NAME"
+            echo "--- Callers of $METHOD_NAME ---"
+            grep -rn "potoken/a;->${METHOD_NAME}(" "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -20 || true
+          fi
+
+          echo "--- 6) All references to potoken/a (full) ---"
+          grep -rn 'com/snaptube/extractor/pluginlib/youtube/potoken/a;->' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -50 || true
+
+          echo "--- 7) All references to potoken/a (excluding a.smali itself) ---"
+          grep -rn 'com/snaptube/extractor/pluginlib/youtube/potoken/a;->' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | grep -v '/potoken/a.smali:' | head -50 || true
+
+          echo "--- 8) Parser — all references to potoken/a ---"
+          PARSER=$(find "$WORK_DIR" -path '*youtube/Parser.smali' 2>/dev/null | head -1)
+          if [ -n "$PARSER" ]; then
+            echo "--- Parser potoken/a context ---"
+            grep -n -B 20 -A 20 'potoken/a;->' "$PARSER" | head -150
+          fi
+
+          echo "--- 9) Search for getVisitorData callers in Parser ---"
+          if [ -n "$PARSER" ]; then
+            grep -n -B 10 -A 10 'getVisitorData\\|visitorData\\|VISITOR_DATA' "$PARSER" | head -100
+          fi
+
+          echo "--- 10) ClientSettings getVisitorData — all callers ---"
+          grep -rn 'getVisitorData' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -50 || true
+
+          echo "===== END ====="
