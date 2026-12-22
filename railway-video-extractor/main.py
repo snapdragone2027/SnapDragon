@@ -80,6 +80,7 @@ def ydl_options() -> dict[str, Any]:
         "retries": 1,
         "extractor_retries": 1,
         "fragment_retries": 1,
+        "js_runtimes": {"node": {"path": "/usr/bin/node"}},
         "ignoreerrors": False,
         "extractor_args": {
             "youtube": {
