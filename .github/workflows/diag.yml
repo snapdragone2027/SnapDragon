@@ -1,4 +1,5 @@
 name: SnapDragon Diagnostic
+# DIAG timestamp trigger: 2026-12-22 visitorData/GetPot diagnostic refresh
 on:
   push:
     branches: [phase3-p0-snaptubeapp-hosts, main]
