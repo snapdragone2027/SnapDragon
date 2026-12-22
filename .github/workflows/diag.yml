@@ -91,7 +91,7 @@ jobs:
             [ -n "$F" ] || continue
             echo "FILE: $F"
             grep -n -B8 -A18 -E 'visitorData|visitor_data|VISITOR_DATA|visitorId|ytcfg|YT_CONFIG' "$F" || true
-            grep -nE '^.field|^\\.method' "$F" | grep -iE 'visitor|config|session' | head -80 || true
+            grep -nE '^.field|^.method' "$F" | grep -iE 'visitor|config|session' | head -80 || true
           done < <(find "$WORK_DIR" -type f -name 'ClientSettings.smali' -print | sort)
           if ! find "$WORK_DIR" -type f -name 'ClientSettings.smali' -print -quit | grep -q .; then
             echo "ClientSettings.smali NOT FOUND"
@@ -102,7 +102,7 @@ jobs:
             [ -n "$F" ] || continue
             echo "FILE: $F"
             grep -n -B12 -A24 -E 'visitorData|visitor_data|VISITOR_DATA|extractConfigValue|visitorId' "$F" || true
-            grep -nE '^.field|^\\.method' "$F" | head -100 || true
+            grep -nE '^.field|^.method' "$F" | head -100 || true
           done < <(find "$WORK_DIR" -type f -name 'SessionStore.smali' -print | sort)
           if ! find "$WORK_DIR" -type f -name 'SessionStore.smali' -print -quit | grep -q .; then
             echo "SessionStore.smali NOT FOUND"
