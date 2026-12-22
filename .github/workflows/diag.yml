@@ -1,4 +1,5 @@
 name: SnapDragon Diagnostic
+# DIAG timestamp trigger: 2026-12-23 R() B() METHOD TRACE V2 AWK
 # DIAG timestamp trigger: 2026-12-23 R() B() METHOD TRACE
 # DIAG timestamp trigger: 2026-12-23 FINAL QF8 RF8 PTV-R BP-B dataflow trace
 # DIAG timestamp trigger: 2026-12-23 O() IMPL EG0 QF8 RF8 GF8 trace
