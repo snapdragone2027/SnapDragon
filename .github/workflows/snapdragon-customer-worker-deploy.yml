@@ -160,7 +160,7 @@ jobs:
           test "$invalid_download" = "400"
           echo "Worker extraction and download routes are live and have their secret bindings."
 
-          YOUTUBE_URL="https://www.youtube.com/watch?v=BaW_jenozKc"
+          YOUTUBE_URL="https://www.youtube.com/watch?v=jNQXAC9IVRw"
           extracted="$(curl --connect-timeout 20 --max-time 120 -fsS -X POST "$BASE/api/app/video/extract" -H 'Content-Type: application/json' --data "$(jq -n --arg url "$YOUTUBE_URL" '{url:$url}')")"
           echo "$extracted" | jq -e '.status == "ok" and (.formats | length > 0)' >/dev/null
           format_id="$(printf '%s' "$extracted" | jq -er '[.formats[] | select(.progressive == true or .video_only == true)][0].format_id')"
