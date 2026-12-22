@@ -84,7 +84,7 @@ jobs:
       - name: Run selected diagnostics only
         shell: bash
         env:
-          DIAG_TYPE: ${{ inputs.diag_type || 'potoken' }}
+          DIAG_TYPE: ${{ inputs.diag_type || 'compare_current' }}
         run: |
           set +e
           mkdir -p "$TMP_DIR"
