@@ -1,6 +1,6 @@
 fastapi>=0.115,<1
 uvicorn[standard]>=0.34,<1
 yt-dlp[default]>=2025.05.22
-bgutil-ytdlp-pot-provider>=2.0.2
+bgutil-ytdlp-pot-provider==2.0.2
 pytest>=8,<10
 httpx>=0.27,<1
