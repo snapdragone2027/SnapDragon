@@ -16,6 +16,7 @@ on:
           - potoken
           - clientconfig
           - compare_orig
+          - compare_current
           - build_candidate
           - all
 permissions:
@@ -1569,6 +1570,51 @@ jobs:
             done
             echo "===== END SNAPTUBE vs SNAPDRAGON COMPARISON ====="
           }
+          run_compare_current() {
+            set -euo pipefail
+            echo "===== ORIGINAL SNAPTUBE vs CURRENT SNAPDRAGON PATCH PIPELINE ====="
+            ORIGINAL_DIR="$TMP_DIR/snaptube_original_for_current_compare"
+            CANDIDATE_DIR="$TMP_DIR/snapdragon_current_candidate_for_compare"
+            rm -rf "$ORIGINAL_DIR" "$CANDIDATE_DIR"
+            mkdir -p "$ORIGINAL_DIR"
+            cp -a "$WORK_DIR/." "$ORIGINAL_DIR/"
+            echo "ORIGINAL_DIR=$ORIGINAL_DIR"
+            echo "===== BUILD CURRENT CANDIDATE USING EXACT patch.sh ====="
+            APK_PATH=base.apk bash patch.sh
+            test -s unsigned_snapdragon.apk
+            unzip -tq unsigned_snapdragon.apk
+            sha256sum unsigned_snapdragon.apk
+            apktool d unsigned_snapdragon.apk -o "$CANDIDATE_DIR" -f
+            test -s "$CANDIDATE_DIR/AndroidManifest.xml"
+            compare_one() {
+              LABEL="$1"; REL="$2"
+              ORIG=$(find "$ORIGINAL_DIR" -type f -path "*/$REL" -print -quit)
+              OURS=$(find "$CANDIDATE_DIR" -type f -path "*/$REL" -print -quit)
+              echo "===== $LABEL ====="
+              echo "ORIG=${ORIG:-MISSING}"
+              echo "CURRENT=${OURS:-MISSING}"
+              if [ -n "$ORIG" ]; then wc -lc "$ORIG"; sha256sum "$ORIG"; fi
+              if [ -n "$OURS" ]; then wc -lc "$OURS"; sha256sum "$OURS"; fi
+              if [ -n "$ORIG" ] && [ -n "$OURS" ]; then
+                diff -u "$ORIG" "$OURS" | head -600 || true
+              else
+                echo "FILE PRESENCE DIFF: one or both files are missing"
+              fi
+            }
+            compare_one "PoTokenWebView" "potoken/PoTokenWebView.smali"
+            compare_one "BaseJsPatchPoTokenWebView" "potoken/BaseJsPatchPoTokenWebView.smali"
+            compare_one "BaseJsPatchPoTokenWebView inner" "potoken/BaseJsPatchPoTokenWebView$b.smali"
+            compare_one "PoToken provider a.smali" "potoken/a.smali"
+            compare_one "visitor_id transport stc.smali" "youtube/stc.smali"
+            compare_one "Parser" "youtube/Parser.smali"
+            compare_one "ClientConfig" "youtube/ClientConfig.smali"
+            echo "===== CURRENT CANDIDATE PoToken INVENTORY ====="
+            find "$CANDIDATE_DIR" -type f -path '*potoken*' -name '*.smali' -print | sort | while IFS= read -r F; do
+              printf 'LINES=%s ' "$(wc -l < "$F")"
+              sha256sum "$F"
+            done
+            echo "===== END ORIGINAL vs CURRENT COMPARISON ====="
+          }
           run_build_candidate() {
             set -euo pipefail
             echo "===== V36 UNSIGNED CANDIDATE BUILD ====="
@@ -1636,7 +1682,7 @@ jobs:
             youtube_basejs) run_youtube_basejs ;;
             potoken) run_potoken ;;
             clientconfig) run_clientconfig ;;
-            compare_orig) run_compare_orig ;;
+            compare_orig) run_compare_orig ;;\n            compare_current) run_compare_current ;;
             build_candidate) run_build_candidate ;;
             all) run_youtube_basejs; run_potoken; run_clientconfig; run_secondary; run_compare_orig ;;
             *) echo "::error::Unknown diagnostic type: $DIAG_TYPE"; exit 2 ;;
