@@ -1,3 +1,4 @@
+// SnapDragon video pipeline diagnostic rollout.
 import { handleAdminAuth } from "./admin-auth";
 import { handleAdminSecurity } from "./admin-security";
 import { handleAds } from "./ads";
