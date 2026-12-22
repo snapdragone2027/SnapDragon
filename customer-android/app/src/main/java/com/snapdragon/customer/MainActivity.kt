@@ -138,7 +138,7 @@ private fun SnapDragonApp(initialSharedUrl: String = "") {
             runCatching { extractor.extract(shared) }
                 .onSuccess {
                     candidates = it
-                    status = if (it.isEmpty()) "No media formats returned for this link." else "\${it.size} media option(s) found."
+                    status = if (it.isEmpty()) "No media formats returned for this link." else "${it.size} media option(s) found."
                 }
                 .onFailure { status = it.message ?: "Extraction failed." }
             busy = false
