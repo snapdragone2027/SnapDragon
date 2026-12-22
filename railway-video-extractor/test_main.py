@@ -55,7 +55,7 @@ def test_selects_best_video_only_when_merge_is_needed():
 
 
 def test_download_token_is_signed_and_expires():
-    token = create_download_token("https://example.com/video", "137", False, True, "test-secret", now=100)
+    token = create_download_token("https://example.com/video", "137", False, True, "mp3", "test-secret", now=100)
     payload = read_download_token(token, "test-secret", now=101)
     assert payload["format_id"] == "137"
     with pytest.raises(HTTPException):
