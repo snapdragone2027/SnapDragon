@@ -172,14 +172,19 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       }
       try {
         const upstreamUrl = env.VIDEO_EXTRACTOR_URL.replace(/\/+$/, "") + "/download?token=" + encodeURIComponent(token);
+        const upstreamHeaders = new Headers({ "X-API-Key": env.VIDEO_EXTRACTOR_API_KEY });
+        for (const name of ["Range", "If-Range"]) {
+          const value = request.headers.get(name);
+          if (value) upstreamHeaders.set(name, value);
+        }
         const upstream = await fetch(upstreamUrl, {
           method: "GET",
-          headers: { "X-API-Key": env.VIDEO_EXTRACTOR_API_KEY }
+          headers: upstreamHeaders
         });
         const headers = new Headers();
         headers.set("Content-Type", upstream.headers.get("Content-Type") || "application/octet-stream");
         headers.set("Cache-Control", "no-store");
-        for (const name of ["Content-Disposition", "Content-Length"]) {
+        for (const name of ["Content-Disposition", "Content-Length", "Content-Range", "Accept-Ranges"]) {
           const value = upstream.headers.get(name);
           if (value) headers.set(name, value);
         }
