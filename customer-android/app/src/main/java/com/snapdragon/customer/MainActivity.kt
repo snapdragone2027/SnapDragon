@@ -47,6 +47,7 @@ import com.snapdragon.customer.remote.RemoteInterstitialGate
 import com.snapdragon.customer.remote.RemoteRelease
 import com.snapdragon.customer.remote.RemoteNotification
 import com.snapdragon.customer.remote.SnapDragonApi
+import com.snapdragon.customer.remote.SnapDragonVideoApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
@@ -424,12 +425,37 @@ private fun SnapDragonApp() {
                 placement = AdPlacement.START_DOWNLOAD_INTERSTITIAL,
                 enabled = remoteConfig.adsEnabled,
                 onContinue = {
-                    runCatching {
-                        if (candidate.isAdaptive) com.snapdragon.customer.download.AdaptiveDownloadEngine.enqueue(context, candidate)
-                        else downloads.enqueue(candidate)
-                    }.onSuccess { status = "Download queued."; refreshDownloads++ }
-                        .onFailure { status = it.message ?: "Queue failed." }
                     pendingCandidate = null
+                    scope.launch {
+                        status = "Preparing download…"
+                        try {
+                            val queuedCandidate = if (candidate.source.startsWith("snapdragon-first-party-ytdlp:")) {
+                                val formatId = candidate.source.substringAfterLast(':')
+                                val signedUrl = SnapDragonVideoApi.downloadUrlString(
+                                    candidate.pageUrl,
+                                    formatId,
+                                    candidate.audioOnly
+                                )
+                                candidate.copy(
+                                    mediaUrl = signedUrl,
+                                    mimeType = if (candidate.audioOnly) "audio/mpeg" else "video/mp4",
+                                    isHls = false,
+                                    isDash = false
+                                )
+                            } else {
+                                candidate
+                            }
+                            if (queuedCandidate.isAdaptive) {
+                                com.snapdragon.customer.download.AdaptiveDownloadEngine.enqueue(context, queuedCandidate)
+                            } else {
+                                downloads.enqueue(queuedCandidate)
+                            }
+                            status = "Download queued."
+                            refreshDownloads++
+                        } catch (error: Exception) {
+                            status = error.message ?: "Queue failed."
+                        }
+                    }
                 },
                 onCancel = { pendingCandidate = null }
             )
