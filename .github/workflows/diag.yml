@@ -79,10 +79,95 @@ jobs:
           test -s "$WORK_DIR/AndroidManifest.xml"
           test -d "$WORK_DIR/smali"
           echo "Original APK decoded. No patch.sh, modified APK build, signing, or publishing."
+      - name: DIAG visitorData
+        shell: bash
+        run: |
+          set +e
+          echo "===== VISITORDATA DIAG ====="
+
+          echo "--- 1) ClientSettings.smali ---"
+          : > "$TMP_DIR/clientsettings.txt"
+          while IFS= read -r F; do
+            [ -n "$F" ] || continue
+            echo "FILE: $F"
+            grep -n -B8 -A18 -E 'visitorData|visitor_data|VISITOR_DATA|visitorId|ytcfg|YT_CONFIG' "$F" || true
+            grep -nE '^\\.field|^\\.method' "$F" | grep -iE 'visitor|config|session' | head -80 || true
+          done < <(find "$WORK_DIR" -type f -name 'ClientSettings.smali' -print | sort)
+          if ! find "$WORK_DIR" -type f -name 'ClientSettings.smali' -print -quit | grep -q .; then
+            echo "ClientSettings.smali NOT FOUND"
+          fi
+
+          echo "--- 2) SessionStore.smali ---"
+          while IFS= read -r F; do
+            [ -n "$F" ] || continue
+            echo "FILE: $F"
+            grep -n -B12 -A24 -E 'visitorData|visitor_data|VISITOR_DATA|extractConfigValue|visitorId' "$F" || true
+            grep -nE '^\\.field|^\\.method' "$F" | head -100 || true
+          done < <(find "$WORK_DIR" -type f -name 'SessionStore.smali' -print | sort)
+          if ! find "$WORK_DIR" -type f -name 'SessionStore.smali' -print -quit | grep -q .; then
+            echo "SessionStore.smali NOT FOUND"
+          fi
+
+          echo "--- 3) PoTokenWebView.smali fields + constructor ---"
+          PTV=$(find "$WORK_DIR" -type f -path '*/potoken/PoTokenWebView.smali' -print -quit)
+          if [ -n "$PTV" ]; then
+            echo "File: $PTV"
+            echo "Lines: $(wc -l < "$PTV")"
+            echo "--- fields ---"
+            grep -n '^\\.field' "$PTV" | head -80 || true
+            echo "--- constructor ---"
+            python3 - "$PTV" <<'PY'
+          from pathlib import Path
+          import sys
+          lines=Path(sys.argv[1]).read_text(encoding="utf-8",errors="replace").splitlines()
+          for i,line in enumerate(lines):
+              if line.startswith(".method") and "<init>(" in line:
+                  end=next((j for j in range(i+1,len(lines)) if lines[j].strip()==".end method"),None)
+                  if end is not None:
+                      print(f"CONSTRUCTOR_LINES={i+1}-{end+1}")
+                      print("\\n".join(lines[i:end+1]))
+          PY
+          else
+            echo "PoTokenWebView.smali NOT FOUND"
+          fi
+
+          echo "--- 4) Parser.smali — PoTokenWebView / ClientSettings / visitorData ---"
+          PARSER=$(find "$WORK_DIR" -type f -path '*/youtube/Parser.smali' -print -quit)
+          if [ -n "$PARSER" ]; then
+            echo "FILE: $PARSER"
+            grep -n -B12 -A28 -E 'PoTokenWebView|ClientSettings|visitorData|visitor_data|VISITOR_DATA' "$PARSER" | head -400 || true
+          else
+            echo "Parser.smali NOT FOUND"
+          fi
+          echo "--- all PoTokenWebView constructor call sites ---"
+          grep -rn -B8 -A22 'PoTokenWebView;-><init>' "$WORK_DIR"/smali*/ 2>/dev/null | head -300 || true
+
+          echo "--- 5) base.js — GetPot / jnn-pa / visitorData / ytcfg / poToken ---"
+          VIDEO_ID="dQw4w9WgXcQ"
+          PAGE=$(curl -sSL --max-time 30 "https://www.youtube.com/embed/$VIDEO_ID" 2>/dev/null || true)
+          JS_URL=$(printf '%s' "$PAGE" | grep -oE '"jsUrl":"[^"]+"' | head -1 | sed -E 's/^"jsUrl":"//; s/"$//; s#\\\\/#/#g; s#\\\\u0026#\\&#g')
+          case "$JS_URL" in
+            /s/*) JS_URL="https://www.youtube.com$JS_URL" ;;
+            //*) JS_URL="https:$JS_URL" ;;
+          esac
+          echo "PLAYER_JS_URL=$JS_URL"
+          if [ -n "$JS_URL" ]; then
+            curl -sSL --max-time 60 -o "$TMP_DIR/visitor-base.js" "$JS_URL" 2>/dev/null || true
+            echo "BASE_JS_BYTES=$(wc -c < "$TMP_DIR/visitor-base.js" 2>/dev/null || echo 0)"
+            for TOKEN in GetPot jnn-pa visitorData ytcfg poToken; do
+              echo "--- $TOKEN ---"
+              grep -oE ".{0,220}$TOKEN.{0,220}" "$TMP_DIR/visitor-base.js" 2>/dev/null | head -8 || true
+            done
+            sha256sum "$TMP_DIR/visitor-base.js" 2>/dev/null || true
+          else
+            echo "Could not resolve player JS URL from embed page"
+          fi
+          echo "===== END VISITORDATA DIAG ====="
+
       - name: Run selected diagnostics only
         shell: bash
         env:
-          DIAG_TYPE: ${{ inputs.diag_type || (github.event_name == 'push' && 'compare_orig') || 'potoken' }}
+          DIAG_TYPE: ${{ inputs.diag_type || (github.event_name == 'push' && 'all') || 'potoken' }}
         run: |
           set +e
           mkdir -p "$TMP_DIR"
