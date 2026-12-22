@@ -102,7 +102,7 @@ def extract_info(source_url: str) -> dict[str, Any]:
     except HTTPException:
         raise
     except yt_dlp.utils.DownloadError as error:
-        safe_message = re.sub(r"\\?[^\\s]+", "?[redacted]", str(error))[:500]
+        safe_message = re.sub(r"\?[^\s]+", "?[redacted]", str(error))[:500]
         logger.warning("yt-dlp extraction failed: %s", safe_message)
         raise HTTPException(status_code=422, detail="media_unavailable_or_extraction_blocked")
     except Exception as error:
