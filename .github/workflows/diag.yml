@@ -1690,3 +1690,85 @@ jobs:
           fi
 
           echo "===== END ====="
+
+      - name: DIAG df8 and gf8
+        shell: bash
+        run: |
+          set +e
+          echo "===== DF8 + GF8 DIAG ====="
+
+          echo "--- 1) Classes that implement df8 ---"
+          grep -rn 'df8;' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | grep -E '\.implements|\.class' | head -30 || true
+
+          echo "--- 2) All classes implementing df8 — find o(String) implementation ---"
+          IMPLS=$(grep -rln '\.implements.*Lo/df8;' "$WORK_DIR"/smali*/ 2>/dev/null | head -10)
+          echo "Implementations found:"
+          echo "$IMPLS"
+
+          for IMPL in $IMPLS; do
+            echo "=== IMPL: $IMPL ==="
+            echo "Lines: $(wc -l < "$IMPL")"
+            echo "--- o() method full ---"
+            grep -n -A 100 '^\.method public.*o(' "$IMPL" | head -150
+          done
+
+          echo "--- 3) a.smali — gf8 creation context ---"
+          A_FILE=$(find "$WORK_DIR" -path '*potoken/a.smali' 2>/dev/null | head -1)
+          if [ -n "$A_FILE" ]; then
+            echo "--- a.smali gf8 usage ---"
+            grep -n -B 20 -A 20 'gf8' "$A_FILE" | head -200
+            echo "--- a.smali — calls to df8.o() ---"
+            grep -n -B 20 -A 20 'invoke-virtual.*df8;->o(\|invoke-interface.*df8;->o(' "$A_FILE" | head -200
+            echo "--- a.smali — d() method context ---"
+            sed -n '422,600p' "$A_FILE"
+          fi
+
+          echo "--- 4) gf8 fields usage — a, b, c ---"
+          GF8=$(find "$WORK_DIR" -path '*o/gf8.smali' -o -path '*lo/gf8.smali' 2>/dev/null | head -1)
+          if [ -n "$GF8" ]; then
+            echo "gf8: $GF8"
+            echo "--- fields ---"
+            grep -n '^\.field' "$GF8"
+            echo "--- constructor (3-arg) ---"
+            grep -n -A 40 '^\.method public constructor <init>(' "$GF8" | head -60
+          fi
+
+          echo "--- 5) All usages of gf8.a, gf8.b, gf8.c ---"
+          echo "--- gf8.a usage ---"
+          grep -rn 'gf8;->a:Ljava/lang/String;\|iget-object.*gf8;->a:' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -20 || true
+          echo "--- gf8.b usage ---"
+          grep -rn 'gf8;->b:Ljava/lang/String;\|iget-object.*gf8;->b:' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -20 || true
+          echo "--- gf8.c usage ---"
+          grep -rn 'gf8;->c:Ljava/lang/String;\|iget-object.*gf8;->c:' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -20 || true
+
+          echo "--- 6) Search for o() implementations in all smali ---"
+          grep -rn '\.method public.*o(Ljava/lang/String;)Ljava/util/concurrent/Future;' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -20 || true
+
+          echo "--- 7) b.smali (potoken/b) — full ---"
+          B_FILE=$(find "$WORK_DIR" -path '*potoken/b.smali' 2>/dev/null | head -1)
+          if [ -n "$B_FILE" ]; then
+            echo "File: $B_FILE"
+            echo "Lines: $(wc -l < "$B_FILE")"
+            echo "--- b.smali methods ---"
+            grep -n '^\.method' "$B_FILE" | head -30
+            echo "--- b.smali o() method ---"
+            grep -n -A 100 '^\.method public.*o(' "$B_FILE" | head -150
+          fi
+
+          echo "--- 8) All implementations of df8.o(String) in codebase ---"
+          grep -rn '\.method public.*o(Ljava/lang/String;)Ljava/util/concurrent/Future;' "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -30 || true
+
+          echo "--- 9) Parser — gf8 usage ---"
+          PARSER=$(find "$WORK_DIR" -path '*youtube/Parser.smali' 2>/dev/null | head -1)
+          if [ -n "$PARSER" ]; then
+            echo "--- Parser gf8 usage ---"
+            grep -n -B 20 -A 20 'gf8' "$PARSER" | head -200
+            echo "--- Parser visitorData usage ---"
+            grep -n -B 10 -A 10 'visitorData\|VISITOR_DATA' "$PARSER" | head -200
+          fi
+
+          echo "--- 10) Search for visitorData → PoTokenWebView path ---"
+          echo "--- All references to visitorData in potoken/ ---"
+          grep -rn 'visitorData\|VISITOR_DATA' "$WORK_DIR"/smali*/com/snaptube/extractor/pluginlib/youtube/potoken/ 2>/dev/null | head -30 || true
+
+          echo "===== END ====="
