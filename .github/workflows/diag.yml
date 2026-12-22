@@ -1603,7 +1603,7 @@ jobs:
             }
             compare_one "PoTokenWebView" "potoken/PoTokenWebView.smali"
             compare_one "BaseJsPatchPoTokenWebView" "potoken/BaseJsPatchPoTokenWebView.smali"
-            compare_one "BaseJsPatchPoTokenWebView inner" "potoken/BaseJsPatchPoTokenWebView$b.smali"
+            compare_one "BaseJsPatchPoTokenWebView inner" "potoken/BaseJsPatchPoTokenWebView\$b.smali"
             compare_one "PoToken provider a.smali" "potoken/a.smali"
             compare_one "visitor_id transport stc.smali" "youtube/stc.smali"
             compare_one "Parser" "youtube/Parser.smali"
