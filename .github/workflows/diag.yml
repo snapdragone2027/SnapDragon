@@ -1,5 +1,5 @@
 name: SnapDragon Diagnostic
-# DIAG timestamp trigger: 2026-12-23 V5 SOURCE trace a.smali:557 register dataflow
+# DIAG timestamp trigger: 2026-12-23 F(V5) METHOD trace complete caller + visitorData
 on:
   push:
     branches: [phase3-p0-snaptubeapp-hosts, main]
@@ -1512,9 +1512,9 @@ jobs:
 
           echo "--- 5) Find callers of the method (from step 1) ---"
           if [ -n "$METHOD_START" ]; then
-            METHOD_SIG=$(sed -n "${METHOD_START}p" "$A_FILE" | sed 's/\\.method //; s/^[^ ]* //')
+            METHOD_SIG=$(sed -n "${METHOD_START}p" "$A_FILE" | sed 's/\.method //; s/^[^ ]* //')
             echo "Method signature: $METHOD_SIG"
-            METHOD_NAME=$(echo "$METHOD_SIG" | sed -E 's/.* ([a-zA-Z0-9_]+)\\(.*/\\1/')
+            METHOD_NAME=$(echo "$METHOD_SIG" | sed -E 's/.* ([a-zA-Z0-9_]+)\(.*/\1/')
             echo "Method name: $METHOD_NAME"
             echo "--- Callers of $METHOD_NAME ---"
             grep -rn "potoken/a;->${METHOD_NAME}(" "$WORK_DIR"/smali*/ --include="*.smali" 2>/dev/null | head -20 || true
