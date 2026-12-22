@@ -1682,7 +1682,8 @@ jobs:
             youtube_basejs) run_youtube_basejs ;;
             potoken) run_potoken ;;
             clientconfig) run_clientconfig ;;
-            compare_orig) run_compare_orig ;;\n            compare_current) run_compare_current ;;
+            compare_orig) run_compare_orig ;;
+            compare_current) run_compare_current ;;
             build_candidate) run_build_candidate ;;
             all) run_youtube_basejs; run_potoken; run_clientconfig; run_secondary; run_compare_orig ;;
             *) echo "::error::Unknown diagnostic type: $DIAG_TYPE"; exit 2 ;;
