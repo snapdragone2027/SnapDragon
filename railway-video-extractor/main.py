@@ -230,7 +230,7 @@ def health() -> dict[str, Any]:
     return {
         "status": "ok",
         "service": "snapdragon-video-extractor",
-        "yt_dlp": yt_dlp.version.__version__,
+        "extractor": "yt-dlp",
         "po_token_provider_configured": bool(POT_PROVIDER_URL),
     }
 
