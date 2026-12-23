@@ -642,104 +642,55 @@ if not bridge_already_registered:
 else:
     print("2. JS interface already registered; preserved")
 
-# 3) Add file logging and the three JavascriptInterface callbacks.
-field = ".field private static LOG_FILE:Ljava/io/File;\n"
-if "LOG_FILE:Ljava/io/File;" not in source:
-    first_method = re.search(r"(?m)^\.method\b", source)
-    if not first_method:
-        raise SystemExit("No method section found for LOG_FILE field")
-    source = source[:first_method.start()] + field + source[first_method.start():]
+# 3) Install Toast + Logcat diagnostics for PoToken callbacks.
+field_line = ".field private static ctx:Landroid/content/Context;"
+source = re.sub(r"(?m)^\.field private static (?:LOG_FILE:Ljava/io/File;|ctx:Landroid/content/Context;)\s*\n?", "", source)
+first_method = re.search(r"(?m)^\.method\b", source)
+if not first_method:
+    raise SystemExit("No method section found for ctx field")
+source = source[:first_method.start()] + field_line + "\n" + source[first_method.start():]
 
-required_methods = ("onJsFetch", "onJsLog", "onJsError")
-for name in required_methods:
-    matches = re.findall(rf"(?m)^\.method public final {name}\(", source)
-    if len(matches) > 1:
-        raise SystemExit(f"Duplicate {name} methods already exist: {len(matches)}")
+for name, signature in (
+    ("getLogFile", r"\(\)Ljava/io/File;"), ("appendLog", r"\(Ljava/lang/String;\)V"),
+    ("getContext", r"\(\)Landroid/content/Context;"), ("setContext", r"\(Landroid/content/Context;\)V"),
+    ("onJsFetch", r"\(Ljava/lang/String;ILjava/lang/String;\)V"),
+    ("onJsLog", r"\(Ljava/lang/String;\)V"), ("onJsError", r"\(Ljava/lang/String;\)V"),
+):
+    pattern = re.compile(rf"(?ms)^\.method public (?:static |final )?{name}{signature}\s*\n.*?^\.end method\s*$")
+    found = list(pattern.finditer(source))
+    if len(found) > 1:
+        raise SystemExit(f"Multiple {name} definitions; refusing ambiguous replacement")
+    if found:
+        source = source[:found[0].start()] + source[found[0].end():]
 
 methods = r'''
-.method public static getLogFile()Ljava/io/File;
-    .locals 2
-    sget-object v0, Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;->LOG_FILE:Ljava/io/File;
-    if-eqz v0, :create_file
-    return-object v0
-    :create_file
-    :try_start_0
-    new-instance v0, Ljava/io/File;
-    const-string v1, "/storage/emulated/0/Android/data/com.snapdragon.customer/files/PoToken.log"
-    invoke-direct {v0, v1}, Ljava/io/File;-><init>(Ljava/lang/String;)V
-    invoke-virtual {v0}, Ljava/io/File;->getParentFile()Ljava/io/File;
-    move-result-object v1
-    if-eqz v1, :cache_file
-    invoke-virtual {v1}, Ljava/io/File;->mkdirs()Z
-    :cache_file
-    sput-object v0, Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;->LOG_FILE:Ljava/io/File;
-    return-object v0
-    :try_end_0
-    .catchall {:try_start_0 .. :try_end_0} :catchall_0
-    :catchall_0
-    move-exception v0
-    const/4 v0, 0x0
-    return-object v0
-.end method
-
-.method public static appendLog(Ljava/lang/String;)V
-    .locals 4
-    :try_start_0
-    invoke-static {}, Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;->getLogFile()Ljava/io/File;
-    move-result-object v0
-    if-eqz v0, :done
-    new-instance v1, Ljava/io/FileOutputStream;
-    const/4 v2, 0x1
-    invoke-direct {v1, v0, v2}, Ljava/io/FileOutputStream;-><init>(Ljava/io/File;Z)V
-    invoke-virtual {p0}, Ljava/lang/String;->getBytes()[B
-    move-result-object v3
-    invoke-virtual {v1, v3}, Ljava/io/FileOutputStream;->write([B)V
-    invoke-virtual {v1}, Ljava/io/FileOutputStream;->close()V
-    :try_end_0
-    .catchall {:try_start_0 .. :try_end_0} :catchall_0
-    :try_start_1
-    new-instance v0, Ljava/io/File;
-    const-string v1, "/storage/emulated/0/Download/PoToken.log"
-    invoke-direct {v0, v1}, Ljava/io/File;-><init>(Ljava/lang/String;)V
-    new-instance v1, Ljava/io/FileOutputStream;
-    const/4 v2, 0x1
-    invoke-direct {v1, v0, v2}, Ljava/io/FileOutputStream;-><init>(Ljava/io/File;Z)V
-    invoke-virtual {p0}, Ljava/lang/String;->getBytes()[B
-    move-result-object v3
-    invoke-virtual {v1, v3}, Ljava/io/FileOutputStream;->write([B)V
-    invoke-virtual {v1}, Ljava/io/FileOutputStream;->close()V
-    :try_end_1
-    .catchall {:try_start_1 .. :try_end_1} :catchall_1
-    :done
-    return-void
-    :catchall_0
-    move-exception v0
-    return-void
-    :catchall_1
-    move-exception v0
-    return-void
-.end method
-
 .method public final onJsFetch(Ljava/lang/String;ILjava/lang/String;)V
-    .locals 2
+    .locals 3
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
     new-instance v0, Ljava/lang/StringBuilder;
     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
-    const-string v1, "FETCH url="
+    const-string v1, "FETCH "
     invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
     invoke-virtual {v0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-    const-string v1, " status="
+    const-string v1, " STATUS "
     invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
     invoke-virtual {v0, p2}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
-    const-string v1, " body="
+    const-string v1, " BODY "
     invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
     invoke-virtual {v0, p3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-    const-string v1, "\n"
-    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
     invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
     move-result-object v0
-    invoke-static {v0}, Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;->appendLog(Ljava/lang/String;)V
+    const-string v1, "PoToken"
+    invoke-static {v1, v0}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
+    invoke-static {}, Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;->getContext()Landroid/content/Context;
+    move-result-object v1
+    if-eqz v1, :cond_0
+    const/4 v2, 0x1
+    invoke-static {v1, v0, v2}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+    move-result-object v0
+    invoke-virtual {v0}, Landroid/widget/Toast;->show()V
+    :cond_0
     return-void
 .end method
 
@@ -747,93 +698,86 @@ methods = r'''
     .locals 2
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
-    new-instance v0, Ljava/lang/StringBuilder;
-    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
-    const-string v1, "JSLOG "
-    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-    invoke-virtual {v0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-    const-string v1, "\n"
-    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-    move-result-object v0
-    invoke-static {v0}, Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;->appendLog(Ljava/lang/String;)V
+    const-string v0, "PoToken"
+    invoke-static {v0, p1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
     return-void
 .end method
 
 .method public final onJsError(Ljava/lang/String;)V
-    .locals 2
+    .locals 3
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
     new-instance v0, Ljava/lang/StringBuilder;
     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
     const-string v1, "JSERROR "
-    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v0, v1}, Ljava/lang/String;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
     invoke-virtual {v0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-    const-string v1, "\n"
-    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
     invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
     move-result-object v0
-    invoke-static {v0}, Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;->appendLog(Ljava/lang/String;)V
+    const-string v1, "PoToken"
+    invoke-static {v1, v0}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;)I
+    invoke-static {}, Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;->getContext()Landroid/content/Context;
+    move-result-object v1
+    if-eqz v1, :cond_0
+    const/4 v2, 0x1
+    invoke-static {v1, v0, v2}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+    move-result-object v0
+    invoke-virtual {v0}, Landroid/widget/Toast;->show()V
+    :cond_0
+    return-void
+.end method
+
+.method public static getContext()Landroid/content/Context;
+    .locals 1
+    sget-object v0, Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;->ctx:Landroid/content/Context;
+    return-object v0
+.end method
+
+.method public static setContext(Landroid/content/Context;)V
+    .locals 0
+    sput-object p0, Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;->ctx:Landroid/content/Context;
     return-void
 .end method
 '''
-# Replace any pre-existing callbacks, then append exactly one helper/callback set.
-for name, signature in (
-    ("onJsFetch", r"\(Ljava/lang/String;ILjava/lang/String;\)V"),
-    ("onJsLog", r"\(Ljava/lang/String;\)V"),
-    ("onJsError", r"\(Ljava/lang/String;\)V"),
-):
-    pattern = re.compile(rf"(?ms)^\.method public final {name}{signature}\s*\n.*?^\.end method\s*$")
-    found = list(pattern.finditer(source))
-    if len(found) > 1:
-        raise SystemExit(f"Multiple existing {name} definitions; refusing ambiguous replacement")
-    if found:
-        source = source[:found[0].start()] + source[found[0].end():]
-
-# Remove stale helper definitions from a partial prior run before adding the canonical pair.
-for name, signature in (("getLogFile", r"\(\)Ljava/io/File;"), ("appendLog", r"\(Ljava/lang/String;\)V")):
-    pattern = re.compile(rf"(?ms)^\.method public static {name}{signature}\s*\n.*?^\.end method\s*$")
-    found = list(pattern.finditer(source))
-    if len(found) > 1:
-        raise SystemExit(f"Multiple existing {name} definitions; refusing ambiguous replacement")
-    if found:
-        source = source[:found[0].start()] + source[found[0].end():]
-
 last_end = source.rfind(".end method")
 if last_end < 0:
     raise SystemExit("No method terminator found for callback insertion")
 insert_at = last_end + len(".end method")
 source = source[:insert_at] + "\n" + methods + source[insert_at:]
 
-# 4) Verify the generated class structure before writing it back.
-checks = (
-    "getLogFile()Ljava/io/File;",
-    "appendLog(Ljava/lang/String;)V",
-    "onJsFetch(Ljava/lang/String;ILjava/lang/String;)V",
-    "onJsLog(Ljava/lang/String;)V",
-    "onJsError(Ljava/lang/String;)V",
-    "/storage/emulated/0/Android/data/com.snapdragon.customer/files/PoToken.log",
-    "/storage/emulated/0/Download/PoToken.log",
-    "window.__SD_POTOKEN_DIAG_V32__",
-    "XMLHttpRequest",
-    "sendBeacon",
-    "NEW_FUNCTION len=",
-    "window.onerror",
-)
-missing = [item for item in checks if item not in source]
-if missing:
-    raise SystemExit("v32 verification failed: " + ", ".join(missing))
-for name in required_methods:
-    if len(re.findall(rf"(?m)^\.method public final {name}\(", source)) != 1:
-        raise SystemExit(f"v32 verification failed: expected one {name} method")
-if source.count(".annotation runtime Landroid/webkit/JavascriptInterface;") < 3:
-    raise SystemExit("v32 verification failed: JavascriptInterface annotations missing")
+ctor_pattern = re.compile(r"(?ms)^\.method public constructor <init>\(Landroid/content/Context;Ljava/util/concurrent/CompletableFuture;\)V\s*\n.*?^\.end method\s*$")
+ctors = list(ctor_pattern.finditer(source))
+if len(ctors) != 1:
+    raise SystemExit(f"Expected exactly one Context/CompletableFuture constructor, found {len(ctors)}")
+ctor = ctors[0].group(0)
+super_call = "    invoke-direct {p0}, Ljava/lang/Object;-><init>()V"
+if ctor.count(super_call) != 1:
+    raise SystemExit("Expected exactly one Object.<init>() call in target constructor")
+set_call = "    invoke-static {p1}, Lcom/snaptube/extractor/pluginlib/youtube/potoken/PoTokenWebView;->setContext(Landroid/content/Context;)V"
+if set_call not in ctor:
+    ctor = ctor.replace(super_call, super_call + "\n" + set_call, 1)
+source = source[:ctors[0].start()] + ctor + source[ctors[0].end():]
 
+for name, signature in (
+    ("onJsFetch", r"\(Ljava/lang/String;ILjava/lang/String;\)V"),
+    ("onJsLog", r"\(Ljava/lang/String;\)V"), ("onJsError", r"\(Ljava/lang/String;\)V"),
+    ("getContext", r"\(\)Landroid/content/Context;"), ("setContext", r"\(Landroid/content/Context;\)V"),
+):
+    if len(re.findall(rf"(?m)^\.method public (?:static |final )?{name}{signature}", source)) != 1:
+        raise SystemExit(f"v38 verification failed: expected exactly one {name}")
+if len(re.findall(r"(?m)^\.field private static ctx:Landroid/content/Context;$", source)) != 1:
+    raise SystemExit("v38 verification failed: expected exactly one ctx field")
+for forbidden in ("getLogFile", "appendLog", "LOG_FILE", "FileOutputStream", "PoToken.log"):
+    if forbidden in source:
+        raise SystemExit(f"v38 verification failed: stale file logger token remains: {forbidden}")
+for required in ("Landroid/util/Log;->d", "Landroid/util/Log;->e", "Landroid/widget/Toast;->makeText", set_call):
+    if required not in source:
+        raise SystemExit(f"v38 verification failed: missing {required}")
+if source.count(".annotation runtime Landroid/webkit/JavascriptInterface;") < 3:
+    raise SystemExit("v38 verification failed: JavascriptInterface annotations missing")
 target.write_text(source, encoding="utf-8")
-print("v32 instrumentation installed:")
-print("  - JS bridge callbacks: onJsFetch / onJsLog / onJsError")
-print("  - HTML wrappers: fetch / XMLHttpRequest / sendBeacon / console / Function / errors")
-print("  - Log file: /storage/emulated/0/Android/data/com.snapdragon.customer/files/PoToken.log")
+print("v38 instrumentation installed: Toast + Logcat; file logger removed; constructor Context captured.")
+
 PY
 
 # Fix setBlockNetworkLoads: analyze the complete enclosing method and patch the closest register assignment.
