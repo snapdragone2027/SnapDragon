@@ -340,6 +340,93 @@ jobs:
 
           echo "===== END ====="
 
+      - name: DIAG p0 and U methods
+        shell: bash
+        run: |
+          echo "===== P0() + U() DIAG ====="
+
+          echo "--- 1) PoTokenWebView.p0() — full method ---"
+          PTV=$(find "$WORK_DIR" -path '*potoken/PoTokenWebView.smali' 2>/dev/null | head -1)
+          if [ -n "$PTV" ]; then
+            echo "File: $PTV"
+            echo "Lines: $(wc -l < "$PTV")"
+
+            P0_LINE=$(grep -n '\.method.* p0(' "$PTV" | head -1 | cut -d: -f1)
+            echo "p0() at line: $P0_LINE"
+
+            if [ -n "$P0_LINE" ]; then
+              P0_END=$(awk -v start="$P0_LINE" 'NR > start && /^\.end method/ {print NR; exit}' "$PTV")
+              echo "Method end: $P0_END"
+              echo "--- p0() full method ---"
+              awk -v start="$P0_LINE" -v end="$P0_END" 'NR >= start && NR <= end' "$PTV"
+            fi
+          fi
+
+          echo "--- 2) BaseJsPatchPoTokenWebView.U() — full method ---"
+          BP=$(find "$WORK_DIR" -path '*potoken/BaseJsPatchPoTokenWebView.smali' 2>/dev/null | head -1)
+          if [ -n "$BP" ]; then
+            echo "File: $BP"
+            echo "Lines: $(wc -l < "$BP")"
+
+            U_LINE=$(grep -n '\.method.* U(' "$BP" | head -1 | cut -d: -f1)
+            echo "U() at line: $U_LINE"
+
+            if [ -n "$U_LINE" ]; then
+              U_END=$(awk -v start="$U_LINE" 'NR > start && /^\.end method/ {print NR; exit}' "$BP")
+              echo "Method end: $U_END"
+              echo "--- U() full method ---"
+              awk -v start="$U_LINE" -v end="$U_END" 'NR >= start && NR <= end' "$BP"
+            fi
+          fi
+
+          echo "--- 3) Search for identifier in p0() ---"
+          if [ -n "$PTV" ]; then
+            echo "--- identifier context in p0() area ---"
+            grep -n -B 5 -A 5 'identifier' "$PTV" | head -100
+          fi
+
+          echo "--- 4) Search for identifier in U() ---"
+          if [ -n "$BP" ]; then
+            echo "--- identifier context in U() area ---"
+            grep -n -B 5 -A 5 'identifier' "$BP" | head -100
+          fi
+
+          echo "--- 5) Search for visitorData in p0() ---"
+          if [ -n "$PTV" ]; then
+            grep -n -B 5 -A 5 'visitorData\|VISITOR_DATA' "$PTV" | head -50 || true
+          fi
+
+          echo "--- 6) Search for visitorData in U() ---"
+          if [ -n "$BP" ]; then
+            grep -n -B 5 -A 5 'visitorData\|VISITOR_DATA' "$BP" | head -50 || true
+          fi
+
+          echo "--- 7) Search for evaluateJavascript in p0() ---"
+          if [ -n "$PTV" ]; then
+            echo "--- evaluateJavascript in p0() area ---"
+            grep -n -B 20 -A 10 'evaluateJavascript' "$PTV" | head -200
+          fi
+
+          echo "--- 8) Search for evaluateJavascript in U() ---"
+          if [ -n "$BP" ]; then
+            echo "--- evaluateJavascript in U() area ---"
+            grep -n -B 20 -A 10 'evaluateJavascript' "$BP" | head -200
+          fi
+
+          echo "--- 9) Search for JS template in p0() ---"
+          if [ -n "$PTV" ]; then
+            echo "--- JS template const-strings ---"
+            grep -n 'const-string.*function\|const-string.*window\|const-string.*PoToken\|const-string.*call' "$PTV" | head -30
+          fi
+
+          echo "--- 10) Search for JS template in U() ---"
+          if [ -n "$BP" ]; then
+            echo "--- JS template const-strings ---"
+            grep -n 'const-string.*function\|const-string.*window\|const-string.*PoToken\|const-string.*call' "$BP" | head -30
+          fi
+
+          echo "===== END ====="
+
       - name: DIAG r and b methods v2
         shell: bash
         run: |
